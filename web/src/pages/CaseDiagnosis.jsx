@@ -551,6 +551,7 @@ import FeedbackModal from "../components/CaseDiagnosis/FeedbackModal";
 import HistoryModal from "../components/CaseDiagnosis/HistoryModal";
 import TranscriptModal from "../components/CaseDiagnosis/TranscriptModal";
 import CaseReviews from "../components/CaseDiagnosis/CaseReviews";
+import Avatar from "../components/common/Avatar";
 
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1016,7 +1017,7 @@ export default function CaseDiagnosis() {
 
     if (loading) {
         return (
-            <div className="p-8 text-gray-400">
+            <div className="text-gray-400">
                 Loading case…
             </div>
         );
@@ -1025,7 +1026,7 @@ export default function CaseDiagnosis() {
 
     if (error) {
         return (
-            <div className="p-8 text-red-500">
+            <div className="text-red-500">
                 Error: {error}
             </div>
         );
@@ -1156,7 +1157,7 @@ export default function CaseDiagnosis() {
 
     return (
 
-        <div className="bg-slate-100 min-h-screen p-8 space-y-6">
+        <div className="space-y-6">
 
             {/* Back button */}
 
@@ -1205,9 +1206,7 @@ export default function CaseDiagnosis() {
 
                     <div className="flex items-center gap-5">
 
-                        <div className="w-16 h-16 rounded-full bg-blue-100 flex items-center justify-center text-3xl">
-                            👤
-                        </div>
+                        <Avatar url={patient?.profile_photo_url} name={patient?.name} size="w-16 h-16 text-2xl" className="ring-4 ring-blue-100" />
 
                         <div>
 

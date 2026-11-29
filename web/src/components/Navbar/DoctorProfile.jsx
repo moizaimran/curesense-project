@@ -3,6 +3,7 @@ import { useState, useRef, useEffect } from "react";
 import { User, LogOut } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { selectUser } from "../../features/auth/authSlice";
+import Avatar from "../common/Avatar";
 import { useSignOut } from "../../features/auth/useSignOut";
 
 export default function DoctorProfile() {
@@ -20,9 +21,6 @@ export default function DoctorProfile() {
 
     const doctorName = user?.name || "Doctor";
     const specialty  = user?.doctor_profile?.specialty || "";
-    // The login response has no profile photo field — fall back to an
-    // initials avatar instead of an <img> pointing at nothing.
-    const initial = doctorName.charAt(0).toUpperCase();
 
     const [showMenu, setShowMenu] = useState(false);
 
@@ -65,13 +63,11 @@ export default function DoctorProfile() {
                 className="flex items-center gap-3 cursor-pointer"
             >
 
-                <div className="w-12 h-12 rounded-full bg-blue-600 border-2 border-blue-100 flex items-center justify-center text-white font-bold text-lg">
-                    {initial}
-                </div>
+                <Avatar url={user?.doctor_profile?.photo_url || user?.photo_url} name={doctorName} size="md" className="ring-2 ring-blue-100" />
 
                 <div>
 
-                    <h3 className="font-semibold text-slate-800">
+                    <h3 className="font-semibold text-slate-800 leading-tight">
                         {doctorName}
                     </h3>
 

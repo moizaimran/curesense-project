@@ -234,15 +234,15 @@ export default function Availability() {
     ) ?? false;
 
     return (
-        <div className="p-8 flex gap-6 items-start">
+        <div className="flex gap-6 items-start">
 
             {/* ── Calendar ─────────────────────────────────────────────────── */}
             <div className="flex-1 space-y-6 min-w-0">
 
                 <div className="flex items-center justify-between gap-4 flex-wrap">
                     <div>
-                        <h1 className="text-3xl font-bold text-slate-800">Availability</h1>
-                        <p className="text-gray-500 text-sm mt-1">Set your schedule for appointments</p>
+                        <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Availability</h1>
+                        <p className="text-slate-500 mt-1">Set your schedule for appointments.</p>
                     </div>
 
                     <div className="flex items-center gap-3 bg-white rounded-2xl px-5 py-3 shadow-sm border border-slate-200">

@@ -1,6 +1,7 @@
 import { Stethoscope } from "lucide-react";
+import ProfilePhoto from "./ProfilePhoto";
 
-export default function DoctorProfileCard({ doctor }) {
+export default function DoctorProfileCard({ doctor, photoUrl, token, onPhotoChange }) {
 
     return (
 
@@ -8,11 +9,7 @@ export default function DoctorProfileCard({ doctor }) {
 
             <div className="flex items-center gap-8">
 
-                <img
-                    src={doctor.profileImage}
-                    alt={doctor.name}
-                    className="w-36 h-36 rounded-full object-cover border-4 border-blue-100"
-                />
+                <ProfilePhoto url={photoUrl} name={doctor.name} token={token} onChange={onPhotoChange} />
 
                 <div>
 

@@ -1,5 +1,4 @@
-// import { useLocation } from "react-router-dom";
-
+// 
 import SearchBar from "./SearchBar";
 import NotificationBell from "./NotificationBell";
 import DoctorProfile from "./DoctorProfile";
@@ -9,26 +8,21 @@ import NotificationDropdown from "../Notification/NotificationDropdown";
 import { useState,useEffect,useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchNotifications, selectNotifications, selectUnreadCount } from "../../features/notifications/notificationSlice";
-import { selectToken } from "../../features/auth/authSlice";
+import { selectToken, selectUser } from "../../features/auth/authSlice";
+import NavGreeting from "../common/NavGreeting";
+import { doctorDisplayName } from "../../utils/greeting";
 
 const POLL_MS = 60_000; // check for new notifications every minute
-const pageTitles = {
-        "/": "Dashboard",
-        "/patients": "Patients",
-        "/notifications": "Notifications",
-        "/profile": "Profile",
-    };
-    
 
 export default function NavBar() {
 
-    const location = useLocation();
     const [showNotifications, setShowNotifications] = useState(false);
     // 
     const dispatch      = useDispatch();
     const token         = useSelector(selectToken);
     const notifications = useSelector(selectNotifications);
     const unreadCount   = useSelector(selectUnreadCount);
+    const user          = useSelector(selectUser);
 
     // Load now, then poll while the tab is visible
     useEffect(() => {
@@ -63,25 +57,12 @@ export default function NavBar() {
 
     
 
-    const pageTitle =
-        location.pathname.startsWith("/patient")
-            ? "Patient Details"
-            : pageTitles[location.pathname];
 
     return (
-        <nav className="bg-white border-b border-slate-200 px-8 py-5 flex justify-between items-center shadow-sm">
+        <nav className="bg-white border-b border-slate-200 px-8 py-4 flex justify-between items-center gap-6 shadow-sm">
 
             {/* Left */}
-            <div>
-               <h1 className="text-3xl font-bold text-slate-800">
-                     {pageTitle}
-                    </h1>
-                
-
-                <p className="text-sm text-gray-500 mt-1">
-                     Welcome back, Doctor 👋
-                 </p>
-            </div>
+            <NavGreeting name={doctorDisplayName(user?.name)} />
 
             <div className="flex items-center gap-8">
                  {/* <SearchBar /> */}

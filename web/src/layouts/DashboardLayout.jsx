@@ -36,7 +36,7 @@ export default function DashboardLayout() {
             <Sidebar />
             <div className="flex-1 ml-64 min-h-screen">
                 <NavBar />
-                <main>
+                <main className="p-8">
                     <Outlet />
                 </main>
             </div>

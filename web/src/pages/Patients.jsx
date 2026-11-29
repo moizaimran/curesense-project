@@ -1,6 +1,7 @@
 import PatientTable from "../components/Patients/PatientTable";
 import { useState } from "react";
 import SearchBar from "../components/Patients/SearchBar";
+import PageHeader from "../components/common/PageHeader";
 import FilterDropDown from "../components/Patients/FilterDropDown";
 import { useSearchParams } from "react-router-dom";
 
@@ -32,11 +33,9 @@ export default function Patients() {
 
     return (
         <div className="space-y-6">
-            <p className="text-gray-500 mt-2 ml-5">
-                Search, filter and review all your patients' cases.
-            </p>
+            <PageHeader title="Patients" subtitle="Search, filter and review all your patients' cases." />
 
-            <div className="space-y-5 ml-5">
+            <div className="space-y-5">
                 <SearchBar search={search} setSearch={setSearch} />
                 <FilterDropDown
                     filters={filters}

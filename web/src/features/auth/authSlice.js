@@ -67,10 +67,23 @@ const authSlice = createSlice({
     clearError: (state) => {
       state.error = null;
     },
+    // Merge profile changes (e.g. a new photo) into the signed-in user
+    userUpdated: (state, action) => {
+      if (!state.user) return;
+      const { doctor_profile, ...rest } = action.payload || {};
+      state.user = {
+        ...state.user,
+        ...rest,
+        ...(doctor_profile ? { doctor_profile: { ...(state.user.doctor_profile || {}), ...doctor_profile } } : {}),
+      };
+      try {
+        localStorage.setItem(USER_KEY, JSON.stringify(state.user));
+      } catch { /* storage unavailable — keep the in-memory update */ }
+    },
   },
 });
 
-export const { loginStart, loginSuccess, tokenRefreshed, loginFailure, logout, clearError } = authSlice.actions;
+export const { loginStart, loginSuccess, tokenRefreshed, loginFailure, logout, clearError, userUpdated } = authSlice.actions;
 
 // Selectors
 export const selectToken    = (state) => state.auth.token;

@@ -137,8 +137,8 @@ export default function ManageDoctors() {
     return (
         <div>
             <div className="mb-8">
-                <h1 className="text-3xl font-bold text-slate-800">Manage Doctors</h1>
-                <p className="text-gray-500 mt-2">Review and manage all registered doctors.</p>
+                <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Manage Doctors</h1>
+                <p className="text-slate-500 mt-1">Review and manage all registered doctors.</p>
             </div>
 
             {/* Stat cards */}
@@ -221,7 +221,7 @@ export default function ManageDoctors() {
                     return (
                         <div key={doc._id} className="bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition p-6 flex justify-between items-center">
                             <div className="flex items-center gap-5">
-                                <img src={doctorPlaceholder} alt="Doctor" className="w-20 h-20 rounded-full object-cover border-4 border-blue-100" />
+                                <img src={doc.profile_photo_url || doctorPlaceholder} alt={doctorName(doc)} className="w-20 h-20 rounded-full object-cover border-4 border-blue-100" />
                                 <div>
                                     <h2 className="text-xl font-bold text-slate-800">{doctorName(doc)}</h2>
                                     <p className="text-gray-400 text-sm">{doc.contact?.email}</p>

@@ -29,11 +29,11 @@ export default function Notifications() {
         show === "all" ? true : show === "unread" ? !n.read : n.type === show);
 
     return (
-        <div className="p-8">
+        <div>
             <div className="mb-6 flex flex-wrap justify-between items-end gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-800">All Notifications</h1>
-                    <p className="text-gray-500 mt-2">New cases, patient messages, test results and images — newest first.</p>
+                    <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Notifications</h1>
+                    <p className="text-slate-500 mt-1">New cases, patient messages, test results and images — newest first.</p>
                 </div>
                 <button
                     type="button"

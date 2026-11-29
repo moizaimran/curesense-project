@@ -1,70 +1,45 @@
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { useSelector } from "react-redux";
 import { LogOut } from "lucide-react";
-import patientPlaceholder from "../../../assets/images/patient-avatar.jpg";
 import { useSignOut } from "../../../features/auth/useSignOut";
-
-const pageTitles = {
-    "/admin": "Dashboard",
-    "/admin/doctors": "Manage Doctors",
-    "/admin/patients": "Manage Patients",
-    "/admin/reports": "Reports & Analytics",
-    "/admin/settings": "Settings",
-};
+import { selectUser } from "../../../features/auth/authSlice";
+import Avatar from "../../common/Avatar";
+import NavGreeting from "../../common/NavGreeting";
 
 export default function AdminNavbar() {
-    const location = useLocation();
     const navigate = useNavigate();
     const signOut = useSignOut("/admin/login");
-
-    const pageTitle = pageTitles[location.pathname] || "Admin Panel";
+    const user = useSelector(selectUser);
+    const name = user?.name?.trim() || "Admin";
 
     return (
-        <nav className="bg-white border-b border-slate-200 px-8 py-5 shadow-sm flex justify-between items-center">
+        <nav className="bg-white border-b border-slate-200 px-8 py-4 shadow-sm flex justify-between items-center gap-6">
+            <NavGreeting name={name} />
 
-            {/* Left */}
-            <div>
-                <h1 className="text-3xl font-bold text-slate-800">
-                    {pageTitle}
-                </h1>
+            <div className="flex items-center gap-3">
+                <button
+                    type="button"
+                    onClick={() => navigate("/admin/profile")}
+                    className="flex items-center gap-3 text-left hover:bg-slate-50 rounded-xl px-2 py-1.5 transition"
+                >
+                    <Avatar url={user?.photo_url} name={name} size="md" className="ring-2 ring-blue-100" />
+                    <span className="hidden md:block">
+                        <span className="block font-semibold text-slate-800 leading-tight">{name}</span>
+                        <span className="block text-sm text-slate-500">Administrator</span>
+                    </span>
+                </button>
 
-                <p className="text-sm text-gray-500 mt-1">
-                    Welcome back, Administrator 👋
-                </p>
+                <span className="h-8 w-px bg-slate-200" aria-hidden="true" />
+
+                <button
+                    type="button"
+                    onClick={signOut}
+                    className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-red-600 font-medium hover:bg-red-50 transition"
+                >
+                    <LogOut size={17} />
+                    Sign Out
+                </button>
             </div>
-
-            {/* Right */}
-            <div className="flex items-center gap-4">
-            <div
-                onClick={() => navigate("/admin/profile")}
-                className="flex items-center gap-4 cursor-pointer hover:bg-gray-100 rounded-xl p-2 transition"
-            >
-                <img
-                    src={patientPlaceholder}
-                    alt="Admin"
-                    className="w-14 h-14 rounded-full object-cover"
-                />
-
-                <div>
-                    <h3 className="font-bold text-lg">
-                        System Admin
-                    </h3>
-
-                    <p className="text-gray-500">
-                        Administrator
-                    </p>
-                </div>
-            </div>
-
-            <button
-                type="button"
-                onClick={signOut}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl text-red-600 font-medium hover:bg-red-50 transition"
-            >
-                <LogOut size={18} />
-                Sign Out
-            </button>
-            </div>
-
         </nav>
     );
 }

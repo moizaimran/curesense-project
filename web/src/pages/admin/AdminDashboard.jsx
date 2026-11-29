@@ -9,7 +9,6 @@ import CaseOverview from "../../components/Dashboard/CaseOverview";
 import { selectToken } from "../../features/auth/authSlice";
 import { api } from "../../utils/api";
 import { formatPKR } from "../../utils/payment";
-import { greetingFor } from "../../utils/greeting";
 
 // One KPI tile: sentence-case label, value, optional supporting line.
 function Kpi({ label, value, sub, icon, onClick, tone = "text-blue-600 bg-blue-100" }) {
@@ -67,8 +66,8 @@ export default function AdminDashboard() {
     return (
         <div className="space-y-8">
             <div>
-                <h1 className="text-4xl font-bold text-slate-800">{greetingFor()}, Admin 👋</h1>
-                <p className="text-gray-500 mt-2">Platform analytics across all doctors.</p>
+                <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Dashboard</h1>
+                <p className="text-slate-500 mt-1">Platform analytics across all doctors.</p>
             </div>
 
             {/* Filter — one row above everything it scopes */}

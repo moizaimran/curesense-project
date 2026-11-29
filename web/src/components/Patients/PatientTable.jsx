@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Avatar from "../common/Avatar";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 // Redux fake-data usage commented out — component now uses the real API.
@@ -135,9 +136,7 @@ export default function PatientTable({ search = "", filters = DEFAULT_FILTERS, c
                                         <tr key={appt._id} className="border-b border-gray-100 hover:bg-slate-50 transition">
                                             <td className="py-5">
                                                 <div className="flex items-center gap-3">
-                                                    <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-lg">
-                                                        👤
-                                                    </div>
+                                                    <Avatar url={p?.profile_photo_url} name={p?.name} size="w-10 h-10 text-base" />
                                                     <div>
                                                         <p className="font-semibold text-slate-800">{p?.name || "—"}</p>
                                                         {p?.rating?.count > 0 && (
