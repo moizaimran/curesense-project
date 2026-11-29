@@ -4,7 +4,10 @@ const { OAuth2Client } = require("google-auth-library");
 const admin                   = require("../config/firebase");
 const { AppError }            = require("../utils/errors");
 const { isStrongPassword, validateEmail } = require("../utils/validation");
-const { sendVerificationLinkEmail, sendPasswordResetLinkEmail } = require("./emailService");
+const emailService            = require("./emailService");
+const { sendVerificationLinkEmail, sendPasswordResetLinkEmail } = emailService;
+const logger                  = require("../utils/logger");
+const { uploadProfilePhoto }  = require("./photoService");
 const User                    = require("../models/User");
 const Patient                 = require("../models/Patient");
 const DoctorProfile           = require("../models/DoctorProfile");
@@ -96,8 +99,11 @@ async function verifyEmail(email) {
 
   let doctor_profile = null;
   if (user.role === "doctor") {
-    const profile = await DoctorProfile.findOne({ user_id: user._id }).select("_id status specialty");
-    if (profile) doctor_profile = { id: profile._id, status: profile.status, specialty: profile.specialty };
+    const profile = await DoctorProfile.findOne({ user_id: user._id }).select("_id status specialty profile_photo_url");
+    if (profile) doctor_profile = {
+      id: profile._id, status: profile.status, specialty: profile.specialty,
+      photo_url: profile.profile_photo_url || "",
+    };
   }
 
   return {
@@ -351,10 +357,49 @@ async function getMe(user) {
   const me = user.toObject();
   let doctor_profile = null;
   if (user.role === "doctor") {
-    const profile = await DoctorProfile.findOne({ user_id: user._id }).select("_id status specialty");
-    if (profile) doctor_profile = { id: profile._id, status: profile.status, specialty: profile.specialty };
+    const profile = await DoctorProfile.findOne({ user_id: user._id }).select("_id status specialty profile_photo_url");
+    if (profile) doctor_profile = { id: profile._id, status: profile.status, specialty: profile.specialty, photo_url: profile.profile_photo_url || "" };
   }
-  return { ...me, id: user._id, doctor_profile };
+  return { ...me, id: user._id, doctor_profile, photo_url: await photoUrlFor(user, doctor_profile) };
+}
+
+// ── Profile photo (any role) ──────────────────────────────────────────────────
+// Where each role's photo lives: doctors → DoctorProfile, patients → Patient,
+// admins → User. Doctors and patients store it on the record others see.
+async function photoUrlFor(user, doctorProfile) {
+  if (user.role === "doctor") return doctorProfile?.photo_url || "";
+  if (user.role === "patient" && user.patient_id) {
+    const p = await Patient.findById(user.patient_id).select("profile_photo_url").lean();
+    return p?.profile_photo_url || "";
+  }
+  return user.photo_url || "";
+}
+
+async function setMyPhoto(user, body = {}) {
+  if (user.role === "doctor") {
+    const { profile_photo_url } = await require("./doctorService").updateMyPhoto(user._id, body);
+    return { photo_url: profile_photo_url };
+  }
+  if (user.role === "patient") {
+    if (!user.patient_id) throw new AppError("Patient record not found", 404);
+    const url = await uploadProfilePhoto(body.image_base64, { folder: "curesense/patient_photos", publicId: user.patient_id });
+    await Patient.updateOne({ _id: user.patient_id }, { $set: { profile_photo_url: url } });
+    return { photo_url: url };
+  }
+  const url = await uploadProfilePhoto(body.image_base64, { folder: "curesense/admin_photos", publicId: user._id });
+  await User.updateOne({ _id: user._id }, { $set: { photo_url: url } });
+  return { photo_url: url };
+}
+
+async function removeMyPhoto(user) {
+  if (user.role === "doctor") {
+    await require("./doctorService").removeMyPhoto(user._id);
+  } else if (user.role === "patient") {
+    if (user.patient_id) await Patient.updateOne({ _id: user.patient_id }, { $set: { profile_photo_url: "" } });
+  } else {
+    await User.updateOne({ _id: user._id }, { $set: { photo_url: "" } });
+  }
+  return { photo_url: "" };
 }
 
 async function updateUserName(userId, name) {
@@ -442,7 +487,49 @@ async function registerPushToken(userId, token) {
   return { message: "Push token registered" };
 }
 
+// ── Password changed alert ────────────────────────────────────────────────────
+// Clients change the password directly with Firebase, then call this. We only
+// email if Firebase confirms a recent change (a password change moves the
+// account's "tokens valid after" time), and only once per change.
+const PASSWORD_ALERT_WINDOW_MS = 10 * 60 * 1000;
+
+async function passwordChangedAlert(user) {
+  let fbUser;
+  try {
+    fbUser = await admin.auth().getUser(user.provider_uid);
+  } catch {
+    throw new AppError("Could not check your account. Please try again.", 502);
+  }
+  const changedAt = fbUser.tokensValidAfterTime ? new Date(fbUser.tokensValidAfterTime) : null;
+  if (!changedAt || Number.isNaN(changedAt.getTime()) || Date.now() - changedAt.getTime() > PASSWORD_ALERT_WINDOW_MS)
+    throw new AppError("No recent password change found", 400);
+
+  if (user.password_alert_for && user.password_alert_for.getTime() === changedAt.getTime())
+    return { sent: false, message: "Already notified" };
+
+  // Claim this change first so two quick calls can't both send.
+  const claimed = await User.updateOne(
+    { _id: user._id, password_alert_for: { $ne: changedAt } },
+    { $set: { password_alert_for: changedAt } },
+  );
+  if (!claimed.modifiedCount) return { sent: false, message: "Already notified" };
+
+  const when = changedAt.toLocaleString("en-PK", {
+    timeZone: "Asia/Karachi", dateStyle: "medium", timeStyle: "short",
+  }) + " (PKT)";
+  try {
+    const sent = await emailService.sendPasswordChangedEmail(user.email, { name: user.name, when });
+    return { sent: !!sent, message: sent ? "Alert email sent" : "Email is not configured" };
+  } catch (err) {
+    logger.error({ err, userId: String(user._id) }, "password-changed email failed");
+    return { sent: false, message: "Could not send the alert email" };
+  }
+}
+
 module.exports = {
+  setMyPhoto,
+  removeMyPhoto,
+  passwordChangedAlert,
   getMe,
   registerPatient,
   verifyEmail,

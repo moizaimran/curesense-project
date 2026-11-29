@@ -44,6 +44,18 @@ const getMe = asyncHandler(async (req, res) => {
   res.json(await authService.getMe(req.user));
 });
 
+const setMyPhoto = asyncHandler(async (req, res) => {
+  res.json(await authService.setMyPhoto(req.user, req.body));
+});
+
+const removeMyPhoto = asyncHandler(async (req, res) => {
+  res.json(await authService.removeMyPhoto(req.user));
+});
+
+const passwordChanged = asyncHandler(async (req, res) => {
+  res.json(await authService.passwordChangedAlert(req.user));
+});
+
 const updateMe = asyncHandler(async (req, res) => {
   const user = await authService.updateUserName(req.user._id, req.body.name);
   res.json(user);
@@ -78,6 +90,8 @@ const registerPushToken = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  setMyPhoto, removeMyPhoto,
+  passwordChanged,
   register, verifyEmail, resendOTP,
   googleAuth,
   forgotPassword,

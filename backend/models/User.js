@@ -24,6 +24,13 @@ const UserSchema = new mongoose.Schema(
     // Expo push notification token — registered by the mobile app after login
     expo_push_token: { type: String, default: null },
 
+    // Profile photo for admins (doctors keep theirs on DoctorProfile, patients on Patient)
+    photo_url: { type: String, default: "" },
+
+    // Firebase "tokens valid after" time of the last password change we sent an
+    // alert email for — stops the same change from being announced twice.
+    password_alert_for: { type: Date, default: null },
+
     // Notification preferences (Settings page). Security emails — verification,
     // password reset, account approval — are always sent and aren't listed here.
     notification_prefs: {
