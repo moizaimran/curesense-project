@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 // Redux fake-data usage commented out — component now uses the real API.
 // import { useDispatch } from "react-redux";
 // import { updateProfile } from "../../features/admin/adminSlice";
 // const profile = useSelector((state) => state.admin.profile);
 
-import patientPlaceholder from "../../assets/images/patient-avatar.jpg";
-import { selectToken } from "../../features/auth/authSlice";
+import { selectToken, userUpdated } from "../../features/auth/authSlice";
+import ProfilePhoto from "../../components/Profile/ProfilePhoto";
 import { api } from "../../utils/api";
 import { useSignOut } from "../../features/auth/useSignOut";
 import ChangePasswordCard from "../../components/settings/ChangePasswordCard";
@@ -20,6 +20,7 @@ function fmtDate(iso) {
 export default function AdminProfile() {
     const token    = useSelector(selectToken);
     const signOut  = useSignOut("/admin/login");
+    const dispatch = useDispatch();
 
     const [user,      setUser]      = useState(null);
     const [formData,  setFormData]  = useState({ name: "" });
@@ -43,7 +44,8 @@ export default function AdminProfile() {
         setSaving(true);
         try {
             const updated = await api.patch("/api/auth/me", { name: formData.name }, token);
-            setUser(updated);
+            setUser((u) => ({ ...u, ...updated }));
+            dispatch(userUpdated({ name: updated.name }));   // navbar greeting
             setSaveMsg({ ok: true, text: "Profile updated successfully." });
         } catch (err) {
             setSaveMsg({ ok: false, text: err.message });
@@ -53,14 +55,14 @@ export default function AdminProfile() {
     };
 
 
-    if (loading) return <div className="p-8 text-gray-400">Loading…</div>;
+    if (loading) return <div className="text-gray-400">Loading…</div>;
     if (!user) return null;
 
     return (
         <div className="space-y-8">
             <div>
-                <h1 className="text-3xl font-bold text-slate-800">My Profile</h1>
-                <p className="text-gray-500 mt-2">Manage your administrator account.</p>
+                <h1 className="text-2xl font-bold text-slate-800 tracking-tight">My Profile</h1>
+                <p className="text-slate-500 mt-1">Manage your administrator account.</p>
             </div>
 
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
@@ -69,12 +71,13 @@ export default function AdminProfile() {
                     {/* LEFT */}
                     <div className="col-span-4 border-r border-gray-200 pr-8">
                         <div className="flex flex-col items-center">
-                            <img
-                                src={patientPlaceholder}
-                                alt="Admin"
-                                className="w-40 h-40 rounded-full object-cover border-4 border-blue-100"
+                            <ProfilePhoto
+                                url={user.photo_url || ""}
+                                name={user.name}
+                                token={token}
+                                onChange={(url) => setUser((u) => ({ ...u, photo_url: url }))}
                             />
-                            <h2 className="text-2xl font-bold mt-6">{user.name}</h2>
+                            <h2 className="text-2xl font-bold mt-4">{user.name}</h2>
                             <p className="text-gray-500 mt-2 capitalize">{user.role}</p>
                             <span className="mt-4 px-4 py-2 rounded-full bg-green-100 text-green-700 font-semibold text-sm">
                                 Active

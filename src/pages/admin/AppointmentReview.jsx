@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import Avatar from "../../components/common/Avatar";
 import { useSelector } from "react-redux";
-import { CalendarCheck, UserRound, Stethoscope, ChevronDown, ChevronUp, CheckCircle2, XCircle } from "lucide-react";
+import { CalendarCheck, Stethoscope, ChevronDown, ChevronUp, CheckCircle2, XCircle } from "lucide-react";
 import { selectToken } from "../../features/auth/authSlice";
 import { api } from "../../utils/api";
 import PaymentInfo from "../../components/admin/Appointments/PaymentInfo";
@@ -155,7 +156,7 @@ export default function AppointmentReview() {
             {/* Header */}
             <div>
                 <div className="flex items-center gap-3">
-                    <h1 className="text-3xl font-bold text-slate-800">Appointment Review</h1>
+                    <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Appointment Review</h1>
                     {!loading && (
                         <span className="bg-yellow-100 text-yellow-800 text-sm font-semibold px-3 py-1 rounded-full">
                             {total} {status === "all" ? "total" : tabLabel.toLowerCase()}
@@ -278,9 +279,7 @@ export default function AppointmentReview() {
                                     <div className="flex-1 min-w-0">
                                         <p className="text-xs uppercase tracking-wider text-gray-400 font-semibold mb-2">Patient</p>
                                         <div className="flex items-center gap-3">
-                                            <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center shrink-0">
-                                                <UserRound size={20} className="text-[#264296]" />
-                                            </div>
+                                            <Avatar url={p?.profile_photo_url} name={p?.name} size="w-10 h-10 text-base" />
                                             <div className="min-w-0">
                                                 <p className="font-semibold text-slate-800 truncate">{p?.name || "—"}</p>
                                                 <p className="text-xs text-gray-500">

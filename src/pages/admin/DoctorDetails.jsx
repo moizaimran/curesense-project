@@ -204,8 +204,8 @@ export default function DoctorDetails() {
             </button>
 
             <div>
-                <h1 className="text-3xl font-bold text-slate-800">Doctor Details</h1>
-                <p className="text-gray-500 mt-2">Review doctor's information before approval.</p>
+                <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Doctor Details</h1>
+                <p className="text-slate-500 mt-1">Review doctor's information before approval.</p>
             </div>
 
             {/* Main card */}
@@ -214,7 +214,7 @@ export default function DoctorDetails() {
                     {/* Left */}
                     <div className="col-span-4 border-r border-gray-200 pr-8">
                         <div className="flex flex-col items-center">
-                            <img src={doctorPlaceholder} alt="Doctor" className="w-40 h-40 rounded-full object-cover border-4 border-blue-100" />
+                            <img src={doctor.profile_photo_url || doctorPlaceholder} alt="Doctor" className="w-40 h-40 rounded-full object-cover border-4 border-blue-100" />
                             <h2 className="text-2xl font-bold text-slate-800 mt-6">{doctor.specialty}</h2>
                             <p className="text-gray-500 mt-2">{doctor.hospital_clinic}</p>
                             <span className={`mt-6 px-5 py-2 rounded-full text-sm font-semibold flex items-center gap-2 ${badge.cls}`}>

@@ -119,14 +119,14 @@ describe("REGRESSION — non-doctor role is rejected at the form level", () => {
 // 3. Sign-in failures
 // =============================================================================
 describe("REGRESSION — pending/rejected doctors and failed sign-ins are surfaced", () => {
-  test("disabled Firebase account (pending or rejected doctor) shows the not-active message", async () => {
+  test("disabled Firebase account (e.g. rejected doctor) shows the disabled message", async () => {
     firebaseSignInFails("auth/user-disabled");
 
     mountLogin();
     await fillAndSubmit();
 
     await waitFor(() => {
-      expect(screen.getByText(/not active yet/i)).toBeInTheDocument();
+      expect(screen.getByText(/account has been disabled/i)).toBeInTheDocument();
     });
     expect(api.get).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();

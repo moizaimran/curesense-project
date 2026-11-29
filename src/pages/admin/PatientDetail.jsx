@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { ArrowLeft, UserPlus } from "lucide-react";
-import patientPlaceholder from "../../assets/images/patient-avatar.jpg";
+import Avatar from "../../components/common/Avatar";
 import { selectToken } from "../../features/auth/authSlice";
 import { api } from "../../utils/api";
 
@@ -84,8 +84,8 @@ export default function PatientDetail() {
             </button>
 
             <div>
-                <h1 className="text-3xl font-bold text-slate-800">Patient Details</h1>
-                <p className="text-gray-500 mt-2">View patient's account information.</p>
+                <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Patient Details</h1>
+                <p className="text-slate-500 mt-1">View patient's account information.</p>
             </div>
 
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
@@ -93,11 +93,7 @@ export default function PatientDetail() {
                     {/* LEFT */}
                     <div className="col-span-4 border-r border-gray-200 pr-8">
                         <div className="flex flex-col items-center">
-                            <img
-                                src={patientPlaceholder}
-                                alt={patient.name}
-                                className="w-40 h-40 rounded-full object-cover border-4 border-blue-100"
-                            />
+                            <Avatar url={patient.profile_photo_url} name={patient.name} size="w-36 h-36 text-5xl" className="ring-4 ring-blue-100" />
                             <h2 className="text-2xl font-bold text-slate-800 mt-6">{patient.name}</h2>
                             <p className="text-gray-500 mt-2">
                                 {patient.gender} · {calcAge(patient.dob)} yrs

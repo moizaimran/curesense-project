@@ -1,8 +1,9 @@
 // import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { Users, Brain, TriangleAlert, FileCheck, UserRound, ChevronRight } from "lucide-react";
-import WelcomeSection from "../components/Dashboard/WelcomeSection";
+import { Users, Brain, TriangleAlert, FileCheck, ChevronRight } from "lucide-react";
+import PageHeader from "../components/common/PageHeader";
+import Avatar from "../components/common/Avatar";
 import SummaryCard from "../components/Dashboard/SummaryCard";
 import PatientsTreatedChart from "../components/Dashboard/PatientsTreatedChart";
 import CaseOverview from "../components/Dashboard/CaseOverview";
@@ -68,9 +69,7 @@ function ApptRow({ appt, navigate }) {
                             title="Unread patient message"
                         />
                     )}
-                    <div className="w-9 h-9 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
-                        <UserRound size={18} className="text-blue-600" />
-                    </div>
+                    <Avatar url={patient?.profile_photo_url} name={patient?.name} size="sm" />
                     <div>
                         <p className="font-semibold text-slate-800 text-sm">{patient?.name || "—"}</p>
                         <p className="text-xs text-gray-500">
@@ -297,8 +296,8 @@ export default function Dashboard() {
     };
 
     return (
-        <div className="p-8 space-y-8">
-            <WelcomeSection />
+        <div className="space-y-8">
+            <PageHeader title="Dashboard" subtitle="Here's an overview of today's activities." />
 
             {/* ── Summary Cards ──────────────────────────────────────────────── */}
             <div className="grid grid-cols-4 gap-6">

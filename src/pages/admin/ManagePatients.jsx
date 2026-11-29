@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { Eye, Users } from "lucide-react";
-import patientPlaceholder from "../../assets/images/patient-avatar.jpg";
+import Avatar from "../../components/common/Avatar";
 import { selectToken } from "../../features/auth/authSlice";
 import { api } from "../../utils/api";
 
@@ -72,8 +72,8 @@ export default function ManagePatients() {
     return (
         <div>
             <div className="mb-8">
-                <h1 className="text-3xl font-bold text-slate-800">Manage Patients</h1>
-                <p className="text-gray-500 mt-2">View all registered patients.</p>
+                <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Manage Patients</h1>
+                <p className="text-slate-500 mt-1">View all registered patients.</p>
             </div>
 
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-8">
@@ -159,11 +159,7 @@ export default function ManagePatients() {
                             className="bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition p-6 flex justify-between items-center"
                         >
                             <div className="flex items-center gap-5">
-                                <img
-                                    src={patientPlaceholder}
-                                    alt={patient.name}
-                                    className="w-16 h-16 rounded-full object-cover border-4 border-blue-100"
-                                />
+                                <Avatar url={patient.profile_photo_url} name={patient.name} size="w-16 h-16 text-2xl" className="ring-4 ring-blue-100" />
                                 <div>
                                     <h2 className="text-lg font-bold text-slate-800">{patient.name}</h2>
                                     <p className="text-gray-500 text-sm mt-0.5">

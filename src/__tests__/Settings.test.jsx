@@ -7,10 +7,11 @@ vi.mock("firebase/auth", () => ({
     reauthenticateWithCredential: vi.fn(),
     updatePassword: vi.fn(),
 }));
-const { fakeAuth } = vi.hoisted(() => ({ fakeAuth: { currentUser: null } }));
+const { fakeAuth, portal } = vi.hoisted(() => ({ fakeAuth: { currentUser: null }, portal: { user: null } }));
 vi.mock("../config/firebase", () => ({ firebaseAuth: fakeAuth }));
+vi.mock("react-redux", () => ({ useSelector: () => portal.user }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
-vi.mock("../utils/api", () => ({ api: { get: vi.fn(), patch: vi.fn() } }));
+vi.mock("../utils/api", () => ({ api: { get: vi.fn(), patch: vi.fn(), post: vi.fn().mockResolvedValue({}) } }));
 
 import { reauthenticateWithCredential, updatePassword } from "firebase/auth";
 import toast from "react-hot-toast";
@@ -19,11 +20,12 @@ import ChangePasswordCard from "../components/settings/ChangePasswordCard";
 import NotificationSettings from "../components/settings/NotificationSettings";
 import { passwordProblem } from "../utils/passwordRules";
 
-const passwordUser = { email: "doc@test.com", providerData: [{ providerId: "password" }] };
+const passwordUser = { email: "doc@test.com", providerData: [{ providerId: "password" }], getIdToken: vi.fn(async () => "fresh-token") };
 
 beforeEach(() => {
     vi.clearAllMocks();
     fakeAuth.currentUser = passwordUser;
+    portal.user = { email: "Doc@test.com" };
 });
 
 async function fill(user, { current = "OldPass123", next = "NewPass456", confirm = next } = {}) {
@@ -45,6 +47,7 @@ describe("ChangePasswordCard", () => {
         expect(updatePassword).toHaveBeenCalledWith(passwordUser, "NewPass456");
         expect(toast.success).toHaveBeenCalledWith("Password changed");
         expect(screen.getByLabelText("Current password")).toHaveValue("");
+        await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/auth/me/password-changed", {}, "fresh-token"));
     });
 
     test.each([
@@ -68,6 +71,16 @@ describe("ChangePasswordCard", () => {
         await fill(user);
         expect(await screen.findByRole("alert")).toHaveTextContent("Your current password is incorrect.");
         expect(updatePassword).not.toHaveBeenCalled();
+    });
+
+    test("signed in as another account in another tab: says so instead of 'wrong password'", async () => {
+        const user = userEvent.setup();
+        fakeAuth.currentUser = { email: "admin@test.com", providerData: [{ providerId: "password" }] };
+        render(<ChangePasswordCard />);
+        await fill(user);
+        expect(screen.getByRole("alert")).toHaveTextContent("This browser is now signed in as admin@test.com");
+        expect(screen.getByRole("alert")).toHaveTextContent("sign in again as Doc@test.com");
+        expect(reauthenticateWithCredential).not.toHaveBeenCalled();
     });
 
     test("Google accounts are told to use Google instead", () => {

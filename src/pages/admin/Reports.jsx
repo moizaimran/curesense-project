@@ -173,8 +173,8 @@ export default function Reports() {
     return (
         <div className="space-y-8">
             <div>
-                <h1 className="text-3xl font-bold text-slate-800">Reports & Analytics</h1>
-                <p className="text-gray-500 mt-2">What patients are coming in with — from CureSense AI consultations.</p>
+                <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Reports & Analytics</h1>
+                <p className="text-slate-500 mt-1">What patients are coming in with — from CureSense AI consultations.</p>
             </div>
 
             {/* Range filter — one row above everything it scopes */}

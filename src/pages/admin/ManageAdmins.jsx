@@ -63,7 +63,7 @@ export default function ManageAdmins() {
             {/* Header */}
             <div className="flex items-start justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-800">Manage Admins</h1>
+                    <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Manage Admins</h1>
                     <p className="text-gray-500 mt-1">Create and view administrator accounts.</p>
                 </div>
                 <button

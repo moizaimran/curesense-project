@@ -1,9 +1,12 @@
 import { useState } from "react";
+import { useSelector } from "react-redux";
+import { selectUser } from "../../features/auth/authSlice";
 import toast from "react-hot-toast";
 import { KeyRound, Eye, EyeOff } from "lucide-react";
 import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "firebase/auth";
 import { firebaseAuth } from "../../config/firebase";
 import { passwordProblem } from "../../utils/passwordRules";
+import { api } from "../../utils/api";
 
 const FIREBASE_ERRORS = {
     "auth/wrong-password":         "Your current password is incorrect.",
@@ -43,6 +46,7 @@ export default function ChangePasswordCard() {
     const [confirm, setConfirm] = useState("");
     const [saving,  setSaving]  = useState(false);
     const [error,   setError]   = useState("");
+    const portalUser = useSelector(selectUser);
 
     const fbUser = firebaseAuth.currentUser;
     const hasPassword = !fbUser || fbUser.providerData.some((p) => p.providerId === "password");
@@ -58,6 +62,9 @@ export default function ChangePasswordCard() {
 
         const user = firebaseAuth.currentUser;
         if (!user?.email) return setError("Your session has expired. Please sign in again.");
+        // Both portals share one Firebase session; a sign-in in another tab can switch it.
+        if (portalUser?.email && user.email.toLowerCase() !== portalUser.email.toLowerCase())
+            return setError(`This browser is now signed in as ${user.email}. Please sign out and sign in again as ${portalUser.email}.`);
 
         setSaving(true);
         try {
@@ -65,6 +72,11 @@ export default function ChangePasswordCard() {
             await updatePassword(user, next);
             setCurrent(""); setNext(""); setConfirm("");
             toast.success("Password changed");
+            // Security alert email — best effort; the password change already succeeded.
+            Promise.resolve()
+                .then(() => user.getIdToken(true))
+                .then((token) => api.post("/api/auth/me/password-changed", {}, token))
+                .catch(() => {});
         } catch (err) {
             setError(FIREBASE_ERRORS[err.code] || err.message || "Could not change password.");
         } finally {

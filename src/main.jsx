@@ -8,15 +8,25 @@ import { store } from "./app/store";
 
 import { RouterProvider } from "react-router-dom";
 import router from "./routes/AppRouter";
-import { Toaster } from "react-hot-toast";
+import toast, { Toaster } from "react-hot-toast";
 import { onIdTokenChanged } from "firebase/auth";
 import { firebaseAuth } from "./config/firebase";
 import { setUnauthorizedHandler } from "./utils/api";
 import { signOutOfPortal } from "./utils/auth";
 import { logout, tokenRefreshed } from "./features/auth/authSlice";
 
+// Doctor and admin portals share one origin, so they share one Firebase session.
+// If someone signs in as a different account in another tab, this tab must not
+// silently pick up that account's token — sign it out instead.
 onIdTokenChanged(firebaseAuth, async (fbUser) => {
-    if (fbUser) store.dispatch(tokenRefreshed(await fbUser.getIdToken()));
+    if (!fbUser) return;
+    const current = store.getState().auth.user;
+    if (current?.email && fbUser.email?.toLowerCase() !== current.email.toLowerCase()) {
+        store.dispatch(logout());
+        toast.error("You signed in with a different account in another tab. Please sign in again.", { id: "account-switched" });
+        return;
+    }
+    store.dispatch(tokenRefreshed(await fbUser.getIdToken()));
 });
 
 setUnauthorizedHandler(() => {

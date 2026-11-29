@@ -63,11 +63,11 @@ export default function Settings() {
 
             <div>
 
-                <h1 className="text-3xl font-bold text-slate-800">
+                <h1 className="text-2xl font-bold text-slate-800 tracking-tight">
                     System Settings
                 </h1>
 
-                <p className="text-gray-500 mt-2">
+                <p className="text-slate-500 mt-1">
                     Configure system, AI and notification settings.
                 </p>
 
