@@ -74,6 +74,9 @@ const DoctorProfileSchema = new mongoose.Schema(
     // URL of CNIC image uploaded during registration (stored in Cloudinary)
     cnic_image_url: { type: String, default: "" },
 
+    // Public profile photo (Cloudinary, 400×400). "" = show initials/placeholder.
+    profile_photo_url: { type: String, default: "" },
+
     // ── PMDC automated verification result (populated after registration) ────
     pmdc_verification: {
       pmdc_found:       { type: Boolean, default: null },

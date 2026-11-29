@@ -165,7 +165,7 @@ async function createAppointment(body, user) {
 
 async function getAppointmentById(id, user) {
   const appointment = await Appointment.findById(id)
-    .populate("patient_id", "name dob gender contact allergies current_medications")
+    .populate("patient_id", "name dob gender contact allergies current_medications profile_photo_url")
     .populate("doctor_id",  "specialty hospital_clinic");
 
   if (!appointment) throw new AppError("Appointment not found", 404);
@@ -218,7 +218,7 @@ async function getDoctorAppointments(userId, query) {
   if (status) filter.status = status;
 
   return Appointment.find(filter)
-    .populate("patient_id", "name dob gender contact rating")
+    .populate("patient_id", "name dob gender contact rating profile_photo_url")
     .sort({ "requested_slot.date": -1 });
 }
 
@@ -291,7 +291,7 @@ async function adminGetAppointments({
   const skip  = (Number(page) - 1) * Number(limit);
   const total = await Appointment.countDocuments(filter);
   const docs  = await Appointment.find(filter)
-    .populate("patient_id", "name dob gender contact rating")
+    .populate("patient_id", "name dob gender contact rating profile_photo_url")
     .populate({ path: "doctor_id", select: "specialty hospital_clinic pmdc_number location contact user_id", populate: { path: "user_id", select: "name" } })
     // Pending queue: oldest request first. Everything else: latest slot first.
     .sort(filter.status === "pending_admin_review" ? { created_at: 1 } : { "requested_slot.date": -1, created_at: -1 })
@@ -360,7 +360,7 @@ async function getPatientAppointmentHistory(patientId, query, user) {
   if (query.status)    filter.status    = query.status;
 
   return Appointment.find(filter)
-    .populate("doctor_id", "specialty hospital_clinic")
+    .populate({ path: "doctor_id", select: "specialty hospital_clinic user_id", populate: { path: "user_id", select: "name" } })
     .sort({ "requested_slot.date": -1 });
 }
 

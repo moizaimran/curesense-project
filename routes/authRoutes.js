@@ -12,6 +12,8 @@ const {
   getNotificationPrefs, updateNotificationPrefs,
   listStaff, getSettings, updateSettings,
   registerPushToken,
+  passwordChanged,
+  setMyPhoto, removeMyPhoto,
 } = require("../controllers/authController");
 const { protect, authorize } = require("../middleware/auth");
 const { authLimiter }        = require("../middleware/rateLimiter");
@@ -35,6 +37,11 @@ router.patch("/me",         protect, updateMe);
 router.get("/me/notifications",   protect, getNotificationPrefs);
 router.patch("/me/notifications", protect, updateNotificationPrefs);
 router.patch("/push-token", protect, registerPushToken);
+// Profile photo for any role (base64 JSON body; see services/photoService.js)
+router.put("/me/photo",    protect, setMyPhoto);
+router.delete("/me/photo", protect, removeMyPhoto);
+// Called by the app right after a password change in Settings → security alert email
+router.post("/me/password-changed", authLimiter, protect, passwordChanged);
 
 // ── Admin-only ────────────────────────────────────────────────────────────────
 router.post("/staff",     protect, authorize("admin"), createStaff);
