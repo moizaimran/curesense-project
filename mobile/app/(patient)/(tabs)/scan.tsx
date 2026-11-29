@@ -14,10 +14,9 @@ import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   RefreshControl,
   ScrollView,
@@ -29,6 +28,21 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { API_URL } from "@/constants/api";
+import FilterChips from "@/components/reports/FilterChips";
+import NoResults from "@/components/reports/NoResults";
+import ReportSearchBar from "@/components/reports/ReportSearchBar";
+import StatusTabs from "@/components/reports/StatusTabs";
+import ScanFilterPanel from "@/components/scans/ScanFilterPanel";
+import { confirmAction, notify } from "@/utils/confirm";
+import {
+  applyScanFilters,
+  byType,
+  DEFAULT_SCAN_FILTERS,
+  SCAN_TABS,
+  scanChips,
+  ScanFilters,
+  ScanType,
+} from "@/utils/scanFilters";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -153,6 +167,20 @@ export default function ScanScreen() {
   const [listError, setListError] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
 
+  // History search + filters
+  const [filters, setFilters] = useState<ScanFilters>(DEFAULT_SCAN_FILTERS);
+  const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const setF = useCallback((patch: Partial<ScanFilters>) => setFilters((f) => ({ ...f, ...patch })), []);
+  useEffect(() => {
+    const t = setTimeout(() => setF({ q: search }), 250);
+    return () => clearTimeout(t);
+  }, [search, setF]);
+  function resetFilters() {
+    setSearch("");
+    setFilters(DEFAULT_SCAN_FILTERS);
+  }
+
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -219,40 +247,40 @@ export default function ScanScreen() {
 
   // ── Soft delete ────────────────────────────────────────────────────────────
   async function handleDelete(item: ImageUpload) {
-    Alert.alert(
+    const ok = await confirmAction(
       "Remove scan?",
       "This will remove it from your history. The record is kept securely for your doctor.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Remove",
-          style: "destructive",
-          onPress: async () => {
-            setDeleting(item.id);
-            // Optimistic update — remove from UI immediately
-            setItems((prev) => prev.filter((i) => i.id !== item.id));
-            if (selected?.id === item.id) setSelected(null);
-            try {
-              const headers = await authHeaders();
-              const res = await fetch(`${API_URL}/api/images/${item.id}/delete`, {
-                method: "PATCH",
-                headers,
-              });
-              if (!res.ok) throw new Error("Delete failed");
-            } catch {
-              // Rollback on failure
-              setItems((prev) => [item, ...prev].sort(
-                (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-              ));
-              Alert.alert("Error", "Could not remove the scan. Please try again.");
-            } finally {
-              setDeleting(null);
-            }
-          },
-        },
-      ]
+      "Remove",
     );
+    if (!ok) return;
+
+    setDeleting(item.id);
+    // Optimistic update — remove from UI immediately
+    setItems((prev) => prev.filter((i) => i.id !== item.id));
+    if (selected?.id === item.id) setSelected(null);
+    try {
+      const headers = await authHeaders();
+      const res = await fetch(`${API_URL}/api/images/${item.id}/delete`, {
+        method: "PATCH",
+        headers,
+      });
+      if (!res.ok) throw new Error("Delete failed");
+    } catch {
+      // Rollback on failure
+      setItems((prev) => [item, ...prev].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      ));
+      notify("Error", "Could not remove the scan. Please try again.");
+    } finally {
+      setDeleting(null);
+    }
   }
+
+  const filtered = applyScanFilters(items, filters);
+  const visibleItems = byType(filtered, filters.type);
+  const typeCounts = Object.fromEntries(SCAN_TABS.map((t) => [t.key, byType(filtered, t.key).length])) as Record<ScanType, number>;
+  const chips = scanChips(filters);
+  const filtering = filters.type !== "all" || chips.length > 0 || !!filters.q.trim();
 
   // ── File pick → upload ─────────────────────────────────────────────────────
   async function handleUpload(opt: (typeof UPLOAD_OPTIONS)[number]) {
@@ -273,7 +301,7 @@ export default function ScanScreen() {
       const MAX_BYTES =
         opt.type === "ct_mri" ? 150 * 1024 * 1024 : 40 * 1024 * 1024;
       if (asset.size && asset.size > MAX_BYTES) {
-        Alert.alert(
+        notify(
           "File too large",
           opt.type === "ct_mri"
             ? "Please upload a ZIP under 150 MB. Tip: include only the key slices (50–150 DICOM files)."
@@ -318,7 +346,7 @@ export default function ScanScreen() {
 
       setItems((prev) => [newRecord, ...prev]);
     } catch (e: any) {
-      Alert.alert(
+      notify(
         "Upload Error",
         e.message ?? "Could not upload file. Please try again.",
       );
@@ -454,7 +482,31 @@ export default function ScanScreen() {
               <Text style={s.sectionLabel}>RECENT ANALYSES</Text>
             </View>
 
-            {items.map((item) => (
+            <View style={s.filterArea}>
+              <ReportSearchBar
+                value={search}
+                onChangeText={setSearch}
+                filtersOpen={filtersOpen}
+                activeFilterCount={chips.length}
+                onToggleFilters={() => setFiltersOpen((o) => !o)}
+                placeholder="Search by file name"
+                label="Search scans"
+              />
+              <View style={{ marginTop: 12 }}>
+                <StatusTabs tabs={SCAN_TABS} value={filters.type} counts={typeCounts} onChange={(type) => setF({ type })} />
+              </View>
+              {filtersOpen && <ScanFilterPanel filters={filters} set={setF} onReset={resetFilters} />}
+              <FilterChips chips={chips} onRemove={(c) => setF(c.reset)} onClearAll={resetFilters} />
+              {filtering && (
+                <Text style={s.resultCount} accessibilityLiveRegion="polite">
+                  {visibleItems.length} of {items.length} scan{items.length === 1 ? "" : "s"} match
+                </Text>
+              )}
+            </View>
+
+            {visibleItems.length === 0 && <NoResults onReset={resetFilters} />}
+
+            {visibleItems.map((item) => (
               <HistoryRow
                 key={item.id}
                 item={item}
@@ -591,6 +643,7 @@ function HistoryRow({
             onPress={onDelete}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             style={s.deleteBtn}
+            accessibilityLabel="Remove scan"
             activeOpacity={0.7}
           >
             <Ionicons name="trash-outline" size={15} color="rgba(248,113,113,0.70)" />
@@ -790,6 +843,9 @@ function BulletItem({
 // ── Styles ─────────────────────────────────────────────────────────────────────
 
 const s = StyleSheet.create({
+  filterArea: { marginBottom: 12 },
+  resultCount: { color: "rgba(255,255,255,0.45)", fontSize: 12, fontWeight: "700", marginTop: 10 },
+
   container: { paddingHorizontal: 20, gap: 12 },
 
   pageTitle: { color: "#fff", fontSize: 24, fontWeight: "800" },

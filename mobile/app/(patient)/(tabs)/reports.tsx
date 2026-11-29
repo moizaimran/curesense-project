@@ -3,10 +3,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -17,6 +16,21 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { API_URL } from "@/constants/api";
+import FilterChips from "@/components/reports/FilterChips";
+import FilterPanel from "@/components/reports/FilterPanel";
+import NoResults from "@/components/reports/NoResults";
+import ReportSearchBar from "@/components/reports/ReportSearchBar";
+import StatusTabs from "@/components/reports/StatusTabs";
+import { confirmAction, notify } from "@/utils/confirm";
+import {
+  activeChips,
+  buildQuery,
+  Chip,
+  DEFAULT_FILTERS,
+  hasAnyFilter,
+  ReportFilters,
+  StatusTab,
+} from "@/utils/reportFilters";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -39,11 +53,19 @@ interface Report {
   };
 }
 
+// One row from GET /api/sessions/patient/:id/history
+interface HistoryRow extends Session {
+  report: { _id: string; appointment_id: string | null; referral_specialty: string } | null;
+}
+
+const PAGE_SIZE = 30;
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function fmtDate(iso: string) {
   if (!iso) return "—";
   return new Date(iso).toLocaleDateString("en-GB", {
+    timeZone: "Asia/Karachi",
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -67,101 +89,126 @@ export default function ReportsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const [reports, setReports] = useState<Report[]>([]);
+  const [sessions, setSessions] = useState<HistoryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
 
+  // Filters
+  const [filters, setFilters] = useState<ReportFilters>(DEFAULT_FILTERS);
+  const [search, setSearch] = useState(""); // debounced into filters.q
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [counts, setCounts] = useState<Partial<Record<StatusTab, number>>>({});
+  const [referredOptions, setReferredOptions] = useState<string[]>([]);
+  const [total, setTotal] = useState(0); // matching the current filters
+  const [totalAll, setTotalAll] = useState(0); // all of the patient's consultations
+  const [page, setPage] = useState(1);
+  const requestId = useRef(0);
+
+  const set = useCallback(
+    (patch: Partial<ReportFilters>) => setFilters((f) => ({ ...f, ...patch })),
+    [],
+  );
+
+  // Debounce the search box
+  useEffect(() => {
+    const t = setTimeout(() => set({ q: search }), 350);
+    return () => clearTimeout(t);
+  }, [search, set]);
+
+  const fetchData = useCallback(
+    async (isRefresh = false, nextPage = 1) => {
+      const myId = ++requestId.current; // ignore responses to superseded requests
+      if (nextPage > 1) setLoadingMore(true);
+      else if (isRefresh) setRefreshing(true);
+
+      setError("");
+
+      try {
+        const token = await Storage.getAuthToken();
+        const patient_id = await Storage.getItemAsync("patient_id");
+
+        const res = await fetch(
+          `${API_URL}/api/sessions/patient/${patient_id}/history?${buildQuery(filters, nextPage, PAGE_SIZE)}`,
+          { headers: { Authorization: `Bearer ${token}` } },
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error ?? "Failed to load reports");
+        if (myId !== requestId.current) return;
+
+        setSessions((prev) => (nextPage > 1 ? [...prev, ...data.results] : data.results));
+        setCounts(data.counts ?? {});
+        setReferredOptions(data.options?.specialties ?? []);
+        setTotal(data.total ?? 0);
+        setTotalAll(data.total_all ?? 0);
+        setPage(nextPage);
+      } catch (e: any) {
+        if (myId === requestId.current) setError(e.message ?? "Failed to load data");
+      } finally {
+        if (myId === requestId.current) {
+          setLoading(false);
+          setRefreshing(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    [filters],
+  );
+
+  // Refetch whenever the filters change (status, search, advanced filters, sort)
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [fetchData]);
 
-  async function fetchData(isRefresh = false) {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+  function resetFilters() {
+    setSearch("");
+    setFilters(DEFAULT_FILTERS);
+  }
 
-    setError("");
-
-    try {
-      const token = await Storage.getAuthToken();
-      const patient_id = await Storage.getItemAsync("patient_id");
-
-      const headers = {
-        Authorization: `Bearer ${token}`,
-      };
-
-      const [sessRes, repRes] = await Promise.all([
-        fetch(`${API_URL}/api/sessions/patient/${patient_id}`, { headers }),
-        fetch(`${API_URL}/api/reports/patient/${patient_id}`, { headers }),
-      ]);
-
-      if (!sessRes.ok) throw new Error("Failed to load sessions");
-
-      const sessData = await sessRes.json();
-
-      setSessions(sessData);
-
-      if (repRes.ok) {
-        const repData = await repRes.json();
-        setReports(Array.isArray(repData) ? repData : repData.results ?? repData.reports ?? []);
-      }
-    } catch (e: any) {
-      setError(e.message ?? "Failed to load data");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
+  function removeChip(chip: Chip) {
+    set(chip.reset);
   }
 
   async function handleDelete(sessionId: string) {
-    Alert.alert(
+    const ok = await confirmAction(
       "Remove Session",
       "This will hide the session and its report from your records. The data is retained securely. This cannot be undone.",
-      [
-        {
-          text: "Cancel",
-          style: "cancel",
-        },
-        {
-          text: "Remove",
-          style: "destructive",
-          onPress: async () => {
-            setDeleting(sessionId);
-
-            try {
-              const token = await Storage.getAuthToken();
-
-              const res = await fetch(
-                `${API_URL}/api/sessions/${sessionId}/delete`,
-                {
-                  method: "PATCH",
-                  headers: {
-                    Authorization: `Bearer ${token}`,
-                  },
-                },
-              );
-
-              if (!res.ok) throw new Error("Failed to remove session");
-
-              setSessions((prev) => prev.filter((s) => s._id !== sessionId));
-            } catch {
-              Alert.alert(
-                "Error",
-                "Could not remove session. Please try again.",
-              );
-            } finally {
-              setDeleting(null);
-            }
-          },
-        },
-      ],
+      "Remove",
     );
+    if (!ok) return;
+
+    setDeleting(sessionId);
+    try {
+      const token = await Storage.getAuthToken();
+      const res = await fetch(`${API_URL}/api/sessions/${sessionId}/delete`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("Failed to remove session");
+      setSessions((prev) => prev.filter((s) => s._id !== sessionId));
+      fetchData(); // refresh counts and totals
+    } catch {
+      notify("Error", "Could not remove session. Please try again.");
+    } finally {
+      setDeleting(null);
+    }
   }
 
-  const reportBySession = Object.fromEntries(
-    (Array.isArray(reports) ? reports : []).map((r) => [r.session_id, r]),
+  // Cards read the report summary in the same shape as before
+  const reportBySession: Record<string, Report> = Object.fromEntries(
+    sessions
+      .filter((r) => r.report)
+      .map((r) => [
+        r._id,
+        {
+          _id: r.report!._id,
+          session_id: r._id,
+          appointment_id: r.report!.appointment_id,
+          patient_summary: { referralSpecialty: r.report!.referral_specialty },
+        },
+      ]),
   );
 
   const active = sessions.filter((s) => s.status === "in_progress");
@@ -171,6 +218,9 @@ export default function ReportsScreen() {
   const expired = sessions.filter(
     (s) => s.status === "abandoned" || s.status === "failed",
   );
+
+  const chips = activeChips(filters);
+  const filtering = hasAnyFilter(filters);
 
   // ── Loading ────────────────────────────────────────────────────────────────
 
@@ -231,13 +281,52 @@ export default function ReportsScreen() {
           </View>
 
           <View style={s.countCircle}>
-            <Text style={s.countNumber}>{sessions.length}</Text>
+            <Text style={s.countNumber}>{totalAll}</Text>
           </View>
         </View>
 
         <Text style={s.pageDescription}>
           View your previous AI consultations and generated reports.
         </Text>
+
+        {/* ── Search, status tabs, advanced filters ─────────────────── */}
+
+        {totalAll > 0 && (
+          <View style={s.filterArea}>
+            <ReportSearchBar
+              value={search}
+              onChangeText={setSearch}
+              filtersOpen={filtersOpen}
+              activeFilterCount={chips.length}
+              onToggleFilters={() => setFiltersOpen((o) => !o)}
+            />
+
+            <View style={{ marginTop: 12 }}>
+              <StatusTabs
+                value={filters.status}
+                counts={counts}
+                onChange={(status) => set({ status })}
+              />
+            </View>
+
+            {filtersOpen && (
+              <FilterPanel
+                filters={filters}
+                set={set}
+                onReset={resetFilters}
+                referredOptions={referredOptions}
+              />
+            )}
+
+            <FilterChips chips={chips} onRemove={removeChip} onClearAll={resetFilters} />
+
+            <Text style={s.resultCount} accessibilityLiveRegion="polite">
+              {filtering
+                ? `${total} of ${totalAll} report${totalAll === 1 ? "" : "s"} match`
+                : `${totalAll} report${totalAll === 1 ? "" : "s"}`}
+            </Text>
+          </View>
+        )}
 
         {/* ── Error ─────────────────────────────────────────────────── */}
 
@@ -264,7 +353,9 @@ export default function ReportsScreen() {
 
         {/* ── Empty ─────────────────────────────────────────────────── */}
 
-        {sessions.length === 0 && !error && (
+        {totalAll > 0 && sessions.length === 0 && !error && <NoResults onReset={resetFilters} />}
+
+        {totalAll === 0 && !error && (
           <View style={s.emptyState}>
             <View style={s.emptyIconOuter}>
               <View style={s.emptyIconInner}>
@@ -329,6 +420,7 @@ export default function ReportsScreen() {
                     onPress={() => handleDelete(sess._id)}
                     disabled={deleting === sess._id}
                     style={s.deleteBtn}
+                    accessibilityLabel="Remove session"
                   >
                     {deleting === sess._id ? (
                       <ActivityIndicator size="small" color="#F87171" />
@@ -498,6 +590,7 @@ export default function ReportsScreen() {
                     }}
                     disabled={deleting === sess._id}
                     style={s.deleteCompleted}
+                    accessibilityLabel="Remove session"
                     hitSlop={{
                       top: 8,
                       bottom: 8,
@@ -550,6 +643,7 @@ export default function ReportsScreen() {
                     onPress={() => handleDelete(sess._id)}
                     disabled={deleting === sess._id}
                     style={s.deleteBtn}
+                    accessibilityLabel="Remove session"
                   >
                     {deleting === sess._id ? (
                       <ActivityIndicator size="small" color="#F87171" />
@@ -593,6 +687,25 @@ export default function ReportsScreen() {
               </View>
             ))}
           </Section>
+        )}
+
+        {/* ── Pagination ───────────────────────────────────────────── */}
+
+        {sessions.length < total && (
+          <TouchableOpacity
+            style={s.loadMore}
+            onPress={() => fetchData(false, page + 1)}
+            disabled={loadingMore}
+            activeOpacity={0.85}
+          >
+            {loadingMore ? (
+              <ActivityIndicator color="#60A5FA" size="small" />
+            ) : (
+              <Text style={s.loadMoreText}>
+                Show more ({total - sessions.length} remaining)
+              </Text>
+            )}
+          </TouchableOpacity>
         )}
 
         {/* ── Bottom Privacy ───────────────────────────────────────── */}
@@ -659,6 +772,34 @@ function Section({
 const s = StyleSheet.create({
   screen: {
     flex: 1,
+  },
+
+  filterArea: {
+    marginBottom: 6,
+  },
+
+  resultCount: {
+    color: "rgba(255,255,255,0.45)",
+    fontSize: 12,
+    fontWeight: "700",
+    marginTop: 12,
+  },
+
+  loadMore: {
+    alignItems: "center",
+    paddingVertical: 13,
+    marginTop: 4,
+    marginBottom: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "rgba(96,165,250,0.22)",
+    backgroundColor: "rgba(37,99,235,0.10)",
+  },
+
+  loadMoreText: {
+    color: "#93C5FD",
+    fontWeight: "800",
+    fontSize: 13,
   },
 
   container: {

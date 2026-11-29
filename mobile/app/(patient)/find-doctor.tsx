@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   StyleSheet,
   Text,
   TextInput,
@@ -17,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { API_URL } from "@/constants/api";
 import { formatPKR } from "@/utils/payment";
+import { cleanFee, customFeeProblem, FeePreset, feeIsActive, feeParams } from "@/utils/feeFilter";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -33,6 +35,7 @@ interface DoctorProfile {
   hospital_clinic: string;
   rating?: { average: number; count: number };
   consultation_fee?: number;
+  profile_photo_url?: string;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -60,11 +63,19 @@ function DoctorCard({
     <TouchableOpacity style={s.card} onPress={onPress} activeOpacity={0.78}>
       {/* Avatar initial + name */}
       <View style={s.cardHeader}>
-        <LinearGradient colors={["#1E40AF", "#2563EB"]} style={s.avatar}>
-          <Text style={s.avatarText}>
-            {doctorName(doc).charAt(0).toUpperCase()}
-          </Text>
-        </LinearGradient>
+        {doc.profile_photo_url ? (
+          <Image
+            source={{ uri: doc.profile_photo_url }}
+            style={s.avatar}
+            accessibilityLabel={`Photo of Dr. ${doctorName(doc)}`}
+          />
+        ) : (
+          <LinearGradient colors={["#1E40AF", "#2563EB"]} style={s.avatar}>
+            <Text style={s.avatarText}>
+              {doctorName(doc).charAt(0).toUpperCase()}
+            </Text>
+          </LinearGradient>
+        )}
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={s.name} numberOfLines={1}>
             Dr. {doctorName(doc)}
@@ -185,18 +196,22 @@ const AVAILABILITY_OPTIONS: Option<"" | "today" | "tomorrow">[] = [
   { value: "tomorrow", label: "Available tomorrow" },
 ];
 
-const RATING_OPTIONS: Option<"" | "3" | "4" | "4.5">[] = [
+type RatingValue = "" | "5" | "4" | "3" | "2" | "1";
+const RATING_OPTIONS: Option<RatingValue>[] = [
   { value: "", label: "Any rating" },
-  { value: "4.5", label: "4.5★ & up" },
+  { value: "5", label: "5★" },
   { value: "4", label: "4★ & up" },
   { value: "3", label: "3★ & up" },
+  { value: "2", label: "2★ & up" },
+  { value: "1", label: "1★ & up" },
 ];
 
-const FEE_OPTIONS: Option<"" | "1000" | "2000" | "3000">[] = [
+const FEE_OPTIONS: Option<FeePreset>[] = [
   { value: "", label: "Any fee" },
   { value: "1000", label: "Up to Rs 1,000" },
   { value: "2000", label: "Up to Rs 2,000" },
   { value: "3000", label: "Up to Rs 3,000" },
+  { value: "custom", label: "Custom" },
 ];
 
 const SORT_OPTIONS: Option<"experience" | "rating" | "fee_low" | "newest">[] = [
@@ -262,15 +277,19 @@ export default function FindDoctorScreen() {
   const [genderFilter, setGenderFilter] = useState<"" | "male" | "female">("");
   const [minExperience, setMinExperience] = useState<"" | "5" | "10" | "15">("");
   const [availability, setAvailability] = useState<"" | "today" | "tomorrow">("");
-  const [minRating, setMinRating] = useState<"" | "3" | "4" | "4.5">("");
-  const [maxFee, setMaxFee] = useState<"" | "1000" | "2000" | "3000">("");
+  const [minRating, setMinRating] = useState<RatingValue>("");
+  const [feePreset, setFeePreset] = useState<FeePreset>("");
+  const [feeMin, setFeeMin] = useState("");   // custom range, digits only
+  const [feeMax, setFeeMax] = useState("");
+  const feeProblem = feePreset === "custom" ? customFeeProblem(feeMin, feeMax) : "";
+  const feeQuery = JSON.stringify(feeParams(feePreset, feeMin, feeMax)); // refetch only when the applied range changes
   const [sort, setSort] = useState<"experience" | "rating" | "fee_low" | "newest">("experience");
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [page, setPage] = useState(1);
 
   // Count of active "more filters" — shown on the toggle button
   const extraFilterCount =
-    (minExperience ? 1 : 0) + (availability ? 1 : 0) + (minRating ? 1 : 0) + (maxFee ? 1 : 0) + (sort !== "experience" ? 1 : 0);
+    (minExperience ? 1 : 0) + (availability ? 1 : 0) + (minRating ? 1 : 0) + (feeIsActive(feePreset, feeMin, feeMax) ? 1 : 0) + (sort !== "experience" ? 1 : 0);
   const [total, setTotal] = useState(0);
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -286,7 +305,7 @@ export default function FindDoctorScreen() {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [search, cityFilter, genderFilter, minExperience, availability, minRating, maxFee, sort]);
+  }, [search, cityFilter, genderFilter, minExperience, availability, minRating, feeQuery, sort]);
 
   async function fetchDoctors(targetPage: number, reset = false) {
     // Stamp this request; any earlier in-flight request that completes later
@@ -309,7 +328,7 @@ export default function FindDoctorScreen() {
       if (minExperience) params.set("min_experience", minExperience);
       if (availability) params.set("available_on", localDate(availability === "today" ? 0 : 1));
       if (minRating) params.set("min_rating", minRating);
-      if (maxFee) params.set("max_fee", maxFee);
+      for (const [k, v] of Object.entries(feeParams(feePreset, feeMin, feeMax))) params.set(k, v);
       params.set("sort", sort);
 
       const res = await fetch(`${API_URL}/api/doctors?${params}`, {
@@ -491,7 +510,37 @@ export default function FindDoctorScreen() {
             <Text style={s.filterLabel}>Rating</Text>
             <PillRow options={RATING_OPTIONS} value={minRating} onChange={setMinRating} />
             <Text style={s.filterLabel}>Fee</Text>
-            <PillRow options={FEE_OPTIONS} value={maxFee} onChange={setMaxFee} />
+            <PillRow options={FEE_OPTIONS} value={feePreset} onChange={setFeePreset} />
+            {feePreset === "custom" && (
+              <View style={s.feeRow}>
+                <View style={s.feeField}>
+                  <Text style={s.feeLabel}>Min (Rs)</Text>
+                  <TextInput
+                    style={s.feeInput}
+                    value={feeMin}
+                    onChangeText={(v) => setFeeMin(cleanFee(v))}
+                    placeholder="0"
+                    placeholderTextColor="rgba(255,255,255,0.3)"
+                    keyboardType="number-pad"
+                    accessibilityLabel="Minimum fee in rupees"
+                  />
+                </View>
+                <Text style={s.feeDash}>–</Text>
+                <View style={s.feeField}>
+                  <Text style={s.feeLabel}>Max (Rs)</Text>
+                  <TextInput
+                    style={s.feeInput}
+                    value={feeMax}
+                    onChangeText={(v) => setFeeMax(cleanFee(v))}
+                    placeholder="Any"
+                    placeholderTextColor="rgba(255,255,255,0.3)"
+                    keyboardType="number-pad"
+                    accessibilityLabel="Maximum fee in rupees"
+                  />
+                </View>
+              </View>
+            )}
+            {feeProblem ? <Text style={s.feeProblem}>{feeProblem}</Text> : null}
             <Text style={s.filterLabel}>Sort by</Text>
             <PillRow options={SORT_OPTIONS} value={sort} onChange={setSort} />
             {extraFilterCount > 0 && (
@@ -500,7 +549,9 @@ export default function FindDoctorScreen() {
                   setMinExperience("");
                   setAvailability("");
                   setMinRating("");
-                  setMaxFee("");
+                  setFeePreset("");
+                  setFeeMin("");
+                  setFeeMax("");
                   setSort("experience");
                 }}
                 style={{ marginTop: 10 }}
@@ -653,6 +704,15 @@ const s = StyleSheet.create({
     letterSpacing: 0.5,
     marginTop: 12,
   },
+  feeRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 10 },
+  feeField: { flex: 1, gap: 4 },
+  feeLabel: { color: "rgba(255,255,255,0.5)", fontSize: 11, fontWeight: "700" },
+  feeInput: {
+    height: 40, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.15)",
+    backgroundColor: "rgba(255,255,255,0.05)", color: "#fff", paddingHorizontal: 12, fontSize: 14,
+  },
+  feeDash: { color: "rgba(255,255,255,0.4)", paddingBottom: 10 },
+  feeProblem: { color: "#FCD34D", fontSize: 12, marginTop: 6 },
   clearFiltersText: { color: "#F87171", fontSize: 12, fontWeight: "700" },
 
   resultCount: { paddingHorizontal: 16, paddingVertical: 8 },
