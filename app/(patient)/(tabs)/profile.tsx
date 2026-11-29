@@ -11,6 +11,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Image,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -22,6 +23,7 @@ interface UserData {
   name: string;
   email: string;
   role: string;
+  photo_url?: string;
 }
 
 interface PatientData {
@@ -224,14 +226,18 @@ export default function ProfileScreen() {
 
         <View style={s.profileHero}>
           <View style={s.avatarOuter}>
-            <LinearGradient
-              colors={["#3B82F6", "#7C3AED"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={s.avatar}
-            >
-              <Text style={s.avatarText}>{initials(user?.name ?? "")}</Text>
-            </LinearGradient>
+            {user?.photo_url ? (
+              <Image source={{ uri: user.photo_url }} style={s.avatar} accessibilityLabel="Your profile photo" />
+            ) : (
+              <LinearGradient
+                colors={["#3B82F6", "#7C3AED"]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={s.avatar}
+              >
+                <Text style={s.avatarText}>{initials(user?.name ?? "")}</Text>
+              </LinearGradient>
+            )}
 
             <View style={s.onlineDot} />
           </View>

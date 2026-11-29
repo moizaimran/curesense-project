@@ -22,6 +22,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import ProfilePhotoPicker from "@/components/settings/ProfilePhotoPicker";
 import { API_URL } from "@/constants/api";
 import { firebaseAuth } from "@/utils/firebaseClient";
 import { passwordProblem, phoneProblem } from "@/utils/settingsRules";
@@ -65,6 +66,7 @@ export default function SettingsScreen() {
 
   // Profile
   const [name, setName] = useState("");
+  const [photoUrl, setPhotoUrl] = useState("");
   const [phone, setPhone] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -93,6 +95,7 @@ export default function SettingsScreen() {
           authed("/api/auth/me/notifications"),
         ]);
         setName(me.name ?? "");
+        setPhotoUrl(me.photo_url ?? "");
         setEmail(me.email ?? "");
         setPhone(patient?.contact?.phone ?? "");
         setPrefs(notif.email);
@@ -141,6 +144,14 @@ export default function SettingsScreen() {
       setNext("");
       setConfirm("");
       setPwMsg({ ok: true, text: "Password changed." });
+      // Security alert email — best effort; the password change already succeeded.
+      Promise.resolve()
+        .then(() => user.getIdToken(true))
+        .then((token) => fetch(`${API_URL}/api/auth/me/password-changed`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        }))
+        .catch(() => {});
     } catch (e: any) {
       setPwMsg({ ok: false, text: FIREBASE_ERRORS[e.code] ?? e.message ?? "Could not change password" });
     } finally {
@@ -182,6 +193,7 @@ export default function SettingsScreen() {
               {/* Profile */}
               <View style={s.card}>
                 <Text style={s.cardTitle}>Profile</Text>
+                <ProfilePhotoPicker photoUrl={photoUrl} name={name} onChange={setPhotoUrl} />
                 <Field label="Full name">
                   <TextInput style={s.input} value={name} onChangeText={setName} placeholder="Your name"
                     placeholderTextColor="rgba(255,255,255,0.3)" maxLength={100} autoCapitalize="words" />

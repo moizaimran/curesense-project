@@ -3,7 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -16,6 +16,17 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { API_URL } from "@/constants/api";
+import AppointmentFilterPanel from "@/components/appointments/AppointmentFilterPanel";
+import FilterChips from "@/components/reports/FilterChips";
+import NoResults from "@/components/reports/NoResults";
+import ReportSearchBar from "@/components/reports/ReportSearchBar";
+import {
+  appointmentChips,
+  ApptFilters,
+  applyAppointmentFilters,
+  DEFAULT_APPT_FILTERS,
+  specialtiesIn,
+} from "@/utils/appointmentFilters";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -24,7 +35,7 @@ interface Appointment {
   status: "pending_admin_review" | "confirmed" | "completed" | "cancelled" | "rejected" | "no_show";
   has_unread_patient_query: boolean;
   requested_slot: { date: string; start_time: string; end_time: string } | null;
-  doctor_id: { _id: string; specialty: string; hospital_clinic: string } | null;
+  doctor_id: { _id: string; specialty: string; hospital_clinic: string; user_id?: { name?: string } | null } | null;
   report_id: { _id: string } | string | null;
   feedback: { notes?: string } | null;
   queries: unknown[];
@@ -154,6 +165,20 @@ export default function AppointmentsScreen() {
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<TabKey>("ongoing");
 
+  // Search + filters (applied on top of the status tabs)
+  const [filters, setFilters] = useState<ApptFilters>(DEFAULT_APPT_FILTERS);
+  const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const set = useCallback((patch: Partial<ApptFilters>) => setFilters((f) => ({ ...f, ...patch })), []);
+  useEffect(() => {
+    const t = setTimeout(() => set({ q: search }), 250);
+    return () => clearTimeout(t);
+  }, [search, set]);
+  function resetFilters() {
+    setSearch("");
+    setFilters(DEFAULT_APPT_FILTERS);
+  }
+
   const fetchData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
@@ -189,13 +214,17 @@ export default function AppointmentsScreen() {
     cancelled: (a) => a.status === "cancelled" || a.status === "rejected" || a.status === "no_show",
   };
 
-  const visible = all.filter(TAB_FILTER[activeTab]);
+  // Filters first, then the tab — so each tab's count reflects the filters
+  const base = applyAppointmentFilters(all, filters);
+  const visible = base.filter(TAB_FILTER[activeTab]);
   const counts = {
-    ongoing:   all.filter(TAB_FILTER.ongoing).length,
-    pending:   all.filter(TAB_FILTER.pending).length,
-    completed: all.filter(TAB_FILTER.completed).length,
-    cancelled: all.filter(TAB_FILTER.cancelled).length,
+    ongoing:   base.filter(TAB_FILTER.ongoing).length,
+    pending:   base.filter(TAB_FILTER.pending).length,
+    completed: base.filter(TAB_FILTER.completed).length,
+    cancelled: base.filter(TAB_FILTER.cancelled).length,
   };
+  const chips = appointmentChips(filters);
+  const filtering = chips.length > 0 || !!filters.q.trim();
 
   function openAppointment(appt: Appointment) {
     router.push({
@@ -221,6 +250,30 @@ export default function AppointmentsScreen() {
           </View>
         )}
       </View>
+
+      {/* Search + filters */}
+      {all.length > 0 && (
+        <View style={s.filterArea}>
+          <ReportSearchBar
+            value={search}
+            onChangeText={setSearch}
+            filtersOpen={filtersOpen}
+            activeFilterCount={chips.length}
+            onToggleFilters={() => setFiltersOpen((o) => !o)}
+            placeholder="Search doctor, specialty or hospital"
+            label="Search appointments"
+          />
+          {filtersOpen && (
+            <AppointmentFilterPanel filters={filters} set={set} onReset={resetFilters} specialties={specialtiesIn(all)} />
+          )}
+          <FilterChips chips={chips} onRemove={(c) => set(c.reset)} onClearAll={resetFilters} />
+          {filtering && (
+            <Text style={s.resultCount} accessibilityLiveRegion="polite">
+              {base.length} of {all.length} appointment{all.length === 1 ? "" : "s"} match
+            </Text>
+          )}
+        </View>
+      )}
 
       {/* Tabs */}
       <ScrollView
@@ -268,7 +321,9 @@ export default function AppointmentsScreen() {
             />
           }
         >
-          {visible.length === 0 ? (
+          {visible.length === 0 && filtering ? (
+            <NoResults onReset={resetFilters} />
+          ) : visible.length === 0 ? (
             <View style={s.emptyState}>
               <Ionicons
                 name="calendar-outline"
@@ -313,6 +368,9 @@ const s = StyleSheet.create({
     gap: 12,
   },
   pageTitle: { color: "#fff", fontSize: 24, fontWeight: "800", flex: 1 },
+
+  filterArea: { paddingHorizontal: 20, paddingBottom: 12 },
+  resultCount: { color: "rgba(255,255,255,0.45)", fontSize: 12, fontWeight: "700", marginTop: 10 },
 
   globalUnread: {
     flexDirection: "row",
