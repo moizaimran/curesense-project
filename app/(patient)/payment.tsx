@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -91,6 +92,8 @@ export default function PaymentScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<Payment | null>(null);
+  // true after the Safepay browser is opened — user returns and can refresh status
+  const [safepayPending, setSafepayPending] = useState(false);
 
   // Card fields (never stored on the device; sent once to the gateway)
   const [cardNumber, setCardNumber] = useState("");
@@ -122,6 +125,41 @@ export default function PaymentScreen() {
 
   function goToAppointment() {
     router.replace({ pathname: "/(patient)/appointment-detail", params: { appointment_id } } as any);
+  }
+
+  async function submitSafepay() {
+    setError("");
+    setSubmitting(true);
+    try {
+      const { checkout_url } = await authedFetch(
+        `/api/appointments/${appointment_id}/payment/safepay`,
+        { method: "POST", body: JSON.stringify({}) }
+      );
+      await Linking.openURL(checkout_url);
+      setSafepayPending(true);
+    } catch (e: any) {
+      setError(e.message ?? "Could not start payment");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function checkSafepayStatus() {
+    setError("");
+    setSubmitting(true);
+    try {
+      const appt = await authedFetch(`/api/appointments/${appointment_id}`);
+      const p = appt.payment as Payment;
+      if (p.status === "paid" || p.status === "verified") {
+        setDone(p);
+      } else {
+        setError("Payment not confirmed yet. Please wait a moment and try again.");
+      }
+    } catch (e: any) {
+      setError(e.message ?? "Could not fetch payment status");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   async function submit() {
@@ -273,8 +311,9 @@ export default function PaymentScreen() {
               </View>
 
               {method === "card" ? (
-                <View style={s.card}>
-                  {accounts?.card.sandbox && (
+                accounts?.card.sandbox ? (
+                  // ── Sandbox test card form (dev only) ───────────────────────
+                  <View style={s.card}>
                     <View style={s.sandbox}>
                       <Text style={s.sandboxTitle}>TEST MODE — no real money is charged</Text>
                       <Text style={s.sandboxText}>Tap a test card to fill it in (any future expiry, any CVC):</Text>
@@ -293,31 +332,67 @@ export default function PaymentScreen() {
                         </TouchableOpacity>
                       ))}
                     </View>
-                  )}
-                  <Field label="Card number">
-                    <TextInput style={s.input} value={cardNumber} onChangeText={(v) => setCardNumber(groupCardNumber(v))}
-                      placeholder="1234 5678 9012 3456" placeholderTextColor="rgba(255,255,255,0.3)" keyboardType="number-pad"
-                      autoComplete="cc-number" maxLength={23} />
-                  </Field>
-                  <View style={{ flexDirection: "row", gap: 12 }}>
-                    <View style={{ flex: 1 }}>
-                      <Field label="Expiry (MM/YY)">
-                        <TextInput style={s.input} value={expiry} onChangeText={(v) => setExpiry(formatExpiry(v))}
-                          placeholder="MM/YY" placeholderTextColor="rgba(255,255,255,0.3)" keyboardType="number-pad" maxLength={5} />
-                      </Field>
+                    <Field label="Card number">
+                      <TextInput style={s.input} value={cardNumber} onChangeText={(v) => setCardNumber(groupCardNumber(v))}
+                        placeholder="1234 5678 9012 3456" placeholderTextColor="rgba(255,255,255,0.3)" keyboardType="number-pad"
+                        autoComplete="cc-number" maxLength={23} />
+                    </Field>
+                    <View style={{ flexDirection: "row", gap: 12 }}>
+                      <View style={{ flex: 1 }}>
+                        <Field label="Expiry (MM/YY)">
+                          <TextInput style={s.input} value={expiry} onChangeText={(v) => setExpiry(formatExpiry(v))}
+                            placeholder="MM/YY" placeholderTextColor="rgba(255,255,255,0.3)" keyboardType="number-pad" maxLength={5} />
+                        </Field>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Field label="CVC">
+                          <TextInput style={s.input} value={cvc} onChangeText={(v) => setCvc(v.replace(/\D/g, "").slice(0, 4))}
+                            placeholder="123" placeholderTextColor="rgba(255,255,255,0.3)" keyboardType="number-pad" secureTextEntry maxLength={4} />
+                        </Field>
+                      </View>
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Field label="CVC">
-                        <TextInput style={s.input} value={cvc} onChangeText={(v) => setCvc(v.replace(/\D/g, "").slice(0, 4))}
-                          placeholder="123" placeholderTextColor="rgba(255,255,255,0.3)" keyboardType="number-pad" secureTextEntry maxLength={4} />
-                      </Field>
-                    </View>
+                    <Field label="Name on card">
+                      <TextInput style={s.input} value={cardName} onChangeText={setCardName}
+                        placeholder="As printed on the card" placeholderTextColor="rgba(255,255,255,0.3)" autoCapitalize="words" />
+                    </Field>
                   </View>
-                  <Field label="Name on card">
-                    <TextInput style={s.input} value={cardName} onChangeText={setCardName}
-                      placeholder="As printed on the card" placeholderTextColor="rgba(255,255,255,0.3)" autoCapitalize="words" />
-                  </Field>
-                </View>
+                ) : safepayPending ? (
+                  // ── Safepay: waiting for confirmation ──────────────────────
+                  <View style={[s.card, { alignItems: "center", gap: 14 }]}>
+                    <Ionicons name="time-outline" size={48} color="#60A5FA" />
+                    <Text style={s.successTitle}>Waiting for payment</Text>
+                    <Text style={s.successText}>
+                      Complete the payment in the browser. Once done, tap the button below to confirm.
+                    </Text>
+                    <TouchableOpacity
+                      style={[s.primaryBtn, submitting && { opacity: 0.6 }, { width: "100%" }]}
+                      onPress={checkSafepayStatus}
+                      disabled={submitting}
+                    >
+                      {submitting ? (
+                        <ActivityIndicator color="#fff" />
+                      ) : (
+                        <>
+                          <Ionicons name="refresh" size={16} color="#fff" />
+                          <Text style={s.primaryText}>Check payment status</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  // ── Safepay hosted checkout button ─────────────────────────
+                  <View style={[s.card, { gap: 14 }]}>
+                    <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+                      <Ionicons name="shield-checkmark-outline" size={22} color="#34D399" />
+                      <Text style={[s.stepTitle, { flex: 1 }]}>
+                        You will be redirected to Safepay's secure checkout to enter your VISA or Mastercard details.
+                      </Text>
+                    </View>
+                    <Text style={s.amountNote}>
+                      Your card details are entered on Safepay's page — never shared with CureSense.
+                    </Text>
+                  </View>
+                )
               ) : wallet ? (
                 <View style={s.card}>
                   <Text style={s.stepTitle}>1. Send {formatPKR(payment.amount)} from your {METHOD_LABEL[method]} app to:</Text>
@@ -344,15 +419,24 @@ export default function PaymentScreen() {
 
               {error ? <Text style={s.error}>{error}</Text> : null}
 
-              {(method === "card" || wallet) && (
-                <TouchableOpacity style={[s.primaryBtn, submitting && { opacity: 0.6 }]} onPress={submit} disabled={submitting}>
+              {/* Show pay button unless we are in the Safepay pending/waiting state */}
+              {!safepayPending && (method === "card" || wallet) && (
+                <TouchableOpacity
+                  style={[s.primaryBtn, submitting && { opacity: 0.6 }]}
+                  onPress={method === "card" && !accounts?.card.sandbox ? submitSafepay : submit}
+                  disabled={submitting}
+                >
                   {submitting ? (
                     <ActivityIndicator color="#fff" />
                   ) : (
                     <>
                       <Ionicons name="lock-closed" size={16} color="#fff" />
                       <Text style={s.primaryText}>
-                        {method === "card" ? `Pay ${formatPKR(payment.amount)}` : "Submit payment details"}
+                        {method === "card"
+                          ? accounts?.card.sandbox
+                            ? `Pay ${formatPKR(payment.amount)}`
+                            : `Pay ${formatPKR(payment.amount)} via Safepay`
+                          : "Submit payment details"}
                       </Text>
                     </>
                   )}
