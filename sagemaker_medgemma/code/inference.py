@@ -53,7 +53,7 @@ _model     = None
 _processor = None
 
 
-def model_fn(model_dir):
+def model_fn(model_dir, context=None):
     global _model, _processor
 
     torch._dynamo.config.disable = True
