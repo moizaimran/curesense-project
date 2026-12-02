@@ -37,40 +37,40 @@ def _get_sm_client():
 # ── Prompts ───────────────────────────────────────────────────────────────────
 
 _XRAY_PROMPT = """\
-You are a radiologist assistant. First, determine whether this image is a medical X-ray or radiograph.
+You are a radiologist assistant. Output ONLY a single JSON object — no reasoning, no steps, no explanation outside the JSON.
 
-If this is NOT a medical image (e.g. it is a photo of nature, people, objects, food, or anything \
-that is not an X-ray, CT, MRI, or radiograph), respond ONLY with this JSON and nothing else:
+If this image is NOT a medical X-ray or radiograph (e.g. it is a photo of scenery, people, food, \
+or any non-medical subject), your entire response must be exactly:
 {"not_medical": true, "message": "This does not appear to be a medical image. Please upload a valid X-ray, CT scan, or MRI."}
 
-If it IS a valid X-ray or radiograph, respond with ONLY a valid JSON object. \
-Begin your response with { and end with }. No preamble, no explanation outside the JSON.
+If it IS a valid X-ray or radiograph, your entire response must be exactly this JSON object \
+(begin with {{ and end with }}, no text before or after):
 
 {
-  "summary":          "<2-3 sentence plain-language description of what you see>",
-  "findings":         ["<finding 1>", "<finding 2>"],
+  "summary":          "<3-4 sentence clinical description: imaging modality, anatomy visualised, technique, key observations>",
+  "findings":         ["<specific finding 1>", "<specific finding 2>"],
   "flagged_abnormal": false,
-  "impression":       "<overall radiological impression>"
+  "impression":       "<concise overall radiological impression>"
 }
 Set flagged_abnormal to true ONLY if you see clearly pathological findings."""
 
 _CT_MRI_PROMPT_TEMPLATE = """\
-You are a radiologist assistant analyzing a series of medical scan slices. \
-The image shows {n} scan slices stacked vertically, top to bottom.
+You are a radiologist assistant. Output ONLY a single JSON object — no reasoning, no steps, no explanation outside the JSON.
 
-First, determine whether these are genuine medical scan slices (CT, MRI, or similar).
-If this does NOT look like a CT or MRI scan (e.g. it is a photo of nature, people, objects, \
-or anything that is not a medical scan), respond ONLY with:
+The image shows {n} medical scan slices stacked vertically (top to bottom).
+
+If this does NOT look like a CT or MRI scan (e.g. it is a photo of scenery, people, or any \
+non-medical subject), your entire response must be exactly:
 {{"not_medical": true, "message": "This does not appear to be a medical scan. Please upload a valid CT or MRI as a ZIP file of DICOM images."}}
 
-Otherwise, based on all the slices provided, respond with ONLY a valid JSON object. \
-Begin with {{ and end with }}.
+If it IS a valid CT or MRI scan, your entire response must be exactly this JSON object \
+(begin with {{ and end with }}, no text before or after):
 
 {{
-  "summary":          "<2-3 sentence plain-language description of the overall scan>",
-  "findings":         ["<finding 1>", "<finding 2>"],
+  "summary":          "<3-4 sentence clinical description: imaging modality, anatomy visualised, slice planes shown, key observations>",
+  "findings":         ["<specific finding 1>", "<specific finding 2>"],
   "flagged_abnormal": false,
-  "impression":       "<overall radiological impression>"
+  "impression":       "<concise overall radiological impression>"
 }}
 Set flagged_abnormal to true ONLY if you see clearly pathological findings."""
 
@@ -236,24 +236,43 @@ def _call_sagemaker(image_b64: str, prompt: str) -> str:
     return result.get("raw_text", "")
 
 
+import re as _re
+
 class NonMedicalImageError(ValueError):
     """Raised when the uploaded image is not a medical scan."""
 
 
 def _parse_output(raw: str) -> dict:
-    start = raw.find("{")
-    end   = raw.rfind("}") + 1
-    if start == -1 or end == 0:
+    # Strip model special tokens (e.g. <unused95>) that break JSON parsing
+    cleaned = _re.sub(r"<[^>]{1,30}>", "", raw)
+
+    # Find the LAST {...} block — model may output chain-of-thought before JSON
+    best = None
+    start = 0
+    while True:
+        s = cleaned.find("{", start)
+        if s == -1:
+            break
+        e = cleaned.rfind("}", s)
+        if e == -1:
+            break
+        candidate = cleaned[s:e + 1]
+        try:
+            parsed = json.loads(candidate)
+            if isinstance(parsed, dict):
+                best = parsed
+        except json.JSONDecodeError:
+            pass
+        start = s + 1
+
+    if best is None:
         return {"summary": raw.strip(), "findings": [], "flagged_abnormal": False, "impression": ""}
-    try:
-        parsed = json.loads(raw[start:end])
-    except json.JSONDecodeError:
-        return {"summary": raw.strip(), "findings": [], "flagged_abnormal": False, "impression": ""}
-    if parsed.get("not_medical"):
+
+    if best.get("not_medical"):
         raise NonMedicalImageError(
-            parsed.get("message", "This does not appear to be a medical image. Please upload a valid X-ray, CT, or MRI.")
+            best.get("message", "This does not appear to be a medical image. Please upload a valid X-ray, CT, or MRI.")
         )
-    return parsed
+    return best
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
