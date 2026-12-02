@@ -428,7 +428,7 @@ describe("GET /api/auth/me — doctor", () => {
     expect(res.body.role).toBe("doctor");
     expect(res.body.id).toBeDefined();
     expect(res.body.doctor_profile).toEqual({
-      id: profile._id.toString(), status: "verified", specialty: "Orthopedics",
+      id: profile._id.toString(), status: "verified", specialty: "Orthopedics", photo_url: "",
     });
   });
 

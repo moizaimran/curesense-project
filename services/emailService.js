@@ -331,7 +331,40 @@ async function sendNotificationEmail(toEmail, { subject, heading, lines = [] }) 
   });
 }
 
+// Security alert after a password change. Always sent (not a notification setting).
+async function sendPasswordChangedEmail(toEmail, { name, when, resetUrl }) {
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    logger.warn({ to: toEmail }, "SMTP_USER or SMTP_PASS not set — skipping password-changed email");
+    return false;
+  }
+  const html = `
+    <div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px;color:#0f172a">
+      <h2 style="color:#264296;margin:0 0 16px">Your password was changed</h2>
+      <p style="font-size:15px;line-height:1.5">Hi ${escapeHtml(name || "there")},</p>
+      <p style="font-size:15px;line-height:1.5">
+        The password for your CureSense account (${escapeHtml(toEmail)}) was changed on ${escapeHtml(when)}.
+      </p>
+      <p style="font-size:15px;line-height:1.5">If this was you, you don't need to do anything.</p>
+      <p style="font-size:15px;line-height:1.5;color:#b91c1c">
+        <strong>If this wasn't you</strong>, reset your password right away${resetUrl
+          ? ` at <a href="${escapeHtml(resetUrl)}">${escapeHtml(resetUrl)}</a>`
+          : ` using "Forgot password" on the sign-in screen`} and contact CureSense support.
+      </p>
+      <p style="font-size:12px;color:#64748b;margin-top:24px">
+        This is a security notice, so it's sent even if you've turned other emails off.
+      </p>
+    </div>`;
+  await transporter.sendMail({
+    from:    `"CureSense" <${process.env.SMTP_USER}>`,
+    to:      toEmail,
+    subject: "Your CureSense password was changed",
+    html,
+  });
+  return true;
+}
+
 module.exports = {
+  sendPasswordChangedEmail,
   sendNotificationEmail,
   sendVerificationLinkEmail,
   sendPasswordResetLinkEmail,

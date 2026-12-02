@@ -1,4 +1,5 @@
 const admin              = require("../config/firebase");
+const { uploadProfilePhoto } = require("./photoService");
 const { AppError }       = require("../utils/errors");
 const { isStrongPassword, validateEmail, escapeRegex } = require("../utils/validation");
 const { normalizeCalendarDate, todayCalendarDate } = require("../utils/date");
@@ -169,7 +170,7 @@ const DOCTOR_SORTS = {
 async function searchDoctors(query) {
   const {
     q, specialty, sub_specialty, gender, city, hospital_clinic,
-    min_experience, max_experience, education_degree, available_on, min_rating, max_fee,
+    min_experience, max_experience, education_degree, available_on, min_rating, min_fee, max_fee,
     sort = "experience",
     page = 1, limit = 20,
   } = query;
@@ -197,10 +198,21 @@ async function searchDoctors(query) {
     filter["rating.average"] = { $gte: r };
   }
 
-  if (max_fee !== undefined && max_fee !== "") {
-    const f = Number(max_fee);
-    if (!(f >= 0)) throw new AppError("max_fee must be a positive number", 400);
-    filter.consultation_fee = { $lte: f };
+  // Fee range (PKR) — either end optional; patients can type their own amounts
+  const feeBound = (v, name) => {
+    if (v === undefined || v === "") return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0) throw new AppError(`${name} must be a positive number`, 400);
+    return n;
+  };
+  const minFee = feeBound(min_fee, "min_fee");
+  const maxFee = feeBound(max_fee, "max_fee");
+  if (minFee !== null && maxFee !== null && minFee > maxFee)
+    throw new AppError("min_fee must not be more than max_fee", 400);
+  if (minFee !== null || maxFee !== null) {
+    filter.consultation_fee = {};
+    if (minFee !== null) filter.consultation_fee.$gte = minFee;
+    if (maxFee !== null) filter.consultation_fee.$lte = maxFee;
   }
   if (specialty)       filter.specialty              = { $regex: escapeRegex(specialty),       $options: "i" };
   if (sub_specialty)   filter.sub_specialty          = { $regex: escapeRegex(sub_specialty),   $options: "i" };
@@ -541,11 +553,31 @@ async function resendDoctorVerificationEmail(email) {
   await sendVerificationLinkEmail(email.toLowerCase(), link);
 }
 
+// ── PUT / DELETE /api/doctors/me/photo ───────────────────────────────────────
+
+async function updateMyPhoto(userId, { image_base64 } = {}) {
+  const profile = await DoctorProfile.findOne({ user_id: userId }).select("_id");
+  if (!profile) throw new AppError("Doctor profile not found", 404);
+  const url = await uploadProfilePhoto(image_base64, { folder: "curesense/doctor_photos", publicId: profile._id });
+  await DoctorProfile.updateOne({ _id: profile._id }, { $set: { profile_photo_url: url } });
+  return { profile_photo_url: url };
+}
+
+async function removeMyPhoto(userId) {
+  const profile = await DoctorProfile.findOneAndUpdate(
+    { user_id: userId }, { $set: { profile_photo_url: "" } }, { new: true }
+  ).select("_id");
+  if (!profile) throw new AppError("Doctor profile not found", 404);
+  return { profile_photo_url: "" };
+}
+
 module.exports = {
   registerDoctor,
   searchDoctors,
   getMyProfile,
   updateMyProfile,
+  updateMyPhoto,
+  removeMyPhoto,
   getDoctorById,
   getDoctorAvailableDates,
   getDoctorAvailability,

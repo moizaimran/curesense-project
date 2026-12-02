@@ -29,7 +29,7 @@ beforeEach(() => jest.spyOn(emailService, "sendNotificationEmail").mockResolvedV
 afterEach(async () => { await clearDatabase(); jest.restoreAllMocks(); });
 
 const auth  = (id) => `Bearer ${jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "1d" })}`;
-const flush = () => new Promise((r) => setTimeout(r, 200));
+const flush = () => new Promise((r) => setTimeout(r, 500)); // background notifications; generous under parallel load
 
 let seq = 0;
 async function world({ emergency = false } = {}) {

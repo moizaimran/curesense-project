@@ -21,6 +21,14 @@ const getMyProfile = asyncHandler(async (req, res) => {
   res.json(profile);
 });
 
+const updateMyPhoto = asyncHandler(async (req, res) => {
+  res.json(await doctorService.updateMyPhoto(req.user._id, req.body));
+});
+
+const removeMyPhoto = asyncHandler(async (req, res) => {
+  res.json(await doctorService.removeMyPhoto(req.user._id));
+});
+
 const updateMyProfile = asyncHandler(async (req, res) => {
   const profile = await doctorService.updateMyProfile(req.user._id, req.body);
   res.json(profile);
@@ -114,6 +122,8 @@ module.exports = {
   getSpecialties,
   getMyProfile,
   updateMyProfile,
+  updateMyPhoto,
+  removeMyPhoto,
   getDoctorById,
   getDoctorAvailableDates,
   getDoctorAvailability,

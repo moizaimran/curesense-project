@@ -26,7 +26,7 @@ afterAll(async () => await closeDatabase());
 afterEach(async () => { await clearDatabase(); jest.restoreAllMocks(); });
 
 const auth = (id) => `Bearer ${jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "1d" })}`;
-const flush = () => new Promise((r) => setTimeout(r, 150)); // let fire-and-forget emails run
+const flush = () => new Promise((r) => setTimeout(r, 500)); // let fire-and-forget emails run (generous: the suite runs in parallel)
 
 let seq = 0;
 async function world() {

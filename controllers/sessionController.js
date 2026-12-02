@@ -44,6 +44,11 @@ const getSession = asyncHandler(async (req, res) => {
   res.json(session);
 });
 
+const getPatientHistory = asyncHandler(async (req, res) => {
+  const { patientHistory } = require("../services/reportHistoryService");
+  res.json(await patientHistory(req.params.patientId, req.user, req.query));
+});
+
 const getSessionsForPatient = asyncHandler(async (req, res) => {
   const sessions = await sessionService.getSessionsForPatient(req.params.patientId, req.user);
   res.json(sessions);
@@ -59,4 +64,5 @@ const softDeleteSession = asyncHandler(async (req, res) => {
   res.json(result);
 });
 
-module.exports = { createSession, processTurn, transcribeAudio, getSession, getSessionsForPatient, getLatestSession, softDeleteSession };
+module.exports = {
+  getPatientHistory, createSession, processTurn, transcribeAudio, getSession, getSessionsForPatient, getLatestSession, softDeleteSession };

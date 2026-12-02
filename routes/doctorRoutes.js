@@ -13,6 +13,8 @@ const {
   getSpecialties,
   getMyProfile,
   updateMyProfile,
+  updateMyPhoto,
+  removeMyPhoto,
   getDoctorById,
   getDoctorAvailableDates,
   getDoctorAvailability,
@@ -46,6 +48,8 @@ router.post("/verify-pmdc",  authLimiter, verifyPmdc);
 // ── Doctor-only (own profile / availability) — must come before /:id ─────────
 router.get("/me/profile",        protect, authorize("doctor"), getMyProfile);
 router.patch("/me/profile",      protect, authorize("doctor"), updateMyProfile);
+router.put("/me/photo",          protect, authorize("doctor"), updateMyPhoto);
+router.delete("/me/photo",       protect, authorize("doctor"), removeMyPhoto);
 router.patch("/me/availability", protect, authorize("doctor"), updateMyAvailability);
 
 // ── Admin-only — must come before /:id ────────────────────────────────────────
