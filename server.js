@@ -6,6 +6,11 @@
 // against an in-memory MongoDB without starting a real server.
 // =============================================================================
 require("dotenv").config();
+
+// macOS mDNSResponder returns EBADRESP for MongoDB Atlas SRV records on some networks.
+// Override to use Google's public DNS for all dns.resolve* calls (including resolveSrv).
+require("dns").setServers(["8.8.8.8", "8.8.4.4", "1.1.1.1"]);
+
 require("./config/firebase");   // initialise Firebase Admin before anything else imports it
 const connectDB = require("./config/db");
 const app       = require("./app");
