@@ -226,6 +226,9 @@ def _call_sagemaker(image_b64: str, prompt: str) -> str:
         Body         = payload,
     )
     result = json.loads(resp["Body"].read())
+    # Newer HuggingFace inference toolkit versions wrap the response in a list
+    if isinstance(result, list):
+        result = result[0] if result else {}
     if result.get("error"):
         raise RuntimeError(f"SageMaker error: {result['error']}")
     return result.get("raw_text", "")
