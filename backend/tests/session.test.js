@@ -666,17 +666,17 @@ async function advanceSession(sessionId, token, turns) {
 }
 
 describe("Adaptive checkpoint — interview phases", () => {
-  test("checkpoint NOT called on turns 1–4", async () => {
+  test("checkpoint NOT called on turns 1–3", async () => {
     const { patient, token } = await buildPatientUser("CP1");
     const session = await Session.create({ patient_id: patient._id });
 
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
       axios.post.mockResolvedValueOnce(TURN_REPLY(i + 1));
       await request(app).post(`/api/sessions/${session._id}/turn`)
         .set("Authorization", `Bearer ${token}`).send({ patient_text: `answer ${i + 1}` });
     }
 
-    // All 4 calls should be to /interview/turn only — no checkpoint
+    // All 3 calls should be to /interview/turn only — no checkpoint
     const checkpointCalls = axios.post.mock.calls.filter(c => c[0].includes("/interview/checkpoint"));
     expect(checkpointCalls).toHaveLength(0);
 
@@ -684,23 +684,23 @@ describe("Adaptive checkpoint — interview phases", () => {
     expect(updated.interview_diseases).toHaveLength(0);
   });
 
-  test("checkpoint called after turn 5, diseases saved to session", async () => {
+  test("checkpoint called after turn 4, diseases saved to session", async () => {
     const { patient, token } = await buildPatientUser("CP2");
     const session = await Session.create({ patient_id: patient._id });
 
-    // 4 normal turns
-    await advanceSession(session._id, token, 4);
+    // 3 normal turns
+    await advanceSession(session._id, token, 3);
 
-    // Turn 5: interview turn reply + checkpoint reply
-    axios.post.mockResolvedValueOnce(TURN_REPLY(5));
+    // Turn 4: interview turn reply + checkpoint reply
+    axios.post.mockResolvedValueOnce(TURN_REPLY(4));
     axios.post.mockResolvedValueOnce(CHECKPOINT_REPLY);
 
     await request(app).post(`/api/sessions/${session._id}/turn`)
-      .set("Authorization", `Bearer ${token}`).send({ patient_text: "answer 5" });
+      .set("Authorization", `Bearer ${token}`).send({ patient_text: "answer 4" });
 
     const checkpointCalls = axios.post.mock.calls.filter(c => c[0].includes("/interview/checkpoint"));
     expect(checkpointCalls).toHaveLength(1);
-    expect(checkpointCalls[0][1].history).toHaveLength(10); // 5 turns × 2 messages each
+    expect(checkpointCalls[0][1].history).toHaveLength(8); // 4 turns × 2 messages each
 
     const updated = await Session.findById(session._id);
     expect(updated.interview_diseases).toHaveLength(2);
@@ -730,19 +730,19 @@ describe("Adaptive checkpoint — interview phases", () => {
     expect(turnCall[1].differential_diseases[0]).toMatchObject({ name: "Migraine", icdCode: "G43.9", confidence: 0.87 });
   });
 
-  test("checkpoint NOT called on turns 6–9 (only at 5 and 10)", async () => {
+  test("checkpoint NOT called on turns 5–7 (only at 4 and 8)", async () => {
     const { patient, token } = await buildPatientUser("CP4");
     const session = await Session.create({
       patient_id: patient._id,
-      turn_count: 5,
+      turn_count: 4,
       interview_diseases: [{ name: "Migraine", icdCode: "G43.9", confidence: 0.87 }],
-      transcript: Array.from({ length: 5 }, (_, i) => ({
+      transcript: Array.from({ length: 4 }, (_, i) => ({
         turn_number: i + 1, patient_raw: `q${i}`, patient_corrected: `q${i}`,
         assistant_message: `a${i}`, question_type: "text", question_options: [],
       })),
     });
 
-    for (let i = 6; i <= 9; i++) {
+    for (let i = 5; i <= 7; i++) {
       axios.post.mockResolvedValueOnce(TURN_REPLY(i));
       await request(app).post(`/api/sessions/${session._id}/turn`)
         .set("Authorization", `Bearer ${token}`).send({ patient_text: `answer ${i}` });
@@ -752,13 +752,13 @@ describe("Adaptive checkpoint — interview phases", () => {
     expect(checkpointCalls).toHaveLength(0);
   });
 
-  test("checkpoint called again after turn 10, diseases updated", async () => {
+  test("checkpoint called again after turn 8, diseases updated", async () => {
     const { patient, token } = await buildPatientUser("CP5");
     const session = await Session.create({
       patient_id: patient._id,
-      turn_count: 9,
+      turn_count: 7,
       interview_diseases: [{ name: "Migraine", icdCode: "G43.9", confidence: 0.87 }],
-      transcript: Array.from({ length: 9 }, (_, i) => ({
+      transcript: Array.from({ length: 7 }, (_, i) => ({
         turn_number: i + 1, patient_raw: `q${i}`, patient_corrected: `q${i}`,
         assistant_message: `a${i}`, question_type: "text", question_options: [],
       })),
@@ -773,11 +773,11 @@ describe("Adaptive checkpoint — interview phases", () => {
       },
     };
 
-    axios.post.mockResolvedValueOnce(TURN_REPLY(10));
+    axios.post.mockResolvedValueOnce(TURN_REPLY(8));
     axios.post.mockResolvedValueOnce(updatedCheckpoint);
 
     await request(app).post(`/api/sessions/${session._id}/turn`)
-      .set("Authorization", `Bearer ${token}`).send({ patient_text: "answer 10" });
+      .set("Authorization", `Bearer ${token}`).send({ patient_text: "answer 8" });
 
     const checkpointCalls = axios.post.mock.calls.filter(c => c[0].includes("/interview/checkpoint"));
     expect(checkpointCalls).toHaveLength(1);
@@ -817,21 +817,21 @@ describe("Adaptive checkpoint — interview phases", () => {
     expect(finalizeCall[1].interview_diseases[0]).toMatchObject({ name: "Migraine", icdCode: "G43.9", confidence: 0.87 });
   });
 
-  test("checkpoint error on turn 5 → turn still completes, checkpoint_error flag set on session", async () => {
+  test("checkpoint error on turn 4 → turn still completes, checkpoint_error flag set on session", async () => {
     const { patient, token } = await buildPatientUser("CP7");
     const session = await Session.create({ patient_id: patient._id });
 
-    await advanceSession(session._id, token, 4);
+    await advanceSession(session._id, token, 3);
 
-    // Turn 5: interview turn succeeds, checkpoint call fails
-    axios.post.mockResolvedValueOnce(TURN_REPLY(5));
+    // Turn 4: interview turn succeeds, checkpoint call fails
+    axios.post.mockResolvedValueOnce(TURN_REPLY(4));
     const checkpointError = Object.assign(new Error("Checkpoint LLM failed"), {
       response: { status: 500, data: { error: "OpenAI error" } },
     });
     axios.post.mockRejectedValueOnce(checkpointError);
 
     const res = await request(app).post(`/api/sessions/${session._id}/turn`)
-      .set("Authorization", `Bearer ${token}`).send({ patient_text: "answer 5" });
+      .set("Authorization", `Bearer ${token}`).send({ patient_text: "answer 4" });
 
     // Interview must NOT crash — smooth fallback
     expect(res.status).toBe(200);
@@ -839,6 +839,6 @@ describe("Adaptive checkpoint — interview phases", () => {
 
     // Error flag must be persisted so it's visible for debugging
     const updated = await Session.findById(session._id);
-    expect(updated.checkpoint_error).toMatch(/^turn_5:/);
+    expect(updated.checkpoint_error).toMatch(/^turn_4:/);
   });
 });

@@ -14,6 +14,7 @@ const {
   getSessionsForPatient,
   getLatestSession,
   softDeleteSession,
+  getPatientHistory,
 } = require("../controllers/sessionController");
 
 // Creating sessions and processing turns are write-heavy AI calls — rate limited
@@ -22,6 +23,8 @@ router.post("/:id/turn",        protect, authorize("patient"), writeLimiter, val
 router.post("/:id/transcribe",  protect, authorize("patient"), writeLimiter, validateObjectId("id"), transcribeAudio);
 
 // Read endpoints — no rate limit
+// Health Reports page: filtered / sorted / paginated history (own data only)
+router.get("/patient/:patientId/history", protect, authorize("patient"),                   validateObjectId("patientId"), getPatientHistory);
 router.get("/patient/:patientId/latest", protect, authorize("patient", "doctor", "admin"), validateObjectId("patientId"), getLatestSession);
 router.get("/patient/:patientId",        protect, authorize("patient", "doctor", "admin"), validateObjectId("patientId"), getSessionsForPatient);
 router.get("/:id",                       protect,                                          validateObjectId("id"),        getSession);
