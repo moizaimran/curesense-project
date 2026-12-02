@@ -120,10 +120,11 @@ async function processTurn(sessionId, body, user) {
     turnPayload,
     60_000
   );
-  const { status, message, correctedPatientText, questionType, options, sessionName } = aiResp.data;
+  const { status, message, correctedPatientText, questionType, options, sessionName, off_topic } = aiResp.data;
 
   if (!session.session_name && sessionName?.trim()) session.session_name = sessionName.trim();
 
+  const isOffTopic = off_topic === true;
   session.transcript.push({
     turn_number:       session.turn_count + 1,
     patient_raw:       patient_text,   // exactly what the patient sent, before AI correction
@@ -132,17 +133,20 @@ async function processTurn(sessionId, body, user) {
     voice_message_url,
     question_type:     questionType ?? "text",
     question_options:  options      ?? [],
+    off_topic:         isOffTopic,
   });
-  session.turn_count += 1;
+  if (!isOffTopic) {
+    session.turn_count += 1;
+  }
 
-  // ── Checkpoint at turn 4 and turn 8 ────────────────────────────────────────
-  // Calls Flask /interview/checkpoint with the full history so far.
-  // Result is stored in session.interview_diseases and passed to Flask on
-  // subsequent turns to guide differential and closing questions.
+  // ── Checkpoint at turn 6 and turn 10 ───────────────────────────────────────
+  // Shifted from T4/T8 → T6/T10: early turns are often clarification (body map,
+  // ambiguous complaint). By T6 the interview has at least 4 real SOCRATES
+  // answers, so the differential has actual clinical data to reason from.
   // On failure: logs the full error clearly and sets session.checkpoint_error
   // so both developers and monitoring can see what went wrong. The interview
   // turn is NOT aborted — the session continues without intermediate ranking.
-  if (session.turn_count === 4 || session.turn_count === 8) {
+  if (session.turn_count === 6 || session.turn_count === 10) {
     const checkpointHistory = session.transcript.flatMap((t) => [
       { role: "user",      content: t.patient_corrected },
       { role: "assistant", content: t.assistant_message },
