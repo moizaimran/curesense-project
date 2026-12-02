@@ -39,6 +39,13 @@ if _NEW_SITE not in sys.path:
 import importlib
 importlib.invalidate_caches()
 
+# The DLC pre-imports transformers 4.37 at startup and caches it in sys.modules.
+# Evict every transformers submodule so the next import pulls from /opt/new_site.
+for _k in list(sys.modules.keys()):
+    if _k == "transformers" or _k.startswith("transformers."):
+        del sys.modules[_k]
+importlib.invalidate_caches()
+
 import torch
 import torch._dynamo
 from PIL import Image
