@@ -323,11 +323,21 @@ export default function ScanScreen() {
         mime_type: asset.mimeType ?? opt.mimeTypes[0],
       });
 
-      const res = await fetch(`${API_URL}/api/images`, {
-        method: "POST",
-        headers,
-        body,
-      });
+      // CT/MRI ZIPs can be large — give the upload 5 minutes before aborting
+      const uploadTimeout = opt.type === "ct_mri" ? 300_000 : 60_000;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), uploadTimeout);
+      let res: Response;
+      try {
+        res = await fetch(`${API_URL}/api/images`, {
+          method: "POST",
+          headers,
+          body,
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: "Upload failed" }));
         throw new Error(err.error ?? "Upload failed");

@@ -5,7 +5,7 @@ import { Platform } from "react-native";
 //    your own machine, e.g. EXPO_PUBLIC_API_URL=http://172.20.10.2:3000
 //  · Otherwise: the browser (web) uses localhost; physical devices / Expo Go
 //    can't reach 'localhost' and use the LAN IP below.
-const DEFAULT_LAN_URL = "http://172.20.10.2:5000";
+const DEFAULT_LAN_URL = "http://192.168.100.62:5000";
 
 export const API_URL =
   process.env.EXPO_PUBLIC_API_URL ||
