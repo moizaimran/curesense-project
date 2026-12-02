@@ -323,28 +323,36 @@ export default function ScanScreen() {
         mime_type: asset.mimeType ?? opt.mimeTypes[0],
       });
 
-      // CT/MRI ZIPs can be large — give the upload 5 minutes before aborting
-      const uploadTimeout = opt.type === "ct_mri" ? 300_000 : 60_000;
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), uploadTimeout);
-      let res: Response;
-      try {
-        res = await fetch(`${API_URL}/api/images`, {
-          method: "POST",
-          headers,
-          body,
-          signal: controller.signal,
-        });
-      } finally {
-        clearTimeout(timer);
-      }
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Upload failed" }));
-        throw new Error(err.error ?? "Upload failed");
-      }
+      // fetch() timeout is enforced by the JS layer only; for large CT/MRI ZIPs
+      // the native iOS networking layer times out first. XMLHttpRequest.timeout
+      // propagates to the native layer and prevents that.
+      const uploadTimeout = opt.type === "ct_mri" ? 300_000 : 90_000;
+      const serverJson = await new Promise<Record<string, unknown>>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.timeout = uploadTimeout;
+        xhr.open("POST", `${API_URL}/api/images`);
+        Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v as string));
+        xhr.onload = () => {
+          let parsed: Record<string, unknown> = {};
+          try { parsed = JSON.parse(xhr.responseText); } catch {}
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(parsed);
+          } else {
+            reject(new Error((parsed as any).error ?? "Upload failed"));
+          }
+        };
+        xhr.onerror = () => reject(new Error("Network error — check your connection"));
+        xhr.ontimeout = () =>
+          reject(new Error(
+            opt.type === "ct_mri"
+              ? "Upload timed out. Try a smaller ZIP (under 50 MB, ~50–100 DICOM slices)."
+              : "Upload timed out.",
+          ));
+        xhr.send(body);
+      });
 
       const newRecord: ImageUpload = {
-        ...(await res.json()),
+        ...serverJson,
         upload_type: opt.type,
         original_filename: asset.name ?? "upload",
         model_used: "",
