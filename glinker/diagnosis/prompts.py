@@ -186,7 +186,16 @@ CHECKPOINT_PROMPT = (
     "- Use ONLY what the patient has reported — do NOT infer symptoms not mentioned\n"
     "- Each entry must have a valid ICD-10 code\n"
     "- Confidence is 0.0–1.0 (how well this condition explains the reported symptoms)\n"
-    "- List up to 8 conditions, most likely first\n\n"
+    "- List up to 8 conditions, most likely first\n"
+    "- Do NOT use symptom-only ICD codes (R-codes such as R07.0, R51.9, H53.8) as "
+    "your primary finding. Use them only as a last entry if no specific pathological "
+    "diagnosis fits. Prefer specific diagnoses: G43.1 over R51.9, M54.16 over M54.5, "
+    "J02.0 over R07.0, H52.1 over H53.8.\n"
+    "- Always return at least 3 specific diagnoses. With limited turns, reason from "
+    "what IS known — a sharp episodic throat pain warrants glossopharyngeal neuralgia "
+    "in the differential even before it is confirmed; throbbing headache with vision "
+    "changes warrants migraine with aura (G43.1).\n"
+    "- Order entries by clinical probability, most likely first.\n\n"
     "Return valid JSON only — no explanation, no markdown."
 )
 

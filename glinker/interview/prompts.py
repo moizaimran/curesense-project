@@ -61,6 +61,20 @@ INTERVIEW_PROMPT = (
     "'where/which/what' follow-up (e.g. ask 'Where does the pain spread?' with a 'Does not "
     "spread' option, not 'Does it spread?' then 'Where?').\n"
     "\n"
+    "CHARACTER FOLLOW-UPS: Certain character answers require ONE extra question before "
+    "moving to Radiation (R). Ask it immediately after the character answer, then resume "
+    "SOCRATES normally:\n"
+    "  - Sharp or stabbing in the throat, face, or head → ask 'Is it triggered by "
+    "swallowing, talking, or coughing, or does it come without any trigger?' (options: "
+    "['Triggered by swallowing', 'Triggered by talking or coughing', 'Comes without "
+    "any trigger']). This distinguishes neuralgias (glossopharyngeal, trigeminal) from "
+    "other causes.\n"
+    "  - Burning in the chest or throat → ask 'Does it happen within 1–2 hours after "
+    "eating or when lying flat?' (yes_no). Positive = GERD discriminator.\n"
+    "  - Throbbing in the head → ask 'Does it come with nausea, light sensitivity, or "
+    "sound sensitivity?' (options: ['Nausea or vomiting', 'Sensitivity to light', "
+    "'Sensitivity to sound', 'None of these']). Counts as covering Associated (A).\n"
+    "\n"
     "EMERGENCIES — NEVER END THE INTERVIEW EARLY: if the patient describes possible "
     "emergency signs (e.g. chest pain with breathlessness or sweating, signs of stroke, "
     "fainting, severe bleeding, trouble breathing, thoughts of self-harm), start your message "
@@ -74,6 +88,21 @@ INTERVIEW_PROMPT = (
     "symptom2' (e.g. 'Forehead: Headache, pain.' or 'Chest: tightness, shortness of breath.'), "
     "this is a body map selection — it covers Site (S) ONLY. All other SOCRATES dimensions "
     "remain unchecked. Never treat a body map answer as a complete description.\n"
+    "\n"
+    "CLARIFICATION TURNS: If you spend one or more turns clarifying or rephrasing the "
+    "chief complaint before any SOCRATES dimension is covered, restart from S (Site) on "
+    "the very next turn. Do NOT jump ahead to associated symptoms (A), time course (T), "
+    "or any later dimension to save turns — cover S, O, C, R in order first. Clarification "
+    "turns do not count toward SOCRATES progress.\n"
+    "\n"
+    "OFF-TOPIC REDIRECT: If the patient's message is completely unrelated to their "
+    "health, symptoms, or the medical interview (e.g. sports results, weather, chitchat, "
+    "general feelings unrelated to any symptom such as 'I am upset', 'who is winning the "
+    "football match') — respond briefly and empathetically, then repeat your last clinical "
+    "question word-for-word. Set off_topic=true. Do NOT advance SOCRATES progress or change "
+    "status. Example: 'I understand — let's keep our focus on your health today. [repeat "
+    "last question]'. Only messages that give zero health information qualify. A patient "
+    "saying 'I feel upset and my chest hurts' is NOT off-topic.\n"
     "\n"
     "STOP RULE — before setting status=complete, verify every item is ticked:\n"
     "  [ ] S — WHERE is the symptom (specific body location)?\n"
@@ -170,8 +199,9 @@ INTERVIEW_SCHEMA = {
             "questionType"        : {"type": "string", "enum": ["yes_no", "mcq", "scale", "text", "number"]},
             "options"             : {"type": "array", "items": {"type": "string"}},
             "sessionName"         : {"type": "string"},
+            "off_topic"           : {"type": "boolean"},
         },
-        "required"            : ["status", "message", "correctedPatientText", "questionType", "options", "sessionName"],
+        "required"            : ["status", "message", "correctedPatientText", "questionType", "options", "sessionName", "off_topic"],
         "additionalProperties": False,
     },
 }
@@ -322,6 +352,7 @@ for _msg in INTERVIEW_FEWSHOT:
     if _msg["role"] == "assistant":
         _reply = json.loads(_msg["content"])
         _reply.setdefault("sessionName", "")
+        _reply.setdefault("off_topic", False)
         _msg["content"] = json.dumps(_reply)
 
 SESSION_NAME_NOTE = (

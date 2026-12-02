@@ -21,18 +21,31 @@ import sys
 
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
-# The base DLC image ships transformers 4.37 which lacks AutoModelForImageTextToText.
-# Force-upgrade before importing so the correct version is active.
+# The DLC ships transformers 4.37 at /opt/conda/lib/python3.10/site-packages/.
+# Installing --target into that same directory is unreliable (pip may skip files it
+# thinks are already present).  Installing to a FRESH directory and prepending it to
+# sys.path guarantees our version loads first, regardless of what /opt/conda has.
+_NEW_SITE = "/opt/new_site"
+os.makedirs(_NEW_SITE, exist_ok=True)
 subprocess.check_call([
     sys.executable, "-m", "pip", "install",
-    "transformers>=4.47.0", "accelerate>=0.26.0",
-    "--quiet", "--no-cache-dir",
+    "--target", _NEW_SITE,
+    "--no-cache-dir", "--quiet", "--upgrade",
+    "transformers>=4.49.0", "accelerate>=0.26.0",
 ])
+if _NEW_SITE not in sys.path:
+    sys.path.insert(0, _NEW_SITE)
+
+import importlib
+importlib.invalidate_caches()
 
 import torch
 import torch._dynamo
 from PIL import Image
-from transformers import AutoModelForImageTextToText, AutoProcessor
+try:
+    from transformers import AutoModelForImageTextToText, AutoProcessor
+except ImportError:
+    from transformers import AutoModelForCausalLM as AutoModelForImageTextToText, AutoProcessor
 
 MODEL_ID = "google/medgemma-1.5-4b-it"
 

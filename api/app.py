@@ -108,6 +108,7 @@ def interview_turn():
             "questionType"        : "text",
             "options"             : [],
             "sessionName"         : "",
+            "off_topic"           : False,
         })
 
     # ── Normal turn — run interview logic with history supplied by Express ─────
@@ -135,10 +136,11 @@ def interview_turn():
         })
 
     # ── Phase injection — append differential/closing prompt when diseases known ─
-    # Turns 5–8: differential phase — ask questions to distinguish top diseases
-    # Turns 9–15: closing phase — confirm leading diagnosis and wrap up
+    # Turns 7–10: differential phase — ask questions to distinguish top diseases
+    # Turns 11–15: closing phase — confirm leading diagnosis and wrap up
+    # (Checkpoint shifted to T6/T10; differential_diseases arrive after T6)
     if differential_diseases:
-        if turn_number <= 8:
+        if turn_number <= 10:
             full_history.append({
                 "role"   : "system",
                 "content": build_differential_prompt(differential_diseases),
@@ -277,7 +279,22 @@ def pipeline_finalize():
         except Exception as e:
             print(f"[Call3] generate_patient_summary failed: {e}")
 
-    # ── 8. Assemble final response ─────────────────────────────────────────────
+    # ── 8. Back-fill ranked_diseases from interpretedDiagnoses ──────────────────
+    # FAISS was removed; ranked_diseases has been [] through the pipeline.
+    # Populate it now from the assessment output so report.disease_ranking is
+    # never empty — existing consumers (admin stats, frontend) stay intact.
+    ranked_diseases = [
+        {
+            "disease"   : d["disease"],
+            "icd_code"  : d["icdCode"],
+            "confidence": 90.0 if d["plausibility"] == "likely" else 60.0,
+            "paragraph" : d["clinicalReason"],
+        }
+        for d in assessment.get("interpretedDiagnoses", [])
+        if d.get("plausibility") != "unlikely"
+    ]
+
+    # ── 9. Assemble final response ─────────────────────────────────────────────
     # emergencyWarning and interpretedDiagnoses are returned once, at top level;
     # both doctor and patient views are built from them by the backend.
 

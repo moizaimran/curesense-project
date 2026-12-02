@@ -18,5 +18,6 @@ def run_interview_turn(history_messages: list[dict], patient_message: str) -> di
         "questionType"        : "text",
         "options"             : [],
         "sessionName"         : "",
+        "off_topic"           : False,
     }
     return call_llm(messages, INTERVIEW_SCHEMA, "interview_turn_max_tokens", fallback, "run_interview_turn")
