@@ -9,12 +9,14 @@
 from __future__ import annotations
 
 import base64
+import gc
 import io
 import json
 import os
 
 import boto3
 import numpy as np
+from botocore.config import Config
 
 SAGEMAKER_ENDPOINT = os.environ.get("SAGEMAKER_ENDPOINT", "curesense-medgemma")
 AWS_REGION         = os.environ.get("AWS_DEFAULT_REGION", "ap-southeast-2")
@@ -24,7 +26,11 @@ _sm_client = None
 def _get_sm_client():
     global _sm_client
     if _sm_client is None:
-        _sm_client = boto3.client("sagemaker-runtime", region_name=AWS_REGION)
+        _sm_client = boto3.client(
+            "sagemaker-runtime",
+            region_name=AWS_REGION,
+            config=Config(read_timeout=300, retries={"max_attempts": 0}),
+        )
     return _sm_client
 
 
@@ -77,9 +83,16 @@ def _is_zip(data: bytes) -> bool:
     return data[:2] == b"PK"
 
 
+MAX_SIDE = 1024  # cap image dimensions before sending to SageMaker
+
 def _image_to_b64(img) -> str:
+    # Resize if larger than MAX_SIDE to avoid sending huge payloads
+    w, h = img.size
+    if max(w, h) > MAX_SIDE:
+        scale = MAX_SIDE / max(w, h)
+        img = img.resize((int(w * scale), int(h * scale)))
     buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=90)
+    img.save(buf, format="JPEG", quality=85)
     return base64.b64encode(buf.getvalue()).decode()
 
 
@@ -226,8 +239,14 @@ def analyze_xray(image_base64: str) -> dict:
     from PIL import Image
     img_bytes = base64.b64decode(image_base64)
     img       = Image.open(io.BytesIO(img_bytes)).convert("RGB")
-    raw       = _call_sagemaker(_image_to_b64(img), _XRAY_PROMPT)
-    result    = _parse_output(raw)
+    b64       = _image_to_b64(img)
+    # Free large objects before the SageMaker call to avoid OOM
+    img.close()
+    del img, img_bytes
+    gc.collect()
+    raw    = _call_sagemaker(b64, _XRAY_PROMPT)
+    del b64
+    result = _parse_output(raw)
     result["model_used"] = "medgemma-1.5-4b"
     return result
 
