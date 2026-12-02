@@ -278,6 +278,66 @@ async function adminPaymentDecision(appointmentId, { decision, reason } = {}, ad
   return { payment: appointment.payment };
 }
 
+// ── Safepay hosted checkout ───────────────────────────────────────────────────
+
+// POST /api/appointments/:id/payment/safepay  (patient)
+// Creates a Safepay payment session, stores the tracker token on the
+// appointment, and returns the hosted checkout URL for the mobile app to open.
+async function createSafepaySession(appointmentId, user, { redirect_url, cancel_url } = {}) {
+  const safepay = require("../config/safepay");
+  if (!safepay.SAFEPAY_SECRET)
+    throw new AppError("Card payments via Safepay are not configured on this server", 501);
+
+  const appointment = await loadPayableAppointment(appointmentId, user);
+  // PKR → paisa (1 PKR = 100 paisa)
+  const amountPaisa = Math.round(appointment.payment.amount) * 100;
+
+  const trackerToken = await safepay.createTracker(amountPaisa);
+  const url = safepay.checkoutUrl(trackerToken, {
+    redirectUrl: redirect_url,
+    cancelUrl:   cancel_url,
+  });
+
+  // Store tracker for webhook correlation — payment status stays "unpaid"
+  // until Safepay confirms via webhook
+  appointment.payment.gateway     = safepay.SAFEPAY_ENV;
+  appointment.payment.gateway_ref = trackerToken;
+  appointment.payment.method      = "card";
+  await appointment.save();
+
+  return { checkout_url: url, tracker_token: trackerToken };
+}
+
+// POST /api/payments/safepay/webhook  (called by Safepay — no user auth)
+// Verifies the HMAC signature and marks the appointment paid.
+async function handleSafepayWebhook(payload, rawBody, signature) {
+  const safepay = require("../config/safepay");
+  if (!safepay.verifySignature(rawBody, signature))
+    throw new AppError("Invalid webhook signature", 401);
+
+  const { type, data } = payload || {};
+  if (type !== "payment:created") return { ignored: true, type };
+
+  const trackerToken = data?.tracker?.token;
+  const state        = data?.tracker?.state; // "PAID" on success
+  if (!trackerToken || state !== "PAID") return { ignored: true, state };
+
+  const appointment = await Appointment.findOne({ "payment.gateway_ref": trackerToken });
+  if (!appointment) throw new AppError("Appointment not found for this tracker", 404);
+  if (appointment.payment.status === "paid") return { already_paid: true };
+
+  Object.assign(appointment.payment, {
+    status:           "paid",
+    paid_at:          new Date(),
+    card_brand:       data?.transaction?.card?.scheme     || "",
+    card_last4:       data?.transaction?.card?.last_four  || "",
+    rejection_reason: "",
+  });
+  await appointment.save();
+  activity.cardPaymentReceived(appointment);
+  return { success: true };
+}
+
 module.exports = {
   PAYMENT_WINDOW_MINUTES,
   initialPayment,
@@ -288,5 +348,7 @@ module.exports = {
   payByWallet,
   getPaymentAccounts,
   adminPaymentDecision,
+  createSafepaySession,
+  handleSafepayWebhook,
   _internal: { luhnValid, SANDBOX_CARDS },
 };
