@@ -20,7 +20,7 @@ const {
   cancelAppointment,
 } = require("../controllers/appointmentController");
 const { submitReview, getAppointmentReviews } = require("../controllers/reviewController");
-const { payByCard, payByWallet, adminPaymentDecision } = require("../controllers/paymentController");
+const { payByCard, payByWallet, safepaySession, adminPaymentDecision } = require("../controllers/paymentController");
 const { protect, authorize }   = require("../middleware/auth");
 const { writeLimiter }         = require("../middleware/rateLimiter");
 const { validateObjectId }     = require("../middleware/validate");
@@ -58,8 +58,10 @@ router.post("/:id/test-uploads",       protect, authorize("patient"), writeLimit
 router.patch("/:id/test-uploads/read", protect, authorize("doctor"),                validateObjectId("id"), markTestUploadsRead);
 
 // Advance payment (patient) — card via the gateway; wallets verified by an admin
-router.post("/:id/payment/card",   protect, authorize("patient"), writeLimiter, validateObjectId("id"), payByCard);
-router.post("/:id/payment/wallet", protect, authorize("patient"), writeLimiter, validateObjectId("id"), payByWallet);
+router.post("/:id/payment/card",    protect, authorize("patient"), writeLimiter, validateObjectId("id"), payByCard);
+router.post("/:id/payment/wallet",  protect, authorize("patient"), writeLimiter, validateObjectId("id"), payByWallet);
+// Safepay hosted checkout — returns a checkout URL the mobile app opens in a browser
+router.post("/:id/payment/safepay", protect, authorize("patient"), writeLimiter, validateObjectId("id"), safepaySession);
 
 // Post-case rating & feedback (patient ↔ doctor), only once completed
 router.post("/:id/review",  protect, authorize("patient", "doctor"),          writeLimiter, validateObjectId("id"), submitReview);
