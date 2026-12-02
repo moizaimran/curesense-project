@@ -32,6 +32,7 @@ subprocess.check_call([
     "--target", _NEW_SITE,
     "--no-cache-dir", "--quiet", "--upgrade",
     "transformers>=4.49.0", "accelerate>=0.26.0",
+    "huggingface_hub>=0.27.0", "tokenizers>=0.21.0",
 ])
 if _NEW_SITE not in sys.path:
     sys.path.insert(0, _NEW_SITE)
@@ -39,10 +40,15 @@ if _NEW_SITE not in sys.path:
 import importlib
 importlib.invalidate_caches()
 
-# The DLC pre-imports transformers 4.37 at startup and caches it in sys.modules.
-# Evict every transformers submodule so the next import pulls from /opt/new_site.
+# The DLC pre-imports transformers, huggingface_hub, and tokenizers at startup
+# and caches them in sys.modules. Evict all three families so the next import
+# pulls from /opt/new_site (transformers 4.49+ needs huggingface_hub>=0.27).
 for _k in list(sys.modules.keys()):
-    if _k == "transformers" or _k.startswith("transformers."):
+    if (
+        _k == "transformers" or _k.startswith("transformers.")
+        or _k == "huggingface_hub" or _k.startswith("huggingface_hub.")
+        or _k == "tokenizers" or _k.startswith("tokenizers.")
+    ):
         del sys.modules[_k]
 importlib.invalidate_caches()
 
