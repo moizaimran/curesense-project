@@ -539,6 +539,7 @@ import {
     History,
     ChevronRight,
     Activity,
+    Pill,
 } from "lucide-react";
 
 import toast from "react-hot-toast";
@@ -548,11 +549,13 @@ import { api } from "../utils/api";
 
 import QueryPanel from "../components/CaseDiagnosis/QueryPanel";
 import FeedbackModal from "../components/CaseDiagnosis/FeedbackModal";
+import PrescriptionModal from "../components/CaseDiagnosis/PrescriptionModal";
 import HistoryModal from "../components/CaseDiagnosis/HistoryModal";
 import TranscriptModal from "../components/CaseDiagnosis/TranscriptModal";
 import CaseReviews from "../components/CaseDiagnosis/CaseReviews";
 import Avatar from "../components/common/Avatar";
 import PdfDownloadButton from "../components/common/PdfDownloadButton";
+import { connectSocket } from "../utils/socket";
 
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -766,6 +769,8 @@ export default function CaseDiagnosis() {
     const [showQuery, setShowQuery] = useState(false);
 
     const [showFeedback, setShowFeedback] = useState(false);
+    const [showPrescription, setShowPrescription] = useState(false);
+    const [prescription, setPrescription] = useState(null);
 
     const [showHistory, setShowHistory] = useState(false);
 
@@ -869,6 +874,25 @@ export default function CaseDiagnosis() {
 
 
     // ─────────────────────────────────────────────────────────────────────────
+    // Live: refresh as soon as the patient messages or shares a scan
+    // (the 30-second poll above stays as a fallback)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    useEffect(() => {
+        if (!token || !appointmentId) return;
+        const socket = connectSocket();
+        const onActivity = (payload) => {
+            if (String(payload?.appointmentId) !== String(appointmentId)) return;
+            api.get(`/api/appointments/${appointmentId}`, token)
+                .then((data) => setAppt((prev) => (prev ? { ...prev, ...data } : data)))
+                .catch(() => {});
+        };
+        socket.on("conversation:activity", onActivity);
+        return () => socket.off("conversation:activity", onActivity);
+    }, [token, appointmentId]);
+
+
+    // ─────────────────────────────────────────────────────────────────────────
     // Unread query / new test state
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -940,6 +964,18 @@ export default function CaseDiagnosis() {
             .catch(() => {});
 
     }, [appt, token]);
+
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Fetch the current prescription (if one has been issued)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    useEffect(() => {
+        if (!token || !appointmentId) return;
+        api.get(`/api/appointments/${appointmentId}/prescription`, token)
+            .then((data) => setPrescription(data.prescription || null))
+            .catch(() => setPrescription(null));
+    }, [appointmentId, token]);
 
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -1317,17 +1353,39 @@ export default function CaseDiagnosis() {
                     </button>
                 )}
 
+                {["confirmed", "completed"].includes(appt.status) && (
+                    <button
+                        type="button"
+                        onClick={() => setShowPrescription(true)}
+                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-blue-200 bg-blue-50 hover:border-blue-400 text-blue-700 text-sm font-semibold transition"
+                    >
+                        <Pill size={16} />
+                        {prescription ? `Update prescription (v${prescription.version})` : "Write prescription"}
+                    </button>
+                )}
+
+                {prescription?._id && (
+                    <PdfDownloadButton
+                        path={`/api/prescriptions/${prescription._id}/pdf`}
+                        token={token}
+                        label="Prescription (PDF)"
+                        title="The prescription as the patient receives it, with your letterhead and PMDC number"
+                    />
+                )}
+
                 {report?._id && (
                     <>
                         <PdfDownloadButton
                             path={`/api/reports/${report._id}/pdf`}
                             token={token}
-                            label="Report PDF"
+                            label="Clinical report (PDF)"
+                            title="Full clinical report for doctors: diagnoses with reasoning, medication safety, your assessment, test results, scans and the interview transcript"
                         />
                         <PdfDownloadButton
                             path={`/api/reports/${report._id}/pdf?version=patient`}
                             token={token}
-                            label="Patient copy PDF"
+                            label="Patient summary (PDF)"
+                            title="Plain-language summary written for the patient — the same version they see in their app"
                         />
                     </>
                 )}
@@ -2175,6 +2233,18 @@ export default function CaseDiagnosis() {
 
             )}
 
+
+            {/* Prescription Modal */}
+
+            {showPrescription && (
+                <PrescriptionModal
+                    appointmentId={appointmentId}
+                    current={prescription}
+                    token={token}
+                    onClose={() => setShowPrescription(false)}
+                    onSaved={setPrescription}
+                />
+            )}
 
             {/* Feedback Modal */}
 

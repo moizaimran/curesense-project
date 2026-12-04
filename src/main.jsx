@@ -10,6 +10,7 @@ import { RouterProvider } from "react-router-dom";
 import router from "./routes/AppRouter";
 import toast, { Toaster } from "react-hot-toast";
 import { setSessionRefresher, setUnauthorizedHandler } from "./utils/api";
+import { configureSocket, disconnectSocket } from "./utils/socket";
 import { refreshPortalSession, signOutOfPortal } from "./utils/auth";
 import { loginSuccess, logout, tokenRefreshed } from "./features/auth/authSlice";
 
@@ -21,7 +22,7 @@ function isSameAccount(sessionUser) {
     return !current || String(current.id ?? current._id) === String(sessionUser.id ?? sessionUser._id);
 }
 
-setSessionRefresher(async (failedToken) => {
+async function refreshAccessToken(failedToken) {
     const current = store.getState().auth.token;
     if (current && current !== failedToken) return current; // another call already refreshed
     try {
@@ -36,10 +37,17 @@ setSessionRefresher(async (failedToken) => {
     } catch {
         return null;
     }
+}
+
+setSessionRefresher(refreshAccessToken);
+configureSocket({
+    tokenGetter:    () => store.getState().auth.token,
+    tokenRefresher: refreshAccessToken,
 });
 
 setUnauthorizedHandler(() => {
     void signOutOfPortal();
+    disconnectSocket();
     store.dispatch(logout());
 });
 
