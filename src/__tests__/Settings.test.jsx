@@ -2,30 +2,23 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("firebase/auth", () => ({
-    EmailAuthProvider: { credential: vi.fn((email, pw) => ({ email, pw })) },
-    reauthenticateWithCredential: vi.fn(),
-    updatePassword: vi.fn(),
+const { portal, dispatch } = vi.hoisted(() => ({ portal: { user: null }, dispatch: vi.fn() }));
+vi.mock("react-redux", () => ({
+    useSelector: (select) => select({ auth: { token: "access-token", user: portal.user } }),
+    useDispatch: () => dispatch,
 }));
-const { fakeAuth, portal } = vi.hoisted(() => ({ fakeAuth: { currentUser: null }, portal: { user: null } }));
-vi.mock("../config/firebase", () => ({ firebaseAuth: fakeAuth }));
-vi.mock("react-redux", () => ({ useSelector: () => portal.user }));
 vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
-vi.mock("../utils/api", () => ({ api: { get: vi.fn(), patch: vi.fn(), post: vi.fn().mockResolvedValue({}) } }));
+vi.mock("../utils/api", () => ({ api: { get: vi.fn(), patch: vi.fn(), post: vi.fn() } }));
 
-import { reauthenticateWithCredential, updatePassword } from "firebase/auth";
 import toast from "react-hot-toast";
 import { api } from "../utils/api";
 import ChangePasswordCard from "../components/settings/ChangePasswordCard";
 import NotificationSettings from "../components/settings/NotificationSettings";
 import { passwordProblem } from "../utils/passwordRules";
 
-const passwordUser = { email: "doc@test.com", providerData: [{ providerId: "password" }], getIdToken: vi.fn(async () => "fresh-token") };
-
 beforeEach(() => {
     vi.clearAllMocks();
-    fakeAuth.currentUser = passwordUser;
-    portal.user = { email: "Doc@test.com" };
+    portal.user = { email: "doc@test.com", has_password: true };
 });
 
 async function fill(user, { current = "OldPass123", next = "NewPass456", confirm = next } = {}) {
@@ -36,18 +29,20 @@ async function fill(user, { current = "OldPass123", next = "NewPass456", confirm
 }
 
 describe("ChangePasswordCard", () => {
-    test("re-authenticates with the current password, then updates it", async () => {
+    test("sends current + new password and keeps this tab signed in with the new token", async () => {
         const user = userEvent.setup();
-        reauthenticateWithCredential.mockResolvedValue();
-        updatePassword.mockResolvedValue();
+        api.post.mockResolvedValue({ message: "Password changed", access_token: "new-access-token" });
         render(<ChangePasswordCard />);
         await fill(user);
 
-        expect(reauthenticateWithCredential).toHaveBeenCalledWith(passwordUser, { email: "doc@test.com", pw: "OldPass123" });
-        expect(updatePassword).toHaveBeenCalledWith(passwordUser, "NewPass456");
-        expect(toast.success).toHaveBeenCalledWith("Password changed");
+        expect(api.post).toHaveBeenCalledWith(
+            "/api/auth/me/password",
+            { current_password: "OldPass123", new_password: "NewPass456" },
+            "access-token",
+        );
+        expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ payload: "new-access-token" }));
+        expect(toast.success).toHaveBeenCalled();
         expect(screen.getByLabelText("Current password")).toHaveValue("");
-        await vi.waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/auth/me/password-changed", {}, "fresh-token"));
     });
 
     test.each([
@@ -61,30 +56,28 @@ describe("ChangePasswordCard", () => {
         render(<ChangePasswordCard />);
         await fill(user, args);
         expect(screen.getByRole("alert")).toHaveTextContent(message);
-        expect(reauthenticateWithCredential).not.toHaveBeenCalled();
+        expect(api.post).not.toHaveBeenCalled();
     });
 
-    test("wrong current password shows a friendly error", async () => {
+    test("wrong current password shows the server's message and keeps the token", async () => {
         const user = userEvent.setup();
-        reauthenticateWithCredential.mockRejectedValue({ code: "auth/invalid-credential" });
+        api.post.mockRejectedValue(Object.assign(new Error("Your current password is incorrect."), { status: 400 }));
         render(<ChangePasswordCard />);
         await fill(user);
         expect(await screen.findByRole("alert")).toHaveTextContent("Your current password is incorrect.");
-        expect(updatePassword).not.toHaveBeenCalled();
+        expect(dispatch).not.toHaveBeenCalled();
     });
 
-    test("signed in as another account in another tab: says so instead of 'wrong password'", async () => {
+    test("network failure shows a network message", async () => {
         const user = userEvent.setup();
-        fakeAuth.currentUser = { email: "admin@test.com", providerData: [{ providerId: "password" }] };
+        api.post.mockRejectedValue(new TypeError("Failed to fetch"));
         render(<ChangePasswordCard />);
         await fill(user);
-        expect(screen.getByRole("alert")).toHaveTextContent("This browser is now signed in as admin@test.com");
-        expect(screen.getByRole("alert")).toHaveTextContent("sign in again as Doc@test.com");
-        expect(reauthenticateWithCredential).not.toHaveBeenCalled();
+        expect(await screen.findByRole("alert")).toHaveTextContent(/network error/i);
     });
 
-    test("Google accounts are told to use Google instead", () => {
-        fakeAuth.currentUser = { email: "g@test.com", providerData: [{ providerId: "google.com" }] };
+    test("Google-only accounts are told to use Google instead", () => {
+        portal.user = { email: "g@test.com", has_password: false };
         render(<ChangePasswordCard />);
         expect(screen.getByText(/You sign in with Google/)).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Update Password" })).not.toBeInTheDocument();
@@ -93,6 +86,7 @@ describe("ChangePasswordCard", () => {
     test("password rule helper matches the backend rule", () => {
         expect(passwordProblem("Abcdefg1")).toBe("");
         expect(passwordProblem("Abcdefgh")).not.toBe("");
+        expect(passwordProblem("a1" + "x".repeat(71))).toMatch(/at most 72/);
     });
 });
 

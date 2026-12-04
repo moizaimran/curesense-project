@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate, useLocation, Navigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import AuthLayout from "../../components/auth/AuthLayout";
 import InputField from "../../components/auth/InputField";
@@ -60,7 +60,7 @@ const Login = () => {
             dispatch(loginSuccess(session));
             navigate(role === "admin" ? "/admin" : "/");
         } catch (err) {
-            if (role === "doctor" && (err.code === "EMAIL_NOT_VERIFIED" || err.status === 403)) {
+            if (role === "doctor" && err.code === "EMAIL_NOT_VERIFIED") {
                 dispatch(loginFailure(null));
                 api.post("/api/doctors/resend-verification", { email }).catch(() => {});
                 navigate("/doctor/verify-email", { state: { email } });

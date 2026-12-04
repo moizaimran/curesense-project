@@ -1,22 +1,10 @@
 import { useState } from "react";
-import { useSelector } from "react-redux";
-import { selectUser } from "../../features/auth/authSlice";
+import { useDispatch, useSelector } from "react-redux";
+import { selectToken, selectUser, tokenRefreshed } from "../../features/auth/authSlice";
 import toast from "react-hot-toast";
 import { KeyRound, Eye, EyeOff } from "lucide-react";
-import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "firebase/auth";
-import { firebaseAuth } from "../../config/firebase";
 import { passwordProblem } from "../../utils/passwordRules";
 import { api } from "../../utils/api";
-
-const FIREBASE_ERRORS = {
-    "auth/wrong-password":         "Your current password is incorrect.",
-    "auth/invalid-credential":     "Your current password is incorrect.",
-    "auth/invalid-login-credentials": "Your current password is incorrect.",
-    "auth/too-many-requests":      "Too many attempts. Please wait a few minutes and try again.",
-    "auth/weak-password":          "That password is too weak. Use at least 8 characters with letters and numbers.",
-    "auth/requires-recent-login":  "Please sign out and sign in again, then change your password.",
-    "auth/network-request-failed": "Network error — check your connection and try again.",
-};
 
 const inputCls = "w-full border border-gray-300 rounded-xl px-4 py-3 pr-11 focus:outline-none focus:ring-2 focus:ring-[#264296]";
 
@@ -38,18 +26,18 @@ function PasswordField({ id, label, value, onChange, autoComplete }) {
     );
 }
 
-// Change password for email/password accounts (Firebase re-authentication +
-// updatePassword). Google sign-in accounts manage their password with Google.
+// Change password for email/password accounts. The server signs out every other
+// device and returns a new session for this one. Google-only accounts have no password.
 export default function ChangePasswordCard() {
     const [current, setCurrent] = useState("");
     const [next,    setNext]    = useState("");
     const [confirm, setConfirm] = useState("");
     const [saving,  setSaving]  = useState(false);
     const [error,   setError]   = useState("");
+    const dispatch   = useDispatch();
+    const token      = useSelector(selectToken);
     const portalUser = useSelector(selectUser);
-
-    const fbUser = firebaseAuth.currentUser;
-    const hasPassword = !fbUser || fbUser.providerData.some((p) => p.providerId === "password");
+    const hasPassword = portalUser?.has_password !== false;
 
     async function submit(e) {
         e.preventDefault();
@@ -60,25 +48,14 @@ export default function ChangePasswordCard() {
         if (next !== confirm) return setError("The new passwords don't match.");
         if (next === current) return setError("Choose a password different from your current one.");
 
-        const user = firebaseAuth.currentUser;
-        if (!user?.email) return setError("Your session has expired. Please sign in again.");
-        // Both portals share one Firebase session; a sign-in in another tab can switch it.
-        if (portalUser?.email && user.email.toLowerCase() !== portalUser.email.toLowerCase())
-            return setError(`This browser is now signed in as ${user.email}. Please sign out and sign in again as ${portalUser.email}.`);
-
         setSaving(true);
         try {
-            await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, current));
-            await updatePassword(user, next);
+            const session = await api.post("/api/auth/me/password", { current_password: current, new_password: next }, token);
+            dispatch(tokenRefreshed(session.access_token));
             setCurrent(""); setNext(""); setConfirm("");
-            toast.success("Password changed");
-            // Security alert email — best effort; the password change already succeeded.
-            Promise.resolve()
-                .then(() => user.getIdToken(true))
-                .then((token) => api.post("/api/auth/me/password-changed", {}, token))
-                .catch(() => {});
+            toast.success("Password changed. Other devices have been signed out.");
         } catch (err) {
-            setError(FIREBASE_ERRORS[err.code] || err.message || "Could not change password.");
+            setError(err.status ? err.message : "Network error — check your connection and try again.");
         } finally {
             setSaving(false);
         }
