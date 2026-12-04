@@ -148,6 +148,19 @@ async function registerPatient(body) {
   return { message: "Account created. Please check your email for a verification link.", email: normalized };
 }
 
+// ── Doctor approval gate ──────────────────────────────────────────────────────
+// A doctor gets no session until an admin approves their PMDC registration.
+// middleware/auth.js applies the same rule to every protected request.
+
+async function assertDoctorApproved(user) {
+  if (user.role !== "doctor") return;
+  const profile = await DoctorProfile.findOne({ user_id: user._id }).select("status").lean();
+  if (profile?.status === "verified") return;
+  if (profile?.status === "rejected")
+    throw new AppError("Your account application was not approved. Please contact support for more information.", 403, "ACCOUNT_REJECTED");
+  throw new AppError("Your account is pending admin verification of your PMDC registration. You will receive an email once approved.", 403, "PENDING_APPROVAL");
+}
+
 // ── Login / refresh / logout ──────────────────────────────────────────────────
 
 // Counts a failed password; the 5th failure locks the account for 15 minutes.
@@ -187,12 +200,14 @@ async function login(body = {}) {
   // Checked only after the password is right, so it can't be used to probe emails.
   if (!user.email_verified)
     throw new AppError("Email not verified. Please click the link in your inbox.", 403, "EMAIL_NOT_VERIFIED");
+  await assertDoctorApproved(user);
 
   return { ...(await tokenService.issueSession(user)), user: await getMe(user) };
 }
 
 async function refresh(rawRefreshToken) {
   const { user, session } = await tokenService.rotateRefreshToken(rawRefreshToken);
+  await assertDoctorApproved(user);
   return { ...session, user: await getMe(user) };
 }
 
@@ -351,6 +366,7 @@ async function googleAuth(idToken, { createIfMissing = true } = {}) {
     profile_complete = !!(patient?.dob && patient?.gender);
   }
 
+  await assertDoctorApproved(user);
   const me = await getMe(user);
   return { ...(await tokenService.issueSession(user)), user: { ...me, profile_complete } };
 }

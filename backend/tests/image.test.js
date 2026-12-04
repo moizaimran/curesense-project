@@ -354,6 +354,7 @@ describe("GET /api/images/patient/:patientId — listPatientImages", () => {
       user_id: unrelatedDoctor._id, pmdc_number: "PMDC-99", specialty: "X",
       name_as_per_cnic: "Dr2", father_name_as_per_cnic: "Test Father",
       gender: "male", location: { city: "X" }, contact: { phone: "0311", email: "dr2@test.com" },
+      status: "verified",
     });
 
     const res = await request(app)
