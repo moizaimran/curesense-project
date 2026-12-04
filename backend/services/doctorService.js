@@ -1,5 +1,6 @@
 const bcrypt             = require("bcryptjs");
 const { uploadProfilePhoto } = require("./photoService");
+const storage            = require("./storageService");
 const { AppError }       = require("../utils/errors");
 const { isStrongPassword, WEAK_PASSWORD_MESSAGE, validateEmail, escapeRegex } = require("../utils/validation");
 const { normalizeCalendarDate, todayCalendarDate } = require("../utils/date");
@@ -43,6 +44,12 @@ async function registerDoctor(body) {
   if (await DoctorProfile.findOne({ pmdc_number: String(pmdc_number).toUpperCase() }))
     throw new AppError("PMDC number already registered", 409);
 
+  // CNIC / selfie must be the uploads this registration flow made (see doctorController)
+  const cnicRef   = cnic_image_url ? storage.refFromClientValue(cnic_image_url, "doctor-registrations/cnic/") : null;
+  const selfieRef = selfie_url     ? storage.refFromClientValue(selfie_url,     "doctor-registrations/selfies/") : null;
+  if ((cnic_image_url && !cnicRef) || (selfie_url && !selfieRef))
+    throw new AppError("Your CNIC or selfie upload has expired — please upload them again", 400);
+
   // Unapproved doctors are gated by DoctorProfile.status (the portal checks it after sign-in).
   const name = `${firstName.trim()} ${lastName.trim()}`;
   const password_hash = await bcrypt.hash(password, process.env.NODE_ENV === "test" ? 4 : 12);
@@ -63,8 +70,8 @@ async function registerDoctor(body) {
       education:              Array.isArray(education) ? education : [],
       experience_years:       experience_years ? Number(experience_years) : 0,
       hospital_clinic:        hospital_clinic       || "",
-      cnic_image_url:         cnic_image_url        || "",
-      selfie_url:             selfie_url            || "",
+      cnic_image_url:         "",
+      selfie_url:             "",
       face_similarity_score:  face_similarity_score ?? null,
       face_confidence_band:   face_confidence_band  || null,
     });
@@ -74,6 +81,20 @@ async function registerDoctor(body) {
   }
 
   await DoctorAvailability.create({ doctor_id: profile._id });
+
+  // Move the identity images out of the temporary registration folder
+  try {
+    const identity = {};
+    if (cnicRef)   identity.cnic_image_url = await storage.moveObject(cnicRef,   `doctors/${profile._id}/cnic`);
+    if (selfieRef) identity.selfie_url     = await storage.moveObject(selfieRef, `doctors/${profile._id}/selfie`);
+    if (Object.keys(identity).length) await DoctorProfile.updateOne({ _id: profile._id }, { $set: identity });
+  } catch (err) {
+    await DoctorAvailability.deleteOne({ doctor_id: profile._id });
+    await DoctorProfile.findByIdAndDelete(profile._id);
+    await User.findByIdAndDelete(user._id);
+    console.error("[registerDoctor] identity image move failed:", err.message);
+    throw new AppError("Could not save your CNIC and selfie — please try again", 502);
+  }
 
   // Verification link (fire-and-forget) — registration never fails because email is slow
   require("./authService").sendVerificationEmail(user)
@@ -534,18 +555,21 @@ async function resendDoctorVerificationEmail(email) {
 // ── PUT / DELETE /api/doctors/me/photo ───────────────────────────────────────
 
 async function updateMyPhoto(userId, { image_base64 } = {}) {
-  const profile = await DoctorProfile.findOne({ user_id: userId }).select("_id");
+  const profile = await DoctorProfile.findOne({ user_id: userId }).select("_id profile_photo_url");
   if (!profile) throw new AppError("Doctor profile not found", 404);
-  const url = await uploadProfilePhoto(image_base64, { folder: "curesense/doctor_photos", publicId: profile._id });
-  await DoctorProfile.updateOne({ _id: profile._id }, { $set: { profile_photo_url: url } });
-  return { profile_photo_url: url };
+  const ref = await uploadProfilePhoto(image_base64, {
+    folder:   `doctors/${profile._id}/photo`,
+    previous: profile.profile_photo_url,
+  });
+  await DoctorProfile.updateOne({ _id: profile._id }, { $set: { profile_photo_url: ref } });
+  return { profile_photo_url: ref };
 }
-
 async function removeMyPhoto(userId) {
   const profile = await DoctorProfile.findOneAndUpdate(
-    { user_id: userId }, { $set: { profile_photo_url: "" } }, { new: true }
-  ).select("_id");
+    { user_id: userId }, { $set: { profile_photo_url: "" } }
+  ).select("_id profile_photo_url");
   if (!profile) throw new AppError("Doctor profile not found", 404);
+  await storage.deleteObject(profile.profile_photo_url);
   return { profile_photo_url: "" };
 }
 

@@ -10,7 +10,7 @@ const TurnSchema = new mongoose.Schema(
     patient_raw:       { type: String, required: true }, // exactly what the patient sent (typed, or reviewed /transcribe text)
     patient_corrected: { type: String, required: true }, // after LLM spelling-correction pass
     assistant_message: { type: String, required: true }, // question or closing line from LLM
-    voice_message_url: { type: String, default: null  }, // Cloudinary URL — null for text turns
+    voice_message_url: { type: String, default: null  }, // storage reference "s3:<key>" — null for text turns
 
     // NEW: remember what kind of input the assistant's question expects,
     // so a resumed session can render the correct input type (yes/no, mcq, etc.)

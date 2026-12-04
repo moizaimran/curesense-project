@@ -36,7 +36,7 @@ const QueryMessageSchema = new mongoose.Schema(
     },
 
     // ── Image attachment (set when patient sends a medical image) ─────────────
-    // attachment_url is null until the Cloudinary upload completes in background
+    // attachment_url is null until the S3 upload completes in background
     attachment_url: {
       type: String,
       default: null,

@@ -1,5 +1,5 @@
 const axios            = require("axios");
-const cloudinary       = require("../config/cloudinary");
+const storage          = require("./storageService");
 const { AppError }     = require("../utils/errors");
 const { canAccessPatient } = require("../middleware/auth");
 const Session          = require("../models/Session");
@@ -24,20 +24,13 @@ async function callAI(url, payload, timeout) {
   }
 }
 
-// Voice links are rendered in the doctor's browser, so only accept https links
-// to this project's own Cloudinary account (as returned by /transcribe).
-function isOwnCloudinaryUrl(value) {
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-  if (!cloudName || typeof value !== "string") return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:"
-      && url.hostname === "res.cloudinary.com"
-      && url.pathname.startsWith(`/${cloudName}/`);
-  } catch {
-    return false;
-  }
+// Voice recordings live under the session's own folder; a turn may only point
+// at a recording that /transcribe stored for this same session.
+function voiceFolder(sessionId) {
+  return `sessions/${sessionId}/voice/`;
 }
+
+const AUDIO_TYPES = new Set(["audio/mp4", "audio/mpeg", "audio/webm", "audio/wav", "audio/ogg", "audio/aac"]);
 
 // ── Background: abandon idle sessions ─────────────────────────────────────────
 // Marks every in-progress session with no activity for ABANDONED_AFTER_HOURS as
@@ -95,9 +88,9 @@ async function processTurn(sessionId, body, user) {
     throw new AppError("patient_text is required", 400);
   if (patient_text.length > TEXT_MAX_CHARS)
     throw new AppError(`patient_text must be ${TEXT_MAX_CHARS} characters or fewer`, 400);
-  if (clientVoiceUrl && !isOwnCloudinaryUrl(clientVoiceUrl))
+  const voice_message_url = clientVoiceUrl ? storage.refFromClientValue(clientVoiceUrl, voiceFolder(sessionId)) : null;
+  if (clientVoiceUrl && !voice_message_url)
     throw new AppError("voice_message_url must be a recording uploaded through /transcribe", 400);
-  const voice_message_url = clientVoiceUrl || null;
 
   const history = session.transcript.flatMap((t) => [
     { role: "user",      content: t.patient_corrected },
@@ -263,12 +256,11 @@ async function transcribeAudio(sessionId, body, user) {
 
   const mimeType = mime_type || "audio/m4a";
   const buffer   = Buffer.from(patient_audio_base64, "base64");
+  const stored   = storage.sniffContentType(buffer);
+  if (!AUDIO_TYPES.has(stored)) throw new AppError("Unsupported audio format", 400);
 
-  const [uploadResult, transcription] = await Promise.all([
-    cloudinary.uploader.upload(
-      `data:${mimeType};base64,${patient_audio_base64}`,
-      { resource_type: "video" }
-    ),
+  const [audioRef, transcription] = await Promise.all([
+    storage.putObject(voiceFolder(sessionId), buffer, { contentType: stored }),
     (async () => {
       const openai    = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
       const audioFile = await toFile(buffer, "audio.m4a", { type: mimeType });
@@ -276,7 +268,7 @@ async function transcribeAudio(sessionId, body, user) {
     })(),
   ]);
 
-  return { transcribedText: transcription.text, audioUrl: uploadResult.secure_url };
+  return { transcribedText: transcription.text, audioUrl: audioRef };
 }
 
 // ── GET /api/sessions/:id ─────────────────────────────────────────────────────

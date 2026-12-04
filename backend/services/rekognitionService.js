@@ -1,5 +1,5 @@
-const { RekognitionClient, CompareFacesCommand } = require("@aws-sdk/client-rekognition");
-const axios = require("axios");
+const { RekognitionClient, CompareFacesCommand, DetectFacesCommand } = require("@aws-sdk/client-rekognition");
+const { s3Location } = require("./storageService");
 
 let _client;
 function getClient() {
@@ -23,25 +23,15 @@ function bandFromScore(similarity) {
 
 /**
  * Compare a doctor's selfie against their CNIC photo using Rekognition.
+ * Rekognition reads the CNIC straight from the private bucket.
  *
- * @param {string} cnicImageUrl  - Cloudinary HTTPS URL of the CNIC image (source)
- * @param {string} selfieBase64  - base64-encoded JPEG of the selfie (target)
+ * @param {string} cnicRef      - storage reference ("s3:<key>") of the CNIC image (source)
+ * @param {Buffer} selfieBytes  - selfie image bytes (target)
  * @returns {{ similarity: number, confidence_band: "high"|"medium"|"no_match" }}
  */
-async function compareFaces(cnicImageUrl, selfieBase64) {
-  // Fetch CNIC bytes from Cloudinary
-  let cnicBytes;
-  try {
-    const resp = await axios.get(cnicImageUrl, { responseType: "arraybuffer", timeout: 15000 });
-    cnicBytes  = Buffer.from(resp.data);
-  } catch (err) {
-    throw new Error(`Failed to fetch CNIC image: ${err.message}`);
-  }
-
-  const selfieBytes = Buffer.from(selfieBase64, "base64");
-
+async function compareFaces(cnicRef, selfieBytes) {
   const command = new CompareFacesCommand({
-    SourceImage:        { Bytes: cnicBytes },
+    SourceImage:        { S3Object: s3Location(cnicRef) },
     TargetImage:        { Bytes: selfieBytes },
     SimilarityThreshold: 0, // return all matches; we apply our own band logic
   });
@@ -50,9 +40,10 @@ async function compareFaces(cnicImageUrl, selfieBase64) {
   try {
     result = await getClient().send(command);
   } catch (err) {
-    // Rekognition throws InvalidParameterException when no face is detected
-    if (err.name === "InvalidParameterException" || err.$metadata?.httpStatusCode === 400) {
-      return { similarity: 0, confidence_band: "no_match" };
+    // CompareFaces says only "invalid parameters" when either image has no face;
+    // anything else (S3 access, throttling, outage) is a real error, not a mismatch.
+    if (err.name === "InvalidParameterException" || err.name === "InvalidImageFormatException") {
+      return { similarity: 0, confidence_band: "no_match", reason: await whichImageHasNoFace(selfieBytes) };
     }
     throw err;
   }
@@ -64,6 +55,16 @@ async function compareFaces(cnicImageUrl, selfieBase64) {
   // FaceMatches is sorted descending by Similarity
   const topSimilarity = Math.round(result.FaceMatches[0].Similarity);
   return { similarity: topSimilarity, confidence_band: bandFromScore(topSimilarity) };
+}
+
+// Called only after CompareFaces failed: if the selfie has a face, the CNIC didn't.
+async function whichImageHasNoFace(selfieBytes) {
+  try {
+    const { FaceDetails = [] } = await getClient().send(new DetectFacesCommand({ Image: { Bytes: selfieBytes } }));
+    return FaceDetails.length ? "no_face_in_cnic" : "no_face_in_selfie";
+  } catch {
+    return "no_face";
+  }
 }
 
 module.exports = { compareFaces };

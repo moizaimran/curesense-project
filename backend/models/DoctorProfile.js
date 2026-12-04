@@ -71,7 +71,7 @@ const DoctorProfileSchema = new mongoose.Schema(
     // URL of the PMDC certificate uploaded during registration
     pmdc_certificate_url: { type: String, default: "" },
 
-    // URL of CNIC image uploaded during registration (stored in Cloudinary)
+    // CNIC image uploaded during registration (storage reference "s3:<key>")
     cnic_image_url: { type: String, default: "" },
 
     // Selfie captured during registration — compared against CNIC via Rekognition
@@ -83,7 +83,7 @@ const DoctorProfileSchema = new mongoose.Schema(
       default: null,
     },
 
-    // Public profile photo (Cloudinary, 400×400). "" = show initials/placeholder.
+    // Profile photo (storage reference, 400×400 JPEG). "" = show initials/placeholder.
     profile_photo_url: { type: String, default: "" },
 
     // ── PMDC automated verification result (populated after registration) ────

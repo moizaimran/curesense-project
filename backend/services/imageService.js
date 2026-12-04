@@ -1,4 +1,4 @@
-const cloudinary   = require("../config/cloudinary");
+const storage      = require("./storageService");
 const { AppError } = require("../utils/errors");
 const { canAccessPatient } = require("../middleware/auth");
 const ImageUpload  = require("../models/ImageUpload");
@@ -140,45 +140,42 @@ function _formatRecord(r) {
   };
 }
 
+// ── Storage ───────────────────────────────────────────────────────────────────
+// Stores one asset of a scan under scans/<recordId>/ and saves its reference in
+// `field`. Storage failures are logged, not thrown: the analysis still runs.
+async function _storeAsset(recordId, field, base64, log) {
+  try {
+    const ref = await storage.putObject(`scans/${recordId}`, Buffer.from(base64, "base64"));
+    await ImageUpload.findByIdAndUpdate(recordId, { [field]: ref });
+    return ref;
+  } catch (err) {
+    log.warn({ err: err?.message, field }, "Scan file upload failed — continuing without file storage");
+    return null;
+  }
+}
+
+// CT/MRI analysis returns a 4-slice montage and a thumbnail; store both and drop
+// the base64 from the result so it isn't saved in MongoDB.
+async function _storeCtImages(recordId, result, log) {
+  const canvasB64 = result.analysis_result?.canvas_b64;
+  if (canvasB64) {
+    delete result.analysis_result.canvas_b64;
+    await _storeAsset(recordId, "canvas_url", canvasB64, log);
+  }
+  const thumbB64 = result.analysis_result?.thumbnail_b64;
+  if (thumbB64) {
+    delete result.analysis_result.thumbnail_b64;
+    await _storeAsset(recordId, "storage_url", thumbB64, log);
+  }
+}
+
 // ── Private: background processing ───────────────────────────────────────────
 
 async function _processInBackground(recordId, fileBase64, uploadType, mimeType, filename) {
   const log = logger.child({ record_id: recordId.toString(), upload_type: uploadType });
   log.info({ filename }, "Starting image analysis");
   try {
-    if (uploadType === "ct_mri") {
-      try {
-        const up = await cloudinary.uploader.upload(
-          `data:application/zip;base64,${fileBase64}`,
-          { resource_type: "raw", folder: "curesense/ct_zip", public_id: `${recordId}_zip`, type: "authenticated" }
-        );
-        await ImageUpload.findByIdAndUpdate(recordId, { zip_url: up.secure_url });
-        log.info("CT/MRI ZIP saved to Cloudinary");
-      } catch (err) {
-        log.warn({ err: err?.message }, "CT/MRI ZIP Cloudinary upload skipped — continuing without ZIP storage");
-      }
-    } else {
-      const cloudinaryType = uploadType === "pdf" ? "raw" : "image";
-      const dataUri        = `data:${mimeType || "application/octet-stream"};base64,${fileBase64}`;
-      try {
-        const up = await cloudinary.uploader.upload(dataUri, {
-          resource_type: cloudinaryType, folder: "curesense/images",
-          public_id: recordId.toString(), type: "authenticated",
-        });
-        await ImageUpload.findByIdAndUpdate(recordId, { storage_url: up.secure_url });
-      } catch (err) {
-        log.warn({ err: err?.message, cloudinaryType }, "Cloudinary upload failed — retrying as raw");
-        try {
-          const up = await cloudinary.uploader.upload(dataUri, {
-            resource_type: "raw", folder: "curesense/images",
-            public_id: `${recordId}_raw`, type: "authenticated",
-          });
-          await ImageUpload.findByIdAndUpdate(recordId, { storage_url: up.secure_url });
-        } catch (err2) {
-          log.warn({ err: err2?.message }, "Cloudinary raw upload also failed — continuing without file storage");
-        }
-      }
-    }
+    await _storeAsset(recordId, uploadType === "ct_mri" ? "zip_url" : "storage_url", fileBase64, log);
 
     let result;
     if (uploadType === "pdf") {
@@ -188,37 +185,7 @@ async function _processInBackground(recordId, fileBase64, uploadType, mimeType, 
     }
 
     if (uploadType === "ct_mri" && result.status === "complete") {
-      const updates = {};
-      const canvasB64 = result.analysis_result?.canvas_b64;
-      if (canvasB64) {
-        delete result.analysis_result.canvas_b64;
-        try {
-          const up = await cloudinary.uploader.upload(
-            `data:image/jpeg;base64,${canvasB64}`,
-            { resource_type: "image", folder: "curesense/ct_canvas", public_id: `${recordId}_canvas`, type: "authenticated" }
-          );
-          updates.canvas_url = up.secure_url;
-          log.info("CT/MRI canvas saved to Cloudinary");
-        } catch (err) {
-          log.warn({ err: err?.message }, "CT/MRI canvas Cloudinary upload failed");
-        }
-      }
-      const thumbB64 = result.analysis_result?.thumbnail_b64;
-      if (thumbB64) {
-        delete result.analysis_result.thumbnail_b64;
-        try {
-          const up = await cloudinary.uploader.upload(
-            `data:image/jpeg;base64,${thumbB64}`,
-            { resource_type: "image", folder: "curesense/images", public_id: recordId.toString(), type: "authenticated" }
-          );
-          updates.storage_url = up.secure_url;
-        } catch (err) {
-          log.warn({ err: err?.message }, "CT/MRI thumbnail Cloudinary upload failed");
-        }
-      }
-      if (Object.keys(updates).length) {
-        await ImageUpload.findByIdAndUpdate(recordId, updates);
-      }
+      await _storeCtImages(recordId, result, log);
     }
 
     const saved = await ImageUpload.findOneAndUpdate(
@@ -309,7 +276,7 @@ const _delay = (ms) => new Promise((r) => setTimeout(r, ms));
 // Flow:
 //   1. Validate session belongs to patient + is completed + has a linked Report
 //   2. Create ImageUpload record (source: "post_session", session_id, report_id)
-//   3. Background: Cloudinary + MedGemma + correlation LLM call
+//   3. Background: S3 storage + MedGemma + correlation LLM call
 //   4. Store clinical_correlation on the ImageUpload record
 //   5. Notify the assigned doctor
 
@@ -397,31 +364,8 @@ async function _runSessionImageBackground({
   const log = logger.child({ record_id: recordId.toString(), source: "post_session", upload_type: uploadType });
 
   try {
-    // 1. Cloudinary upload (same logic as standalone — reuse existing branches)
-    if (uploadType === "ct_mri") {
-      try {
-        const up = await cloudinary.uploader.upload(
-          `data:application/zip;base64,${fileBase64}`,
-          { resource_type: "raw", folder: "curesense/ct_zip", public_id: `${recordId}_zip`, type: "authenticated" }
-        );
-        await ImageUpload.findByIdAndUpdate(recordId, { zip_url: up.secure_url });
-        log.info("CT/MRI ZIP saved to Cloudinary");
-      } catch (err) {
-        log.warn({ err: err?.message }, "CT/MRI ZIP Cloudinary upload skipped");
-      }
-    } else {
-      const cloudinaryType = uploadType === "pdf" ? "raw" : "image";
-      const dataUri        = `data:${mimeType || "application/octet-stream"};base64,${fileBase64}`;
-      try {
-        const up = await cloudinary.uploader.upload(dataUri, {
-          resource_type: cloudinaryType, folder: "curesense/session_scans",
-          public_id: recordId.toString(), type: "authenticated",
-        });
-        await ImageUpload.findByIdAndUpdate(recordId, { storage_url: up.secure_url });
-      } catch (err) {
-        log.warn({ err: err?.message }, "Cloudinary upload failed for session scan");
-      }
-    }
+    // 1. Store the original file
+    await _storeAsset(recordId, uploadType === "ct_mri" ? "zip_url" : "storage_url", fileBase64, log);
 
     // 2. AI analysis
     let result;
@@ -431,38 +375,8 @@ async function _runSessionImageBackground({
       result = await _analyzeMedgemma(fileBase64, uploadType, log);
     }
 
-    // CT/MRI canvas/thumbnail handling (same as standalone)
     if (uploadType === "ct_mri" && result.status === "complete") {
-      const updates = {};
-      const canvasB64 = result.analysis_result?.canvas_b64;
-      if (canvasB64) {
-        delete result.analysis_result.canvas_b64;
-        try {
-          const up = await cloudinary.uploader.upload(
-            `data:image/jpeg;base64,${canvasB64}`,
-            { resource_type: "image", folder: "curesense/ct_canvas", public_id: `${recordId}_canvas`, type: "authenticated" }
-          );
-          updates.canvas_url = up.secure_url;
-        } catch (err) {
-          log.warn({ err: err?.message }, "CT/MRI canvas upload failed");
-        }
-      }
-      const thumbB64 = result.analysis_result?.thumbnail_b64;
-      if (thumbB64) {
-        delete result.analysis_result.thumbnail_b64;
-        try {
-          const up = await cloudinary.uploader.upload(
-            `data:image/jpeg;base64,${thumbB64}`,
-            { resource_type: "image", folder: "curesense/session_scans", public_id: recordId.toString(), type: "authenticated" }
-          );
-          updates.storage_url = up.secure_url;
-        } catch (err) {
-          log.warn({ err: err?.message }, "CT/MRI thumbnail upload failed");
-        }
-      }
-      if (Object.keys(updates).length) {
-        await ImageUpload.findByIdAndUpdate(recordId, updates);
-      }
+      await _storeCtImages(recordId, result, log);
     }
 
     // 3. Save analysis result
@@ -548,7 +462,7 @@ async function _correlateWithReport(imageAnalysis, reportData, log) {
 //
 // Called by addQuery when the patient sends a medical image in the chat thread.
 // Returns the ImageUpload record synchronously so addQuery can embed its _id in
-// the query message before responding. The heavy work (Cloudinary + MedGemma)
+// the query message before responding. The heavy work (S3 storage + MedGemma)
 // runs in the background and updates both the ImageUpload record and the
 // appointment query message when done.
 
@@ -594,7 +508,7 @@ async function createChatImageRecord({ userId, appointmentId, fileBase64, mimeTy
 }
 
 /**
- * Fire-and-forget: upload to Cloudinary, run MedGemma / PDF analysis, then
+ * Fire-and-forget: store the file in S3, run MedGemma / PDF analysis, then
  * update the ImageUpload record and the appointment query message in place.
  * Also pushes a push notification to the doctor when the result is ready.
  *
@@ -624,29 +538,15 @@ async function _runChatImageBackground({
   const { notifyUser }       = require("./notificationService");
 
   try {
-    // 1. Upload file to Cloudinary
-    let cloudinaryUrl = null;
-    try {
-      const cloudinaryType = uploadType === "pdf" ? "raw" : "image";
-      const dataUri        = `data:${mimeType || "application/octet-stream"};base64,${fileBase64}`;
-      const up = await cloudinary.uploader.upload(dataUri, {
-        resource_type: cloudinaryType,
-        folder:        "curesense/chat_images",
-        public_id:     recordId.toString(),
-        type:          "authenticated",
-      });
-      cloudinaryUrl = up.secure_url;
-      await ImageUpload.findByIdAndUpdate(recordId, { storage_url: cloudinaryUrl });
-    } catch (err) {
-      log.warn({ err: err?.message }, "Cloudinary upload failed for chat image — continuing without file storage");
-    }
+    // 1. Store the file
+    const fileRef = await _storeAsset(recordId, "storage_url", fileBase64, log);
 
-    // 2. Update the query message with the Cloudinary URL as soon as it's ready
-    //    so the doctor can see the image even while analysis is still running
-    if (cloudinaryUrl) {
+    // 2. Show it in the chat as soon as it's stored, so the doctor can see the
+    //    image while the analysis is still running
+    if (fileRef) {
       await Appointment.updateOne(
         { _id: appointmentId, "queries._id": queryMessageId },
-        { $set: { "queries.$.attachment_url": cloudinaryUrl } }
+        { $set: { "queries.$.attachment_url": fileRef } }
       );
     }
 

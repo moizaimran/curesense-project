@@ -11,7 +11,7 @@ const User                    = require("../models/User");
 const { escapeRegex }         = require("../utils/validation");
 const paymentService          = require("./paymentService");
 const activity                = require("./activityNotifications");
-const cloudinary              = require("../config/cloudinary");
+const storage                 = require("./storageService");
 
 const QUERY_MAX_CHARS    = 2000;
 const TEST_UPLOAD_MAX_MB = 15;
@@ -421,7 +421,7 @@ async function addQuery(appointmentId, body, user) {
     const updated   = await Appointment.findByIdAndUpdate(appointmentId, pushUpdate, { new: true });
     const lastQuery = updated.queries[updated.queries.length - 1];
 
-    // Fire background: Cloudinary upload + MedGemma + update message + notify doctor
+    // Fire background: S3 upload + MedGemma + update message + notify doctor
     imageService.startChatImageBackground({
       recordId:       imageRecord._id,
       fileBase64:     file_base64,
@@ -525,7 +525,7 @@ function _detectTestFileType(base64) {
 // ── POST /api/appointments/:id/test-uploads ───────────────────────────────────
 
 async function uploadTestResult(appointmentId, body, user) {
-  const { file_base64, mime_type, original_filename, test_name } = body;
+  const { file_base64, original_filename, test_name } = body;
 
   if (!file_base64) throw new AppError("file_base64 is required", 400);
 
@@ -542,23 +542,20 @@ async function uploadTestResult(appointmentId, body, user) {
   if (appointment.patient_id.toString() !== user.patient_id?.toString())
     throw new AppError("Access denied", 403);
 
-  const isImage       = (mime_type || "").startsWith("image/");
-  const cloudinaryType = isImage ? "image" : "raw";
+  const isImage   = detectedType !== "pdf";
+  const mediaType = { jpeg: "image/jpeg", png: "image/png", pdf: "application/pdf" }[detectedType];
 
-  let uploadResult;
+  let fileRef;
   try {
-    uploadResult = await cloudinary.uploader.upload(
-      `data:${mime_type || "application/pdf"};base64,${file_base64}`,
-      { resource_type: cloudinaryType }
-    );
-  } catch (err) {
+    fileRef = await storage.putObject(`appointments/${appointmentId}/tests`, Buffer.from(file_base64, "base64"), { contentType: mediaType });
+  } catch {
     throw new AppError("Failed to upload file — please try again", 502);
   }
 
   const entry = {
     test_name:         test_name?.trim() || "",
-    file_url:          uploadResult.secure_url,
-    file_type:         cloudinaryType,
+    file_url:          fileRef,
+    file_type:         isImage ? "image" : "raw",
     original_filename: original_filename || "",
     uploaded_at:       new Date(),
   };

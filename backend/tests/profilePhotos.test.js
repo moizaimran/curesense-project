@@ -7,14 +7,16 @@
 
 process.env.JWT_SECRET = "test_secret_for_jest";
 
-jest.mock("../config/cloudinary", () => ({ uploader: { upload: jest.fn() } }));
+jest.mock("@aws-sdk/client-s3",            () => require("./s3Mock").clientModule);
+jest.mock("@aws-sdk/s3-request-presigner", () => require("./s3Mock").presignerModule);
 
 const request  = require("supertest");
 const jwt      = require("jsonwebtoken");
 const mongoose = require("mongoose");
 
+const sharp = require("sharp");
+const s3  = require("./s3Mock");
 const app = require("../app");
-const cloudinary = require("../config/cloudinary");
 const { connect, closeDatabase, clearDatabase } = require("./mongoTestHelper");
 const User                    = require("../models/User");
 const Patient                 = require("../models/Patient");
@@ -24,10 +26,14 @@ const Appointment             = require("../models/Appointment");
 
 beforeAll(async () => await connect());
 afterAll(async () => await closeDatabase());
-afterEach(async () => { await clearDatabase(); jest.clearAllMocks(); });
+afterEach(async () => { await clearDatabase(); jest.clearAllMocks(); s3.reset(); });
 
 const auth = (id) => `Bearer ${jwt.sign({ sub: String(id), tv: 0 }, process.env.JWT_SECRET, { expiresIn: "1d" })}`;
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]).toString("base64");
+let PNG;
+beforeAll(async () => {
+  PNG = (await sharp({ create: { width: 300, height: 500, channels: 3, background: "#22aa55" } }).png().toBuffer()).toString("base64");
+});
+const SIGNED = /^https:\/\/curesense-test\.s3\..*X-Amz-Signature=/;
 const PDF = Buffer.concat([Buffer.from("%PDF-1.4"), Buffer.alloc(32)]).toString("base64");
 
 let seq = 0;
@@ -46,38 +52,40 @@ async function adminUser() {
 const put = (u, body) => request(app).put("/api/auth/me/photo").set("Authorization", auth(u._id)).send(body);
 
 describe("profile photo — patient", () => {
-  test("upload stores it on the Patient record and /me returns it", async () => {
-    cloudinary.uploader.upload.mockResolvedValue({ secure_url: "https://cdn/p.png" });
+  test("upload stores it on the Patient record and /me returns a signed link", async () => {
     const { user, patient } = await patientUser();
 
     const res = await put(user, { image_base64: PNG });
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ photo_url: "https://cdn/p.png" });
-    expect(cloudinary.uploader.upload.mock.calls[0][1]).toMatchObject({ folder: "curesense/patient_photos", public_id: String(patient._id) });
-    expect((await Patient.findById(patient._id)).profile_photo_url).toBe("https://cdn/p.png");
+    expect(res.body.photo_url).toMatch(SIGNED);
+    const ref = (await Patient.findById(patient._id)).profile_photo_url;
+    expect(ref).toMatch(new RegExp(`^s3:patients/${patient._id}/photo/`));
+    expect(s3.objectFor(ref).contentType).toBe("image/jpeg");
 
     const me = await request(app).get("/api/auth/me").set("Authorization", auth(user._id));
-    expect(me.body.photo_url).toBe("https://cdn/p.png");
+    expect(me.body.photo_url).toMatch(SIGNED);
   });
 
-  test("remove clears it", async () => {
+  test("remove clears it and deletes the file", async () => {
     const { user, patient } = await patientUser();
-    await Patient.updateOne({ _id: patient._id }, { profile_photo_url: "https://cdn/old.png" });
+    await put(user, { image_base64: PNG });
+    const ref = (await Patient.findById(patient._id)).profile_photo_url;
     const res = await request(app).delete("/api/auth/me/photo").set("Authorization", auth(user._id));
     expect(res.body).toEqual({ photo_url: "" });
     expect((await Patient.findById(patient._id)).profile_photo_url).toBe("");
+    expect(s3.objectFor(ref)).toBeUndefined();
   });
 
   test("non-images are refused before upload", async () => {
     const { user } = await patientUser();
     const res = await put(user, { image_base64: PDF });
     expect(res.status).toBe(400);
-    expect(cloudinary.uploader.upload).not.toHaveBeenCalled();
+    expect(s3.objects.size).toBe(0);
   });
 
   test("doctor's case list includes the patient's photo", async () => {
     const { patient } = await patientUser();
-    await Patient.updateOne({ _id: patient._id }, { profile_photo_url: "https://cdn/p.png" });
+    await Patient.updateOne({ _id: patient._id }, { profile_photo_url: "s3:patients/p/photo/p.jpg" });
     const did = new mongoose.Types.ObjectId();
     await User.create({ _id: did, name: "Dr. B", email: "db@t.com", role: "doctor", provider_uid: did.toString() });
     const doctor = await DoctorProfile.create({
@@ -92,25 +100,23 @@ describe("profile photo — patient", () => {
     const res = await request(app).get("/api/appointments/doctor").set("Authorization", auth(did));
     expect(res.status).toBe(200);
     const list = Array.isArray(res.body) ? res.body : res.body.results;
-    expect(list[0].patient_id.profile_photo_url).toBe("https://cdn/p.png");
+    expect(list[0].patient_id.profile_photo_url).toMatch(SIGNED);
   });
 });
 
 describe("profile photo — admin", () => {
   test("upload stores it on the admin's User record", async () => {
-    cloudinary.uploader.upload.mockResolvedValue({ secure_url: "https://cdn/a.png" });
     const admin = await adminUser();
     const res = await put(admin, { image_base64: PNG });
-    expect(res.body).toEqual({ photo_url: "https://cdn/a.png" });
-    expect(cloudinary.uploader.upload.mock.calls[0][1]).toMatchObject({ folder: "curesense/admin_photos", public_id: String(admin._id) });
-    expect((await User.findById(admin._id)).photo_url).toBe("https://cdn/a.png");
+    expect(res.body.photo_url).toMatch(SIGNED);
+    expect((await User.findById(admin._id)).photo_url).toMatch(new RegExp(`^s3:users/${admin._id}/photo/`));
 
     const me = await request(app).get("/api/auth/me").set("Authorization", auth(admin._id));
-    expect(me.body.photo_url).toBe("https://cdn/a.png");
+    expect(me.body.photo_url).toMatch(SIGNED);
   });
 
   test("upload failure → 502, nothing saved", async () => {
-    cloudinary.uploader.upload.mockRejectedValue(new Error("down"));
+    s3.failures.put = new Error("down");
     const admin = await adminUser();
     expect((await put(admin, { image_base64: PNG })).status).toBe(502);
     expect((await User.findById(admin._id)).photo_url).toBe("");

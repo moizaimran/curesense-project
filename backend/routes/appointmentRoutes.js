@@ -53,7 +53,7 @@ router.post("/:id/queries",       protect, authorize("patient", "doctor"), write
 router.patch("/:id/queries/read", protect, authorize("doctor"),                          validateObjectId("id"), markQueriesRead);
 router.post("/:id/feedback",      protect, authorize("doctor"),                          validateObjectId("id"), submitFeedback);
 
-// Test result uploads (patient → doctor) — rate-limited, it's a Cloudinary upload
+// Test result uploads (patient → doctor) — rate-limited, it's an S3 upload
 router.post("/:id/test-uploads",       protect, authorize("patient"), writeLimiter, validateObjectId("id"), uploadTestResult);
 router.patch("/:id/test-uploads/read", protect, authorize("doctor"),                validateObjectId("id"), markTestUploadsRead);
 

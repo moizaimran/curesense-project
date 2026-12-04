@@ -10,6 +10,7 @@ const cors           = require("cors");
 const helmet         = require("helmet");
 const requestLogger  = require("./middleware/requestLogger");
 const { rejectMongoOperators } = require("./middleware/sanitize");
+const { signMedia }  = require("./middleware/signMedia");
 
 const authRoutes        = require("./routes/authRoutes");
 const authPages         = require("./routes/authPages");
@@ -54,6 +55,7 @@ app.use(express.json({
   },
 }));
 app.use(rejectMongoOperators);
+app.use(signMedia);                 // stored "s3:" references → 1-hour signed links
 
 // ── Routes ────────────────────────────────────────────────────────────────────
 // Pages opened from verification / password-reset emails (HTML forms)
