@@ -552,6 +552,7 @@ import HistoryModal from "../components/CaseDiagnosis/HistoryModal";
 import TranscriptModal from "../components/CaseDiagnosis/TranscriptModal";
 import CaseReviews from "../components/CaseDiagnosis/CaseReviews";
 import Avatar from "../components/common/Avatar";
+import PdfDownloadButton from "../components/common/PdfDownloadButton";
 
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1316,6 +1317,21 @@ export default function CaseDiagnosis() {
                     </button>
                 )}
 
+                {report?._id && (
+                    <>
+                        <PdfDownloadButton
+                            path={`/api/reports/${report._id}/pdf`}
+                            token={token}
+                            label="Report PDF"
+                        />
+                        <PdfDownloadButton
+                            path={`/api/reports/${report._id}/pdf?version=patient`}
+                            token={token}
+                            label="Patient copy PDF"
+                        />
+                    </>
+                )}
+
 
                 <button
                     type="button"
@@ -2014,9 +2030,19 @@ export default function CaseDiagnosis() {
                                 </div>
 
 
-                                <p className="text-xs text-gray-400 mb-3">
-                                    {img.original_filename}
-                                </p>
+                                <div className="flex items-center justify-between gap-2 mb-3">
+                                    <p className="text-xs text-gray-400 truncate">
+                                        {img.original_filename}
+                                    </p>
+                                    {img.status === "complete" && (img.id || img._id) && (
+                                        <PdfDownloadButton
+                                            path={`/api/images/${img.id || img._id}/pdf`}
+                                            token={token}
+                                            label="PDF"
+                                            compact
+                                        />
+                                    )}
+                                </div>
 
 
                                 {img.status === "complete" &&
