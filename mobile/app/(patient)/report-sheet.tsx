@@ -24,6 +24,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { API_URL } from "@/constants/api";
 import PdfButton from "@/components/PdfButton";
+import ShareScanButton from "@/components/ShareScanButton";
 
 const { height: SCREEN_H } = Dimensions.get("window");
 const DOT_CLAMP_TOP = 130;
@@ -759,7 +760,10 @@ export default function ReportSheetScreen() {
                 </View>
 
                 {scan.status === "complete" && (
-                  <PdfButton path={`/api/images/${scan._id}/pdf`} label="Scan report (PDF)" />
+                  <>
+                    <PdfButton path={`/api/images/${scan._id}/pdf`} label="Scan report (PDF)" />
+                    <ShareScanButton imageId={scan._id} label={scan.original_filename} />
+                  </>
                 )}
 
                 {/* Analysis result */}

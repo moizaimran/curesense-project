@@ -95,4 +95,6 @@ export async function signOut(): Promise<void> {
   await clearSession();
   await deleteItemAsync("role");
   await deleteItemAsync("patient_id");
+  // Lazy import keeps storage.ts free of the socket client in tests
+  require("@/utils/socket").disconnectSocket();
 }

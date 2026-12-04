@@ -23,16 +23,30 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { API_URL } from "@/constants/api";
 import RateDoctorCard from "@/components/RateDoctorCard";
+import ChatAttachment, { type ChatAttachmentMessage } from "@/components/ChatAttachment";
+import { connectSocket, joinConversation } from "@/utils/socket";
+import * as Crypto from "expo-crypto";
+import PrescriptionCard from "@/components/PrescriptionCard";
 import { formatPKR, PAYMENT_STATUS_LABEL } from "@/utils/payment";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
-interface QueryMessage {
+interface QueryMessage extends ChatAttachmentMessage {
   _id: string;
   sender: "patient" | "doctor";
   message: string;
   created_at: string;
   read: boolean;
+}
+
+// Adds or replaces a message by _id (live events can arrive more than once)
+function upsertMessage(list: QueryMessage[], msg: QueryMessage): QueryMessage[] {
+  if (!msg?._id) return list;
+  const i = list.findIndex((m) => m._id === msg._id);
+  if (i === -1) return [...list, msg];
+  const next = [...list];
+  next[i] = { ...next[i], ...msg };
+  return next;
 }
 
 interface DoctorProfile {
@@ -227,14 +241,18 @@ function MessageBubble({ msg }: { msg: QueryMessage }) {
           isPatient ? bubble.wrapPatient : bubble.wrapDoctor,
         ]}
       >
-        <Text
-          style={[
-            bubble.text,
-            isPatient ? bubble.textPatient : bubble.textDoctor,
-          ]}
-        >
-          {msg.message}
-        </Text>
+        {!!msg.message && (
+          <Text
+            style={[
+              bubble.text,
+              isPatient ? bubble.textPatient : bubble.textDoctor,
+            ]}
+          >
+            {msg.message}
+          </Text>
+        )}
+
+        <ChatAttachment msg={msg} mine={isPatient} />
 
         <Text
           style={[
@@ -243,6 +261,7 @@ function MessageBubble({ msg }: { msg: QueryMessage }) {
           ]}
         >
           {isPatient ? "You" : "Doctor"} · {fmtTime(msg.created_at)}
+          {isPatient && msg.read ? " · Seen" : ""}
         </Text>
       </View>
     </View>
@@ -301,6 +320,53 @@ export default function AppointmentDetailScreen() {
     }
   }
 
+  // ── Live messages ────────────────────────────────────────────────────────────
+
+  // Tell the server the patient has seen the doctor's messages
+  async function markRead() {
+    try {
+      const token = await Storage.getAuthToken();
+      await fetch(`${API_URL}/api/appointments/${appointment_id}/queries/read`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      // Not critical — retried next time the screen opens
+    }
+  }
+
+  useEffect(() => {
+    if (!appointment_id) return;
+    markRead();
+
+    const socket = connectSocket();
+    const mine = (p: any) => String(p?.appointmentId) === String(appointment_id);
+    const onNew = (p: any) => {
+      if (!mine(p)) return;
+      setAppt((prev) => (prev ? { ...prev, queries: upsertMessage(prev.queries, p.message) } : prev));
+      if (p.message?.sender === "doctor") markRead();
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+    };
+    const onUpdated = (p: any) => {
+      if (mine(p)) setAppt((prev) => (prev ? { ...prev, queries: upsertMessage(prev.queries, p.message) } : prev));
+    };
+    const onRead = (p: any) => {
+      if (!mine(p) || p.reader !== "doctor") return;
+      setAppt((prev) => (prev ? { ...prev, queries: prev.queries.map((m) => (m.sender === "patient" ? { ...m, read: true } : m)) } : prev));
+    };
+
+    socket.on("message:new", onNew);
+    socket.on("message:updated", onUpdated);
+    socket.on("messages:read", onRead);
+    const leave = joinConversation(String(appointment_id));
+    return () => {
+      socket.off("message:new", onNew);
+      socket.off("message:updated", onUpdated);
+      socket.off("messages:read", onRead);
+      leave();
+    };
+  }, [appointment_id]);
+
   // ── Send message ─────────────────────────────────────────────────────────────
 
   async function sendMessage() {
@@ -321,8 +387,10 @@ export default function AppointmentDetailScreen() {
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
           },
+          // client_id lets the server drop a duplicate if this request is retried
           body: JSON.stringify({
             message: msg,
+            client_id: Crypto.randomUUID(),
           }),
         },
       );
@@ -339,7 +407,7 @@ export default function AppointmentDetailScreen() {
         prev
           ? {
               ...prev,
-              queries: [...prev.queries, data.query],
+              queries: upsertMessage(prev.queries, data.query),
             }
           : prev,
       );
@@ -797,6 +865,12 @@ export default function AppointmentDetailScreen() {
                 </Text>
               )}
             </View>
+          )}
+
+          {/* Prescription from the doctor (shown once issued) */}
+
+          {(isOngoing || isCompleted) && appointment_id && (
+            <PrescriptionCard appointmentId={appointment_id} />
           )}
 
           {/* Tests requested + upload */}
