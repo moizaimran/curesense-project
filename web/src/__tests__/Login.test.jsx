@@ -92,6 +92,14 @@ describe("Login — doctor", () => {
     expect(api.post).toHaveBeenCalledWith("/api/auth/logout");
   });
 
+  test("server refusing an unapproved doctor (403 PENDING_APPROVAL) shows its message, not the verify-email page", async () => {
+    loginReturns(httpError(403, "Your account is pending admin verification of your PMDC registration. You will receive an email once approved.", "PENDING_APPROVAL"));
+    mountLogin();
+    await fillAndSubmit();
+    expect(await screen.findByText(/pending admin verification of your PMDC/i)).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   test("wrong password shows the server's message", async () => {
     loginReturns(httpError(401, "Invalid email or password"));
     mountLogin();
