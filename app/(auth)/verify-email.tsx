@@ -42,15 +42,15 @@ export default function VerifyEmailScreen() {
     setResending(true);
     setFeedback("");
     try {
-      const res  = await fetch(`${API_URL}/api/auth/resend-otp`, {
+      const res  = await fetch(`${API_URL}/api/auth/resend-verification`, {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ email, type: "email_verification" }),
+        body:    JSON.stringify({ email }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) { setIsError(true); setFeedback(data.error ?? "Could not resend link."); return; }
       setIsError(false);
-      setFeedback("A new verification link has been sent to your inbox.");
+      setFeedback("If your account still needs verifying, a new link is on its way to your inbox.");
     } catch {
       setIsError(true);
       setFeedback("Could not connect to the server.");

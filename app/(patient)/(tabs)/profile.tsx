@@ -104,11 +104,7 @@ export default function ProfileScreen() {
   }
 
   async function handleLogout() {
-    const { firebaseAuth } = await import("@/utils/firebaseClient");
-    const { signOut }      = await import("firebase/auth");
-    await signOut(firebaseAuth).catch(() => {});
-    await Storage.deleteItemAsync("role");
-    await Storage.deleteItemAsync("patient_id");
+    await Storage.signOut();
     router.replace("/");
   }
 
