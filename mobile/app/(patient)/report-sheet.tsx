@@ -23,6 +23,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { API_URL } from "@/constants/api";
+import PdfButton from "@/components/PdfButton";
 
 const { height: SCREEN_H } = Dimensions.get("window");
 const DOT_CLAMP_TOP = 130;
@@ -618,6 +619,9 @@ export default function ReportSheetScreen() {
           </View>
         )}
 
+        {/* Downloadable PDF of this report (patient copy) */}
+        <PdfButton path={`/api/reports/${report._id}/pdf`} label="Download report (PDF)" />
+
         {/* Specialty banner */}
         {!!ps.referralSpecialty && (
           <LinearGradient
@@ -753,6 +757,10 @@ export default function ReportSheetScreen() {
                     </Text>
                   </View>
                 </View>
+
+                {scan.status === "complete" && (
+                  <PdfButton path={`/api/images/${scan._id}/pdf`} label="Scan report (PDF)" />
+                )}
 
                 {/* Analysis result */}
                 {scan.status === "complete" && scan.analysis_result?.summary ? (
