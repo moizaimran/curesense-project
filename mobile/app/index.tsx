@@ -20,10 +20,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { API_URL } from "@/constants/api";
-import * as Storage from "@/utils/storage";
-import { firebaseAuth } from "@/utils/firebaseClient";
+import { signInWithGoogleToken, signInWithPassword } from "@/utils/auth";
 
 const C = {
   bg:          "#050816",
@@ -59,24 +56,9 @@ export default function HomeScreen() {
     setGLoading(true);
     setError("");
     try {
-      const res  = await fetch(`${API_URL}/api/auth/google`, {
-        method:  "POST",
-        headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ id_token: idToken }),
-      });
-      const data = await res.json();
-      if (!res.ok) { setError(data.error ?? "Google sign-in failed."); return; }
-
-      await Storage.setItemAsync("role",       data.user.role);
-      await Storage.setItemAsync("patient_id", data.user.patient_id?.toString() ?? "");
-
-      if (!data.user.profile_complete) {
-        router.replace("/(auth)/complete-profile" as any);
-      } else {
-        router.replace("/(patient)/profile" as any);
-      }
-    } catch {
-      setError("Could not connect to the server. Please try again.");
+      const result = await signInWithGoogleToken(idToken);
+      if (!result.ok) { setError("error" in result ? result.error : "Google sign-in failed."); return; }
+      router.replace((result.profileComplete ? "/(patient)/profile" : "/(auth)/complete-profile") as any);
     } finally {
       setGLoading(false);
     }
@@ -88,35 +70,13 @@ export default function HomeScreen() {
     setError("");
     setLoading(true);
     try {
-      // Sign in with Firebase — gets a fresh ID token automatically
-      const credential = await signInWithEmailAndPassword(firebaseAuth, email.trim(), password);
-      const idToken    = await credential.user.getIdToken();
-
-      // Fetch role and patient_id from our backend using the Firebase token
-      const res  = await fetch(`${API_URL}/api/auth/me`, {
-        headers: { "Authorization": `Bearer ${idToken}` },
-      });
-      const data = await res.json();
-
-      if (res.status === 403 && data.error?.toLowerCase().includes("verified")) {
-        // Email not yet verified — navigate to the verify screen
+      const result = await signInWithPassword(email, password);
+      if (result.ok) {
+        router.replace("/(patient)/profile" as any);
+      } else if (result.unverified) {
         router.push({ pathname: "/(auth)/verify-email" as any, params: { email: email.trim() } });
-        return;
-      }
-      if (!res.ok) { setError(data.error ?? "Login failed."); return; }
-
-      await Storage.setItemAsync("role",       data.role);
-      await Storage.setItemAsync("patient_id", data.patient_id?.toString() ?? "");
-
-      router.replace("/(patient)/profile" as any);
-    } catch (err: any) {
-      const code = err?.code ?? "";
-      if (code === "auth/user-disabled") {
-        setError("Your account is pending admin approval. You will be notified when approved.");
-      } else if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
-        setError("Invalid email or password.");
       } else {
-        setError("Could not connect to the server. Please try again.");
+        setError(result.error);
       }
     } finally {
       setLoading(false);

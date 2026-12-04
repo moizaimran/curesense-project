@@ -6,7 +6,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "firebase/auth";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -24,7 +23,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import ProfilePhotoPicker from "@/components/settings/ProfilePhotoPicker";
 import { API_URL } from "@/constants/api";
-import { firebaseAuth } from "@/utils/firebaseClient";
 import { passwordProblem, phoneProblem } from "@/utils/settingsRules";
 
 type Prefs = { appointment_updates: boolean; payment_updates: boolean; messages: boolean };
@@ -34,15 +32,6 @@ const NOTIFICATION_OPTIONS: { key: keyof Prefs; label: string; hint: string }[] 
   { key: "payment_updates", label: "Payment updates", hint: "Receipts, payment checks and refunds" },
   { key: "messages", label: "Doctor messages", hint: "When your doctor replies to you" },
 ];
-
-const FIREBASE_ERRORS: Record<string, string> = {
-  "auth/wrong-password": "Your current password is incorrect.",
-  "auth/invalid-credential": "Your current password is incorrect.",
-  "auth/invalid-login-credentials": "Your current password is incorrect.",
-  "auth/too-many-requests": "Too many attempts. Please wait a few minutes and try again.",
-  "auth/requires-recent-login": "Please sign out and sign in again, then change your password.",
-  "auth/network-request-failed": "Network error — check your connection and try again.",
-};
 
 async function authed(path: string, init: RequestInit = {}) {
   const token = await Storage.getAuthToken();
@@ -81,8 +70,8 @@ export default function SettingsScreen() {
   // Notifications
   const [prefs, setPrefs] = useState<Prefs | null>(null);
 
-  const fbUser = firebaseAuth.currentUser;
-  const hasPassword = !fbUser || fbUser.providerData.some((p) => p.providerId === "password");
+  // Google-only accounts have no CureSense password to change
+  const [hasPassword, setHasPassword] = useState(true);
 
   useEffect(() => {
     (async () => {
@@ -97,6 +86,7 @@ export default function SettingsScreen() {
         setName(me.name ?? "");
         setPhotoUrl(me.photo_url ?? "");
         setEmail(me.email ?? "");
+        setHasPassword(me.has_password !== false);
         setPhone(patient?.contact?.phone ?? "");
         setPrefs(notif.email);
       } catch (e: any) {
@@ -133,27 +123,20 @@ export default function SettingsScreen() {
     if (problem) return setPwMsg({ ok: false, text: problem });
     if (next !== confirm) return setPwMsg({ ok: false, text: "The new passwords don't match." });
     if (next === current) return setPwMsg({ ok: false, text: "Choose a password different from your current one." });
-    const user = firebaseAuth.currentUser;
-    if (!user?.email) return setPwMsg({ ok: false, text: "Your session has expired. Please sign in again." });
-
     setSavingPw(true);
     try {
-      await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, current));
-      await updatePassword(user, next);
+      const session = await authed("/api/auth/me/password", {
+        method: "POST",
+        body: JSON.stringify({ current_password: current, new_password: next }),
+      });
+      // Other devices are signed out; this one continues with the new session
+      await Storage.saveSession(session);
       setCurrent("");
       setNext("");
       setConfirm("");
-      setPwMsg({ ok: true, text: "Password changed." });
-      // Security alert email — best effort; the password change already succeeded.
-      Promise.resolve()
-        .then(() => user.getIdToken(true))
-        .then((token) => fetch(`${API_URL}/api/auth/me/password-changed`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        }))
-        .catch(() => {});
+      setPwMsg({ ok: true, text: "Password changed. Other devices have been signed out." });
     } catch (e: any) {
-      setPwMsg({ ok: false, text: FIREBASE_ERRORS[e.code] ?? e.message ?? "Could not change password" });
+      setPwMsg({ ok: false, text: e.message ?? "Could not change password" });
     } finally {
       setSavingPw(false);
     }

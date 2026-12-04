@@ -16,10 +16,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { API_URL } from "@/constants/api";
-import { firebaseAuth } from "@/utils/firebaseClient";
-import * as Storage from "@/utils/storage";
+import { signInWithPassword } from "@/utils/auth";
 
 const C = {
   bg: "#050816",
@@ -60,37 +57,13 @@ export default function LoginScreen() {
     setLoading(true);
 
     try {
-      // Same flow as the landing screen: Firebase sign-in, then load role and
-      // patient_id from the backend with the Firebase ID token.
-      const credential = await signInWithEmailAndPassword(firebaseAuth, email.trim(), password);
-      const idToken = await credential.user.getIdToken();
-
-      const res = await fetch(`${API_URL}/api/auth/me`, {
-        headers: { Authorization: `Bearer ${idToken}` },
-      });
-      const data = await res.json();
-
-      if (res.status === 403 && data.error?.toLowerCase().includes("verified")) {
+      const result = await signInWithPassword(email, password);
+      if (result.ok) {
+        router.replace("/(patient)/profile" as any);
+      } else if (result.unverified) {
         router.push({ pathname: "/(auth)/verify-email" as any, params: { email: email.trim() } });
-        return;
-      }
-      if (!res.ok) {
-        setError(data.error ?? "Login failed.");
-        return;
-      }
-
-      await Storage.setItemAsync("role", data.role);
-      await Storage.setItemAsync("patient_id", data.patient_id?.toString() ?? "");
-
-      router.replace("/(patient)/profile" as any);
-    } catch (err: any) {
-      const code = err?.code ?? "";
-      if (code === "auth/user-disabled") {
-        setError("Your account is not active. Please contact support.");
-      } else if (["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found"].includes(code)) {
-        setError("Invalid email or password.");
       } else {
-        setError("Could not connect to the server. Please try again.");
+        setError(result.error);
       }
     } finally {
       setLoading(false);

@@ -11,11 +11,6 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn().mockResolvedValue(undefined),
 }));
 
-// storage.ts imports the Firebase client for getAuthToken; Jest cannot parse the firebase ESM bundle
-jest.mock('@/utils/firebaseClient', () => ({
-  firebaseAuth: { currentUser: null },
-}));
-
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
@@ -90,5 +85,96 @@ describe('storage — web platform', () => {
     (AsyncStorage.getItem as jest.Mock).mockResolvedValueOnce(null);
     const result = await getItemAsync('no_key');
     expect(result).toBeNull();
+  });
+});
+
+// ── Session: access token in memory, refresh token in SecureStore ────────────
+describe('session tokens', () => {
+  type StorageModule = typeof import('../utils/storage');
+  let storage: StorageModule;
+  let secure: Record<string, string>;
+  const fetchMock = jest.fn();
+
+  const json = (status: number, body: object) => ({ ok: status < 400, status, json: async () => body });
+  const session = (n: number) => ({ access_token: `access-${n}`, expires_in: 900, refresh_token: `refresh-${n}` });
+
+  beforeEach(() => {
+    jest.resetModules();
+    secure = {};
+    const SS = require('expo-secure-store');
+    SS.getItemAsync.mockImplementation(async (k: string) => secure[k] ?? null);
+    SS.setItemAsync.mockImplementation(async (k: string, v: string) => { secure[k] = v; });
+    SS.deleteItemAsync.mockImplementation(async (k: string) => { delete secure[k]; });
+    fetchMock.mockReset();
+    (global as any).fetch = fetchMock;
+    storage = require('../utils/storage');
+  });
+
+  test('nobody signed in → null, no network call', async () => {
+    expect(await storage.getAuthToken()).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('saved session is used from memory until it nears expiry', async () => {
+    await storage.saveSession(session(1));
+    expect(secure.refresh_token).toBe('refresh-1');
+    expect(await storage.getAuthToken()).toBe('access-1');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('after an app restart the stored refresh token is exchanged and rotated', async () => {
+    secure.refresh_token = 'refresh-1';
+    fetchMock.mockResolvedValueOnce(json(200, session(2)));
+
+    expect(await storage.getAuthToken()).toBe('access-2');
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/auth\/refresh$/), expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ refresh_token: 'refresh-1' }),
+    }));
+    expect(secure.refresh_token).toBe('refresh-2');
+  });
+
+  test('expired access token triggers a refresh', async () => {
+    await storage.saveSession({ ...session(1), expires_in: 30 }); // inside the 60 s early window
+    fetchMock.mockResolvedValueOnce(json(200, session(2)));
+    expect(await storage.getAuthToken()).toBe('access-2');
+  });
+
+  test('concurrent calls share one refresh (the token rotates on every use)', async () => {
+    secure.refresh_token = 'refresh-1';
+    fetchMock.mockResolvedValueOnce(json(200, session(2)));
+    const tokens = await Promise.all([storage.getAuthToken(), storage.getAuthToken(), storage.getAuthToken()]);
+    expect(tokens).toEqual(['access-2', 'access-2', 'access-2']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('revoked session (401) signs the device out', async () => {
+    secure.refresh_token = 'refresh-1';
+    fetchMock.mockResolvedValueOnce(json(401, { error: 'expired' }));
+    expect(await storage.getAuthToken()).toBeNull();
+    expect(secure.refresh_token).toBeUndefined();
+  });
+
+  test('offline / server error keeps the refresh token for next time', async () => {
+    secure.refresh_token = 'refresh-1';
+    fetchMock.mockRejectedValueOnce(new TypeError('Network request failed'));
+    expect(await storage.getAuthToken()).toBeNull();
+    fetchMock.mockResolvedValueOnce(json(500, {}));
+    expect(await storage.getAuthToken()).toBeNull();
+    expect(secure.refresh_token).toBe('refresh-1');
+  });
+
+  test('signOut revokes the session on the server and clears local state', async () => {
+    await storage.saveSession(session(1));
+    secure.role = 'patient';
+    secure.patient_id = 'p1';
+    fetchMock.mockResolvedValueOnce(json(200, {}));
+
+    await storage.signOut();
+
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/auth\/logout$/), expect.objectContaining({
+      body: JSON.stringify({ refresh_token: 'refresh-1' }),
+    }));
+    expect(secure).toEqual({});
+    expect(await storage.getAuthToken()).toBeNull();
   });
 });
