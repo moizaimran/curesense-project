@@ -29,6 +29,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { API_URL } from "@/constants/api";
 import PdfButton from "@/components/PdfButton";
+import ShareScanButton from "@/components/ShareScanButton";
 import FilterChips from "@/components/reports/FilterChips";
 import NoResults from "@/components/reports/NoResults";
 import ReportSearchBar from "@/components/reports/ReportSearchBar";
@@ -795,7 +796,10 @@ function ResultModal({
               ) : null}
 
               {item.status === "complete" && (
-                <PdfButton path={`/api/images/${item.id}/pdf`} label="Download analysis (PDF)" />
+                <>
+                  <PdfButton path={`/api/images/${item.id}/pdf`} label="Download analysis (PDF)" />
+                  <ShareScanButton imageId={item.id} label={item.original_filename} />
+                </>
               )}
             </>
           )}
