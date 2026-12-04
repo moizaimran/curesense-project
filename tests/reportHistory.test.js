@@ -26,7 +26,7 @@ beforeAll(async () => await connect());
 afterAll(async () => await closeDatabase());
 afterEach(async () => await clearDatabase());
 
-const auth = (id) => `Bearer ${jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "1d" })}`;
+const auth = (id) => `Bearer ${jwt.sign({ sub: String(id), tv: 0 }, process.env.JWT_SECRET, { expiresIn: "1d" })}`;
 
 // "Today" for every test is Wed 2026-11-25 (Pakistan time).
 const TODAY = "2026-11-25";

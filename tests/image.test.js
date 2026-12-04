@@ -60,7 +60,7 @@ const ZIP_BASE64  = Buffer.from([0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00]
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const makeToken = (userId) =>
-  jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: "1d" });
+  jwt.sign({ sub: String(userId), tv: 0 }, process.env.JWT_SECRET, { expiresIn: "1d" });
 
 async function createPatientUser(suffix = "") {
   const email = `img-patient${suffix}@test.com`;

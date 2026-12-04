@@ -7,6 +7,7 @@ const asyncHandler = fn => (req, res, next) =>
   Promise.resolve(fn(req, res, next)).catch(err => {
     if (err instanceof AppError) {
       const body = { error: err.message };
+      if (err.code) body.code = err.code;
       if (err.unverified) { body.unverified = true; body.email = err.email; }
       return res.status(err.statusCode).json(body);
     }

@@ -39,7 +39,7 @@ const Report                  = require("../models/Report");
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const makeToken = (userId) =>
-  jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: "1d" });
+  jwt.sign({ sub: String(userId), tv: 0 }, process.env.JWT_SECRET, { expiresIn: "1d" });
 
 async function buildPatientUser(suffix = "") {
   const email  = `patient${suffix}@test.com`;

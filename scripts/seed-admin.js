@@ -2,10 +2,10 @@
 // Run: node scripts/seed-admin.js
 // Edit the credentials below before running.
 require("dotenv").config({ path: require("path").join(__dirname, "../.env") });
-require("../config/firebase"); // initialise Firebase Admin SDK
+require("dns").setServers(["8.8.8.8", "8.8.4.4", "1.1.1.1"]);
 
 const mongoose = require("mongoose");
-const admin    = require("../config/firebase");
+const bcrypt   = require("bcryptjs");
 const User     = require("../models/User");
 
 const ADMIN = {
@@ -20,29 +20,18 @@ const ADMIN = {
 
   const existing = await User.findOne({ email: ADMIN.email });
   if (existing) {
-    if (existing.role === "admin") {
-      console.log(`[Skip] ${ADMIN.email} already exists with role: admin`);
-    } else {
-      existing.role = "admin";
-      await existing.save();
-      console.log(`[Fixed] ${ADMIN.email} role updated → admin`);
-    }
+    console.log(`[Skip] ${ADMIN.email} already exists (role: ${existing.role}). Use scripts/set-password.js to change its password.`);
     process.exit(0);
   }
 
-  // Create Firebase account for the admin
-  let fbUser;
-  try {
-    fbUser = await admin.auth().createUser({ email: ADMIN.email, password: ADMIN.password, emailVerified: true, disabled: false });
-    console.log(`[Firebase] Admin account created → uid: ${fbUser.uid}`);
-  } catch (err) {
-    if (err.code === "auth/email-already-exists") {
-      fbUser = await admin.auth().getUserByEmail(ADMIN.email);
-      console.log(`[Firebase] Admin account already exists → uid: ${fbUser.uid}`);
-    } else throw err;
-  }
-
-  await User.create({ ...ADMIN, role: "admin", is_verified: true, provider_uid: fbUser.uid });
-  console.log(`[OK] Admin created → ${ADMIN.email} / ${ADMIN.password}`);
+  await User.create({
+    name:           ADMIN.name,
+    email:          ADMIN.email,
+    role:           "admin",
+    is_verified:    true,
+    email_verified: true,
+    password_hash:  await bcrypt.hash(ADMIN.password, 12),
+  });
+  console.log(`[OK] Admin created → ${ADMIN.email}`);
   process.exit(0);
 })().catch(err => { console.error(err); process.exit(1); });

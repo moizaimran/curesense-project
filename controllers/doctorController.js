@@ -140,8 +140,7 @@ const verifySelfie = asyncHandler(async (req, res) => {
 });
 
 const resendVerification = asyncHandler(async (req, res) => {
-  await doctorService.resendDoctorVerificationEmail(req.body.email);
-  res.json({ message: "Verification email sent" });
+  res.json(await doctorService.resendDoctorVerificationEmail(req.body.email));
 });
 
 module.exports = {

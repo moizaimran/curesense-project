@@ -12,11 +12,23 @@ const UserSchema = new mongoose.Schema(
     // patient only — links to their Patient profile
     patient_id: { type: mongoose.Schema.Types.ObjectId, ref: "Patient", default: null },
 
-    // Email verification
+    // Patients: email verified. Doctors: approved by an admin (email is tracked in email_verified).
     is_verified: { type: Boolean, default: false },
 
-    // Firebase Authentication UID — set during Phase 3 migration and on every new registration
-    provider_uid: { type: String, default: null },
+    // ── Credentials & session security ─────────────────────────────────────
+    // Sensitive fields are select:false so they never reach API responses by accident.
+    // null password_hash = Google-only account.
+    password_hash:  { type: String, default: null, select: false },
+    email_verified: { type: Boolean, default: false },
+    // Embedded in every access token; bumping it invalidates all of the user's tokens.
+    token_version:  { type: Number, default: 0 },
+    failed_logins:  { type: Number, default: 0, select: false },
+    locked_until:   { type: Date, default: null, select: false },
+    // Only SHA-256 hashes of the emailed tokens are stored.
+    email_verify_token_hash: { type: String, default: null, select: false },
+    email_verify_expires:    { type: Date,   default: null, select: false },
+    reset_token_hash:        { type: String, default: null, select: false },
+    reset_expires:           { type: Date,   default: null, select: false },
 
     // Google OAuth — set when account is created or linked via Google Sign-In
     google_id: { type: String, default: null },
@@ -26,10 +38,6 @@ const UserSchema = new mongoose.Schema(
 
     // Profile photo for admins (doctors keep theirs on DoctorProfile, patients on Patient)
     photo_url: { type: String, default: "" },
-
-    // Firebase "tokens valid after" time of the last password change we sent an
-    // alert email for — stops the same change from being announced twice.
-    password_alert_for: { type: Date, default: null },
 
     // Notification preferences (Settings page). Security emails — verification,
     // password reset, account approval — are always sent and aren't listed here.
@@ -55,6 +63,7 @@ UserSchema.index(
   }
 );
 
-// password field and bcrypt hooks removed — Firebase Authentication now holds credentials
+UserSchema.index({ email_verify_token_hash: 1 }, { sparse: true });
+UserSchema.index({ reset_token_hash: 1 },        { sparse: true });
 
 module.exports = mongoose.model("User", UserSchema);

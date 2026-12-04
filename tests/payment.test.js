@@ -25,7 +25,7 @@ beforeAll(async () => await connect());
 afterAll(async () => await closeDatabase());
 afterEach(async () => await clearDatabase());
 
-const auth = (id) => `Bearer ${jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "1d" })}`;
+const auth = (id) => `Bearer ${jwt.sign({ sub: String(id), tv: 0 }, process.env.JWT_SECRET, { expiresIn: "1d" })}`;
 
 // 2027-01-04 is a Monday
 const SLOT  = { date: "2027-01-04", start_time: "09:00", end_time: "09:30" };

@@ -11,7 +11,13 @@ require("dotenv").config();
 // Override to use Google's public DNS for all dns.resolve* calls (including resolveSrv).
 require("dns").setServers(["8.8.8.8", "8.8.4.4", "1.1.1.1"]);
 
-require("./config/firebase");   // initialise Firebase Admin before anything else imports it
+// Access tokens are signed with this secret; a short one could be brute-forced offline.
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+  console.error("[Config] JWT_SECRET must be set to at least 32 random characters. Generate one with:\n" +
+    "  node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\"");
+  process.exit(1);
+}
+
 const connectDB = require("./config/db");
 const app       = require("./app");
 const logger    = require("./utils/logger");

@@ -14,7 +14,7 @@ function _linkEmailHtml(link, type) {
   const heading  = isVerify ? "Verify your email address" : "Reset your password";
   const bodyLine = isVerify
     ? "Click the button below to verify your CureSense account. This link expires in <strong>24 hours</strong>."
-    : "Click the button below to reset your CureSense password. This link expires in <strong>1 hour</strong>.";
+    : "Click the button below to reset your CureSense password. This link expires in <strong>30 minutes</strong>.";
   const warning  = isVerify
     ? "If you did not create a CureSense account, you can safely ignore this email."
     : "If you did not request a password reset, you can safely ignore this email.";

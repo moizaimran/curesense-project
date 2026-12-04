@@ -30,7 +30,7 @@ const {
 const { getDoctorReviews }           = require("../controllers/reviewController");
 const { doctorPatientsTreated, doctorCaseOverview } = require("../controllers/statsController");
 const { protect, authorize }         = require("../middleware/auth");
-const { authLimiter }                = require("../middleware/rateLimiter");
+const { authLimiter, emailLimiter }  = require("../middleware/rateLimiter");
 const { validateObjectId, validateDateQuery } = require("../middleware/validate");
 
 // ── Public ────────────────────────────────────────────────────────────────────
@@ -44,7 +44,7 @@ router.post("/verify-cnic",   authLimiter, extractCnic);
 // ── Selfie face comparison vs CNIC via AWS Rekognition ───────────────────────
 router.post("/verify-selfie", authLimiter, verifySelfie);
 // ── Resend email verification link ───────────────────────────────────────────
-router.post("/resend-verification",   authLimiter, resendVerification);
+router.post("/resend-verification",   authLimiter, emailLimiter, resendVerification);
 // ── PMDC lookup + fuzzy match (call after /verify-cnic) ──────────────────────
 router.post("/verify-pmdc",  authLimiter, verifyPmdc);
 

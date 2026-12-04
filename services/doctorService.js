@@ -1,11 +1,11 @@
-const admin              = require("../config/firebase");
+const bcrypt             = require("bcryptjs");
 const { uploadProfilePhoto } = require("./photoService");
 const { AppError }       = require("../utils/errors");
-const { isStrongPassword, validateEmail, escapeRegex } = require("../utils/validation");
+const { isStrongPassword, WEAK_PASSWORD_MESSAGE, validateEmail, escapeRegex } = require("../utils/validation");
 const { normalizeCalendarDate, todayCalendarDate } = require("../utils/date");
 const { isValidSpecialty } = require("../constants/specialties");
 const { verifyDoctor }   = require("./pmdcService");
-const { sendVerificationLinkEmail, sendDoctorRegistrationEmail, sendDoctorApprovalEmail, sendDoctorRejectionEmail } = require("./emailService");
+const { sendDoctorRegistrationEmail, sendDoctorApprovalEmail, sendDoctorRejectionEmail } = require("./emailService");
 
 const INVALID_SPECIALTY = "specialty must be one of the listed specialties (GET /api/doctors/specialties)";
 const User               = require("../models/User");
@@ -27,46 +27,26 @@ async function registerDoctor(body) {
     throw new AppError("firstName, lastName, email, phone, password, pmdc_number, specialty, gender and city are required", 400);
   if (!name_as_per_cnic || !father_name_as_per_cnic)
     throw new AppError("name_as_per_cnic and father_name_as_per_cnic (as on your CNIC) are required", 400);
-  if (!validateEmail(email))
+  if (typeof email !== "string" || !validateEmail(email.toLowerCase().trim()))
     throw new AppError("Invalid email format", 400);
   if (!isStrongPassword(password))
-    throw new AppError("Password must be at least 8 characters and contain at least one letter and one number", 400);
+    throw new AppError(WEAK_PASSWORD_MESSAGE, 400);
   if (password !== confirmPassword)
     throw new AppError("Passwords do not match", 400);
   if (!["male", "female"].includes(gender))
     throw new AppError("gender must be 'male' or 'female'", 400);
   if (!isValidSpecialty(specialty))
     throw new AppError(INVALID_SPECIALTY, 400);
-  if (await User.findOne({ email }))
+  const normalizedEmail = email.toLowerCase().trim();
+  if (await User.findOne({ email: normalizedEmail }))
     throw new AppError("Email already registered", 409);
-  if (await DoctorProfile.findOne({ pmdc_number: pmdc_number.toUpperCase() }))
+  if (await DoctorProfile.findOne({ pmdc_number: String(pmdc_number).toUpperCase() }))
     throw new AppError("PMDC number already registered", 409);
 
-  // Create Firebase account with disabled:false so Firebase's email-verification link handler works.
-  // Unapproved doctors are gated at the app layer: signInToPortal checks doctor_profile.status.
-  let fbUser;
-  try {
-    fbUser = await admin.auth().createUser({ email, password, emailVerified: false, disabled: false });
-  } catch (fbErr) {
-    if (fbErr.code === "auth/email-already-exists") throw new AppError("Email already registered", 409);
-    throw fbErr;
-  }
-
-  // Send email verification link immediately after Firebase account creation (fire-and-forget).
-  // continueUrl redirects the doctor back to the login page after they click the link.
-  const verifyRedirectUrl = `${process.env.FRONTEND_URL || "http://localhost:5173"}/doctor/login?verified=true`;
-  admin.auth().generateEmailVerificationLink(email, { url: verifyRedirectUrl })
-    .then((link) => sendVerificationLinkEmail(email, link))
-    .catch((err) => console.error("[registerDoctor] verification email failed:", err.message));
-
+  // Unapproved doctors are gated by DoctorProfile.status (the portal checks it after sign-in).
   const name = `${firstName.trim()} ${lastName.trim()}`;
-  let user;
-  try {
-    user = await User.create({ name, email, role: "doctor", provider_uid: fbUser.uid });
-  } catch (err) {
-    await admin.auth().deleteUser(fbUser.uid).catch(() => {});
-    throw err;
-  }
+  const password_hash = await bcrypt.hash(password, process.env.NODE_ENV === "test" ? 4 : 12);
+  const user = await User.create({ name, email: normalizedEmail, role: "doctor", password_hash, email_verified: false });
 
   let profile;
   try {
@@ -79,7 +59,7 @@ async function registerDoctor(body) {
       sub_specialty:          sub_specialty || "",
       gender,
       location:               { city, address: address || "" },
-      contact:                { phone, email },
+      contact:                { phone, email: normalizedEmail },
       education:              Array.isArray(education) ? education : [],
       experience_years:       experience_years ? Number(experience_years) : 0,
       hospital_clinic:        hospital_clinic       || "",
@@ -90,11 +70,14 @@ async function registerDoctor(body) {
     });
   } catch (err) {
     await User.findByIdAndDelete(user._id);
-    await admin.auth().deleteUser(fbUser.uid).catch(() => {});
     throw err;
   }
 
   await DoctorAvailability.create({ doctor_id: profile._id });
+
+  // Verification link (fire-and-forget) — registration never fails because email is slow
+  require("./authService").sendVerificationEmail(user)
+    .catch((err) => console.error("[registerDoctor] verification email failed:", err.message));
 
   // Fire-and-forget — PMDC check runs in background after registration responds.
   // Registration never fails because of PMDC being slow or unreachable.
@@ -120,7 +103,7 @@ async function registerDoctor(body) {
   ).catch((err) => console.error("[registerDoctor] PMDC check failed:", err.message));
 
   // Send registration confirmation email (fire-and-forget)
-  sendDoctorRegistrationEmail(email, name).catch((err) =>
+  sendDoctorRegistrationEmail(normalizedEmail, name).catch((err) =>
     console.error("[registerDoctor] registration email failed:", err.message)
   );
 
@@ -484,11 +467,10 @@ async function adminVerifyDoctor(id, { decision, rejection_reason }, verifiedByI
   if (!profile) throw new AppError("Doctor profile not found", 404);
   if (profile.status !== "pending") throw new AppError(`Doctor is already ${profile.status}`, 409);
 
-  const doctorUser = await User.findById(profile.user_id).select("provider_uid email name");
+  const doctorUser = await User.findById(profile.user_id).select("email name");
 
   if (decision === "approve") {
-    // Firebase account is already enabled from registration — nothing to change there.
-    // We do NOT auto-mark emailVerified; the doctor must still click the verification link.
+    // Approval doesn't verify the email; the doctor must still click the verification link.
     await User.findByIdAndUpdate(profile.user_id, { is_verified: true });
     profile.status      = "verified";
     profile.verified_by = verifiedById;
@@ -502,7 +484,6 @@ async function adminVerifyDoctor(id, { decision, rejection_reason }, verifiedByI
     }
   } else {
     if (!rejection_reason?.trim()) throw new AppError("rejection_reason is required when rejecting", 400);
-    // Leave Firebase account disabled on rejection — do not delete it
     profile.status           = "rejected";
     profile.rejection_reason = rejection_reason.trim();
 
@@ -545,16 +526,9 @@ async function getDashboardSummary(profileId, requestingUser) {
 
 // ── POST /api/doctors/resend-verification ────────────────────────────────────
 
+// Same generic response as POST /api/auth/resend-verification.
 async function resendDoctorVerificationEmail(email) {
-  if (!email) throw new AppError("email is required", 400);
-
-  // Confirm a doctor account exists with this email before sending
-  const user = await User.findOne({ email: email.toLowerCase(), role: "doctor" });
-  if (!user) throw new AppError("No doctor account found with this email", 404);
-
-  const continueUrl = `${process.env.FRONTEND_URL || "http://localhost:5173"}/doctor/login?verified=true`;
-  const link = await admin.auth().generateEmailVerificationLink(email.toLowerCase(), { url: continueUrl });
-  await sendVerificationLinkEmail(email.toLowerCase(), link);
+  return require("./authService").resendVerification(email);
 }
 
 // ── PUT / DELETE /api/doctors/me/photo ───────────────────────────────────────
