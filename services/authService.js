@@ -7,6 +7,7 @@ const emailService            = require("./emailService");
 const tokenService            = require("./tokenService");
 const logger                  = require("../utils/logger");
 const { uploadProfilePhoto }  = require("./photoService");
+const storage                 = require("./storageService");
 const User                    = require("../models/User");
 const Patient                 = require("../models/Patient");
 const DoctorProfile           = require("../models/DoctorProfile");
@@ -470,22 +471,30 @@ async function setMyPhoto(user, body = {}) {
   }
   if (user.role === "patient") {
     if (!user.patient_id) throw new AppError("Patient record not found", 404);
-    const url = await uploadProfilePhoto(body.image_base64, { folder: "curesense/patient_photos", publicId: user.patient_id });
-    await Patient.updateOne({ _id: user.patient_id }, { $set: { profile_photo_url: url } });
-    return { photo_url: url };
+    const patient = await Patient.findById(user.patient_id).select("profile_photo_url").lean();
+    const ref = await uploadProfilePhoto(body.image_base64, {
+      folder:   `patients/${user.patient_id}/photo`,
+      previous: patient?.profile_photo_url,
+    });
+    await Patient.updateOne({ _id: user.patient_id }, { $set: { profile_photo_url: ref } });
+    return { photo_url: ref };
   }
-  const url = await uploadProfilePhoto(body.image_base64, { folder: "curesense/admin_photos", publicId: user._id });
-  await User.updateOne({ _id: user._id }, { $set: { photo_url: url } });
-  return { photo_url: url };
+  const ref = await uploadProfilePhoto(body.image_base64, { folder: `users/${user._id}/photo`, previous: user.photo_url });
+  await User.updateOne({ _id: user._id }, { $set: { photo_url: ref } });
+  return { photo_url: ref };
 }
 
 async function removeMyPhoto(user) {
   if (user.role === "doctor") {
     await require("./doctorService").removeMyPhoto(user._id);
   } else if (user.role === "patient") {
-    if (user.patient_id) await Patient.updateOne({ _id: user.patient_id }, { $set: { profile_photo_url: "" } });
+    if (user.patient_id) {
+      const before = await Patient.findOneAndUpdate({ _id: user.patient_id }, { $set: { profile_photo_url: "" } }).select("profile_photo_url").lean();
+      await storage.deleteObject(before?.profile_photo_url);
+    }
   } else {
     await User.updateOne({ _id: user._id }, { $set: { photo_url: "" } });
+    await storage.deleteObject(user.photo_url);
   }
   return { photo_url: "" };
 }

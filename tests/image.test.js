@@ -5,7 +5,7 @@
 //           listPatientImages) + magic-byte validation
 //
 // External services are mocked:
-//  · cloudinary — prevents real uploads; background job completes cleanly.
+//  · AWS S3 — in-memory stand-in (tests/s3Mock.js); background job completes cleanly.
 //  · axios — prevents real AI service calls from the background job.
 //
 // Note: file-size limit (55 MB for pdf/xray, 150 MB for ct_mri) is a boundary
@@ -16,14 +16,8 @@
 process.env.JWT_SECRET = "test_secret_for_jest";
 
 // ── Hoist mocks before any module loads ───────────────────────────────────────
-jest.mock("../config/cloudinary", () => ({
-  uploader: {
-    upload: jest.fn().mockResolvedValue({
-      secure_url: "https://res.cloudinary.com/test/upload/test-file",
-      public_id:  "test/test-file",
-    }),
-  },
-}));
+jest.mock("@aws-sdk/client-s3",            () => require("./s3Mock").clientModule);
+jest.mock("@aws-sdk/s3-request-presigner", () => require("./s3Mock").presignerModule);
 
 jest.mock("axios", () => ({
   post: jest.fn().mockResolvedValue({
@@ -239,7 +233,7 @@ describe("GET /api/images — listImages", () => {
     const { user, token } = await createPatientUser("3d");
     await ImageUpload.create({
       user_id: user._id, upload_type: "pdf", status: "complete",
-      storage_url: "https://secret-cloudinary-url.com/file.pdf",
+      storage_url: "s3:scans/secret/file.pdf",
     });
 
     const res = await request(app).get("/api/images").set("Authorization", `Bearer ${token}`);

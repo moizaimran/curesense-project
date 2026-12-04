@@ -1,8 +1,10 @@
 // =============================================================================
-// Backend/services/photoService.js — profile photo validation + Cloudinary upload
+// Backend/services/photoService.js — profile photo validation + S3 upload
 // Shared by doctors, patients and admins.
 // =============================================================================
+const sharp        = require("sharp");
 const { AppError } = require("../utils/errors");
+const storage      = require("./storageService");
 
 const PHOTO_MAX_BYTES = 3 * 1024 * 1024;
 
@@ -15,29 +17,36 @@ function photoType(base64) {
   return null;
 }
 
-// Validate a base64 photo and upload it, square-cropped around the face.
-// One photo per owner: `publicId` is stable, so re-uploads replace the old one.
-async function uploadProfilePhoto(image_base64, { folder, publicId }) {
+const PHOTO_SIZE = 400;
+
+// Validate a base64 photo, square-crop it to 400×400 and store it under `folder`.
+// Returns the new storage reference; `previous` (the photo being replaced) is deleted.
+async function uploadProfilePhoto(image_base64, { folder, previous } = {}) {
   if (!image_base64 || typeof image_base64 !== "string") throw new AppError("image_base64 is required", 400);
   const clean = image_base64.replace(/^data:[^;]+;base64,/, "");
   if ((clean.length * 3) / 4 > PHOTO_MAX_BYTES) throw new AppError("Photo must be under 3 MB", 400);
-  const mime = photoType(clean);
-  if (!mime) throw new AppError("Please upload a JPG, PNG or WebP image", 400);
+  if (!photoType(clean)) throw new AppError("Please upload a JPG, PNG or WebP image", 400);
 
-  const cloudinary = require("../config/cloudinary");
+  let resized;
   try {
-    const up = await cloudinary.uploader.upload(`data:${mime};base64,${clean}`, {
-      folder,
-      public_id: String(publicId),
-      overwrite: true,
-      invalidate: true,
-      resource_type: "image",
-      transformation: [{ width: 400, height: 400, crop: "fill", gravity: "face" }],
-    });
-    return up.secure_url;
+    // .rotate() applies the phone's EXIF orientation; output drops all metadata (incl. GPS)
+    resized = await sharp(Buffer.from(clean, "base64"))
+      .rotate()
+      .resize(PHOTO_SIZE, PHOTO_SIZE, { fit: "cover", position: sharp.strategy.attention })
+      .jpeg({ quality: 85 })
+      .toBuffer();
+  } catch {
+    throw new AppError("That image couldn't be read — please choose another photo", 400);
+  }
+
+  let ref;
+  try {
+    ref = await storage.putObject(folder, resized, { contentType: "image/jpeg" });
   } catch {
     throw new AppError("Could not upload the photo — please try again", 502);
   }
+  if (previous) await storage.deleteObject(previous);
+  return ref;
 }
 
 module.exports = { uploadProfilePhoto, photoType, PHOTO_MAX_BYTES };

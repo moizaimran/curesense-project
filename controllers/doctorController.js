@@ -72,7 +72,21 @@ const getDashboardSummary = asyncHandler(async (req, res) => {
 const { extractCnicFields }   = require("../services/textractService");
 const { verifyDoctor }        = require("../services/pmdcService");
 const { compareFaces }        = require("../services/rekognitionService");
-const cloudinary              = require("../config/cloudinary");
+const storage                 = require("../services/storageService");
+const { AppError }            = require("../utils/errors");
+
+// Registration happens before the account exists, so these uploads wait in a
+// temporary folder (deleted by an S3 lifecycle rule after a day) and are moved
+// to the doctor's own folder when registration succeeds.
+const REG_CNIC_PREFIX   = "doctor-registrations/cnic/";
+const REG_SELFIE_PREFIX = "doctor-registrations/selfies/";
+
+function jpegBuffer(base64, field) {
+  const buf = Buffer.from(String(base64).replace(/^data:[^;]+;base64,/, ""), "base64");
+  const type = storage.sniffContentType(buf);
+  if (type !== "image/jpeg" && type !== "image/png") throw new AppError(`${field} must be a JPG or PNG image`, 400);
+  return { buf, type };
+}
 
 const extractCnic = asyncHandler(async (req, res) => {
   const { cnic_image_base64 } = req.body;
@@ -80,16 +94,15 @@ const extractCnic = asyncHandler(async (req, res) => {
     return res.status(400).json({ error: "cnic_image_base64 is required" });
   }
 
-  // Extract fields and upload to Cloudinary in parallel
-  const [extracted, uploaded] = await Promise.all([
+  const { buf, type } = jpegBuffer(cnic_image_base64, "cnic_image_base64");
+
+  // Extract fields and store the image in parallel
+  const [extracted, cnicRef] = await Promise.all([
     extractCnicFields(cnic_image_base64),
-    cloudinary.uploader.upload(`data:image/jpeg;base64,${cnic_image_base64}`, {
-      folder:        "curesense/cnic",
-      resource_type: "image",
-    }),
+    storage.putObject(REG_CNIC_PREFIX, buf, { contentType: type }),
   ]);
 
-  res.json({ ...extracted, cnic_image_url: uploaded.secure_url });
+  res.json({ ...extracted, cnic_image_url: cnicRef });
 });
 
 // POST /api/doctors/verify-pmdc
@@ -123,19 +136,23 @@ const verifySelfie = asyncHandler(async (req, res) => {
   if (!cnic_image_url)
     return res.status(400).json({ error: "cnic_image_url is required (run /verify-cnic first)" });
 
-  // Upload selfie to Cloudinary and run face comparison in parallel
-  const [uploaded, comparison] = await Promise.all([
-    cloudinary.uploader.upload(`data:image/jpeg;base64,${selfie_image_base64}`, {
-      folder:        "curesense/selfies",
-      resource_type: "image",
-    }),
-    compareFaces(cnic_image_url, selfie_image_base64),
+  // Only accept the CNIC this registration flow uploaded
+  const cnicRef = storage.refFromClientValue(cnic_image_url, REG_CNIC_PREFIX);
+  if (!cnicRef)
+    return res.status(400).json({ error: "cnic_image_url is not a valid CNIC upload — please re-upload your CNIC" });
+  const { buf, type } = jpegBuffer(selfie_image_base64, "selfie_image_base64");
+
+  // Store the selfie and run face comparison in parallel
+  const [selfieRef, comparison] = await Promise.all([
+    storage.putObject(REG_SELFIE_PREFIX, buf, { contentType: type }),
+    compareFaces(cnicRef, buf),
   ]);
 
   res.json({
-    selfie_url:       uploaded.secure_url,
+    selfie_url:       selfieRef,
     similarity:       comparison.similarity,
     confidence_band:  comparison.confidence_band,
+    ...(comparison.reason ? { reason: comparison.reason } : {}),
   });
 });
 
@@ -144,6 +161,8 @@ const resendVerification = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  REG_CNIC_PREFIX,
+  REG_SELFIE_PREFIX,
   register,
   searchDoctors,
   getSpecialties,

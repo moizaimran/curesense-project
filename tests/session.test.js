@@ -16,6 +16,9 @@ process.env.JWT_SECRET = "test_secret_for_jest";
 process.env.AI_SERVICE_URL = "http://mock-ai-service";
 
 // Mock axios before any modules that use it are loaded
+jest.mock("@aws-sdk/client-s3",            () => require("./s3Mock").clientModule);
+jest.mock("@aws-sdk/s3-request-presigner", () => require("./s3Mock").presignerModule);
+
 jest.mock("axios", () => ({
   post: jest.fn(),
 }));
@@ -592,33 +595,40 @@ describe("Voice message URL validation", () => {
     data: { status: "continue", message: "Next?", correctedPatientText: "Back pain.", questionType: "text", options: [], sessionName: "" },
   };
 
-  test("a link outside this project's Cloudinary account → 400, turn not forwarded", async () => {
-    process.env.CLOUDINARY_CLOUD_NAME = "curesense-test";
+  test("links that aren't this session's own recordings → 400, turn not forwarded", async () => {
     const { patient, token } = await buildPatientUser("V1");
     const session = await Session.create({ patient_id: patient._id });
+    const other   = await Session.create({ patient_id: patient._id });
     axios.post.mockClear();
 
-    const res = await request(app).post(`/api/sessions/${session._id}/turn`)
-      .set("Authorization", `Bearer ${token}`)
-      .send({ patient_text: "back pain", voice_message_url: "https://evil.example.com/track.mp3" });
-
-    expect(res.status).toBe(400);
+    for (const voice_message_url of [
+      "https://evil.example.com/track.mp3",
+      `https://curesense-test.s3.ap-southeast-2.amazonaws.com/sessions/${other._id}/voice/abc.m4a?X-Amz-Signature=x`,
+      `s3:sessions/${session._id}/voice/../../../doctors/x/cnic/y.jpg`,
+    ]) {
+      const res = await request(app).post(`/api/sessions/${session._id}/turn`)
+        .set("Authorization", `Bearer ${token}`)
+        .send({ patient_text: "back pain", voice_message_url });
+      expect(res.status).toBe(400);
+    }
     expect(axios.post).not.toHaveBeenCalled();
   });
 
-  test("own Cloudinary link is accepted and stored with the turn", async () => {
-    process.env.CLOUDINARY_CLOUD_NAME = "curesense-test";
+  test("the signed link /transcribe returned is accepted and stored as a reference", async () => {
     const { patient, token } = await buildPatientUser("V2");
     const session = await Session.create({ patient_id: patient._id });
-    const url = "https://res.cloudinary.com/curesense-test/video/upload/v1/abc.m4a";
+    const key = `sessions/${session._id}/voice/abc.m4a`;
     axios.post.mockResolvedValueOnce(turnReply);
 
     const res = await request(app).post(`/api/sessions/${session._id}/turn`)
       .set("Authorization", `Bearer ${token}`)
-      .send({ patient_text: "back pain", voice_message_url: url });
+      .send({ patient_text: "back pain", voice_message_url: `https://curesense-test.s3.ap-southeast-2.amazonaws.com/${key}?X-Amz-Signature=x` });
 
     expect(res.status).toBe(200);
-    expect((await Session.findById(session._id)).transcript[0].voice_message_url).toBe(url);
+    expect((await Session.findById(session._id)).transcript[0].voice_message_url).toBe(`s3:${key}`);
+
+    const fetched = await request(app).get(`/api/sessions/${session._id}`).set("Authorization", `Bearer ${token}`);
+    expect(fetched.body.transcript[0].voice_message_url).toMatch(new RegExp(`^https://curesense-test\\.s3\\..*/${key}\\?`));
   });
 });
 

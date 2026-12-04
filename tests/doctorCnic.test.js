@@ -15,7 +15,7 @@
 // External deps mocked:
 //  · emailService — all five functions
 //  · textractService.extractCnicFields — GPT-4o Vision
-//  · cloudinary.uploader.upload — Cloudinary
+//  · AWS S3 — in-memory stand-in (tests/s3Mock.js)
 //  · pmdcService.verifyDoctor — PMDC lookup
 // =============================================================================
 
@@ -52,15 +52,9 @@ jest.mock("../services/textractService", () => ({
   }),
 }));
 
-// ── Mock Cloudinary ───────────────────────────────────────────────────────────
-jest.mock("../config/cloudinary", () => ({
-  uploader: {
-    upload: jest.fn().mockResolvedValue({
-      secure_url: "https://res.cloudinary.com/test/cnic/test.jpg",
-      public_id:  "curesense/cnic/test",
-    }),
-  },
-}));
+// ── In-memory S3 ──────────────────────────────────────────────────────────────
+jest.mock("@aws-sdk/client-s3",            () => require("./s3Mock").clientModule);
+jest.mock("@aws-sdk/s3-request-presigner", () => require("./s3Mock").presignerModule);
 
 // ── Imports ───────────────────────────────────────────────────────────────────
 const request  = require("supertest");
@@ -75,7 +69,7 @@ const DoctorProfile = require("../models/DoctorProfile");
 const DoctorAvailability = require("../models/DoctorAvailability");
 
 const emailService    = require("../services/emailService");
-const cloudinary      = require("../config/cloudinary");
+const s3              = require("./s3Mock");
 const { extractCnicFields } = require("../services/textractService");
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -96,8 +90,12 @@ const BASE_DOCTOR_BODY = {
   specialty:               "Cardiologist",
   gender:                  "male",
   city:                    "Islamabad",
-  cnic_image_url:          "https://res.cloudinary.com/test/cnic/test.jpg",
+  // What the web sends back: the signed link /verify-cnic returned
+  cnic_image_url:          "https://curesense-test.s3.ap-southeast-2.amazonaws.com/doctor-registrations/cnic/test.jpg?X-Amz-Signature=x",
 };
+
+// A small JPEG header is enough: CNIC uploads are stored as-is
+const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32)]).toString("base64");
 
 async function createAdminUser() {
   const adminId = new mongoose.Types.ObjectId();
@@ -123,7 +121,7 @@ async function createDoctorDirect(status = "pending", suffix = "") {
     location:                { city: "Islamabad" },
     contact:                 { phone: "0300-1234567", email },
     status,
-    cnic_image_url:          "https://res.cloudinary.com/test/cnic/existing.jpg",
+    cnic_image_url:          "s3:doctors/existing/cnic/existing.jpg",
   });
   await DoctorAvailability.create({ doctor_id: profile._id });
   return { user, profile, token: makeToken(user._id) };
@@ -136,21 +134,47 @@ afterAll(async () => await closeDatabase());
 beforeEach(async () => {
   await clearDatabase();
   jest.clearAllMocks();
+  s3.reset();
+  // The CNIC that /verify-cnic stored earlier in the registration flow
+  s3.objects.set("doctor-registrations/cnic/test.jpg", { body: Buffer.from("cnic"), contentType: "image/jpeg" });
 });
 
 // =============================================================================
 // 1. Registration — CNIC fields
 // =============================================================================
 describe("POST /api/doctors/register — CNIC fields", () => {
-  test("cnic_image_url saved to DoctorProfile when supplied", async () => {
+  test("CNIC moves from the temporary folder to the doctor's folder on registration", async () => {
     const res = await request(app)
       .post("/api/doctors/register")
       .send(BASE_DOCTOR_BODY);
 
     expect(res.status).toBe(201);
 
-    const profile = await DoctorProfile.findById(res.body.user.doctor_profile.id);
-    expect(profile.cnic_image_url).toBe("https://res.cloudinary.com/test/cnic/test.jpg");
+    const profileId = res.body.user.doctor_profile.id;
+    const profile = await DoctorProfile.findById(profileId);
+    expect(profile.cnic_image_url).toBe(`s3:doctors/${profileId}/cnic/test.jpg`);
+    expect(s3.objects.has(`doctors/${profileId}/cnic/test.jpg`)).toBe(true);
+    expect(s3.objects.has("doctor-registrations/cnic/test.jpg")).toBe(false);
+  });
+
+  test("a CNIC link from outside the registration upload folder is refused", async () => {
+    for (const cnic_image_url of [
+      "https://res.cloudinary.com/test/cnic/test.jpg",
+      "https://curesense-test.s3.ap-southeast-2.amazonaws.com/doctors/someone-else/cnic/x.jpg",
+      "s3:doctor-registrations/cnic/../../patients/p/scan.jpg",
+    ]) {
+      const res = await request(app).post("/api/doctors/register").send({ ...BASE_DOCTOR_BODY, cnic_image_url });
+      expect(res.status).toBe(400);
+    }
+    expect(await User.countDocuments({ role: "doctor" })).toBe(0);
+  });
+
+  test("if moving the CNIC fails, the registration is rolled back", async () => {
+    s3.objects.delete("doctor-registrations/cnic/test.jpg"); // e.g. expired by the lifecycle rule
+    const res = await request(app).post("/api/doctors/register").send(BASE_DOCTOR_BODY);
+    expect(res.status).toBe(502);
+    expect(await User.countDocuments({ email: BASE_DOCTOR_BODY.email })).toBe(0);
+    expect(await DoctorProfile.countDocuments({})).toBe(0);
   });
 
   test("name_as_per_cnic and father_name_as_per_cnic are saved to DoctorProfile", async () => {
@@ -267,28 +291,35 @@ describe("PATCH /api/doctors/admin/:id/verify — notification emails", () => {
 // 4. POST /api/doctors/verify-cnic
 // =============================================================================
 describe("POST /api/doctors/verify-cnic", () => {
-  test("happy path: returns extracted CNIC fields + cnic_image_url", async () => {
+  test("happy path: returns extracted CNIC fields + a signed link to the stored image", async () => {
     const res = await request(app)
       .post("/api/doctors/verify-cnic")
-      .send({ cnic_image_base64: "FAKEB64DATA" });
+      .send({ cnic_image_base64: JPG });
 
     expect(res.status).toBe(200);
     expect(res.body.name).toBe("HASSAN RAHEEM");
     expect(res.body.father_name).toBe("ABDUL RAHEEM");
     expect(res.body.cnic_number).toBe("12345-6789012-3");
-    expect(res.body.cnic_image_url).toBe("https://res.cloudinary.com/test/cnic/test.jpg");
+    expect(res.body.cnic_image_url).toMatch(/^https:\/\/curesense-test\.s3\.[^/]+\/doctor-registrations\/cnic\/[0-9a-f-]{36}\.jpg\?/);
   });
 
-  test("extractCnicFields and cloudinary.upload called in parallel", async () => {
+  test("extracts fields and stores the image privately in the temporary registration folder", async () => {
     await request(app)
       .post("/api/doctors/verify-cnic")
-      .send({ cnic_image_base64: "FAKEB64DATA" });
+      .send({ cnic_image_base64: JPG });
 
-    expect(extractCnicFields).toHaveBeenCalledWith("FAKEB64DATA");
-    expect(cloudinary.uploader.upload).toHaveBeenCalledWith(
-      "data:image/jpeg;base64,FAKEB64DATA",
-      expect.objectContaining({ folder: "curesense/cnic" })
-    );
+    expect(extractCnicFields).toHaveBeenCalledWith(JPG);
+    const keys = [...s3.objects.keys()].filter((k) => k !== "doctor-registrations/cnic/test.jpg");
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toMatch(/^doctor-registrations\/cnic\//);
+    expect(s3.objects.get(keys[0]).contentType).toBe("image/jpeg");
+  });
+
+  test("non-image upload → 400, nothing stored", async () => {
+    const pdf = Buffer.concat([Buffer.from("%PDF-1.4"), Buffer.alloc(16)]).toString("base64");
+    const res = await request(app).post("/api/doctors/verify-cnic").send({ cnic_image_base64: pdf });
+    expect(res.status).toBe(400);
+    expect(s3.objects.size).toBe(1); // only the fixture from beforeEach
   });
 
   test("missing cnic_image_base64 → 400", async () => {
@@ -303,7 +334,7 @@ describe("POST /api/doctors/verify-cnic", () => {
   test("confidence object returned with four keys", async () => {
     const res = await request(app)
       .post("/api/doctors/verify-cnic")
-      .send({ cnic_image_base64: "FAKEB64DATA" });
+      .send({ cnic_image_base64: JPG });
 
     expect(res.body.confidence).toMatchObject({
       name: 1, father_name: 1, cnic_number: 1, expiry_date: 1,

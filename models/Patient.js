@@ -8,7 +8,7 @@ const PatientSchema = new mongoose.Schema(
     name:    { type: String, required: true },
     dob:     { type: Date,   default: null },
     gender:  { type: String, default: null },
-    // Profile photo (Cloudinary URL) — set by the patient in Settings; shown to doctors/admins
+    // Profile photo (storage reference) — set by the patient in Settings; shown to doctors/admins
     profile_photo_url: { type: String, default: "" },
     contact: {
       phone: { type: String, default: "" },
