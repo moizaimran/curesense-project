@@ -1,1 +1,1143 @@
+/* =============================================================================
+   CureSense web — Premium Clinical SaaS · Soft Blue & Navy
+   Styling only. Every rule here re-themes classes and elements that already
+   exist in the JSX; no markup, logic or behaviour depends on this file.
+   ============================================================================= */
+
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
+
+/* -----------------------------------------------------------------------------
+   1. Design tokens
+   Tailwind v4 builds every colour utility from these variables, so remapping
+   the scales re-themes all existing classes (bg-blue-600, text-slate-800 …).
+   ----------------------------------------------------------------------------- */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Brand blue → navy. 600 = primary, 700 = primary hover, 900 = brand navy */
+  --color-blue-50:  #EAF3FB;
+  --color-blue-100: #D7E8F6;
+  --color-blue-200: #B5D3EE;
+  --color-blue-300: #8BB9E1;
+  --color-blue-400: #5A97CF;
+  --color-blue-500: #3C7DBE;
+  --color-blue-600: #2563A6;
+  --color-blue-700: #1D4F86;
+  --color-blue-800: #184470;
+  --color-blue-900: #123B63;
+  --color-blue-950: #0C2843;
+
+  /* Neutrals: one cool grey family for both slate-* and gray-* */
+  --color-slate-50:  #F5F8FC;
+  --color-slate-100: #EEF3F9;
+  --color-slate-200: #E2E8F0;
+  --color-slate-300: #CBD5E1;
+  --color-slate-400: #94A3B8;
+  --color-slate-500: #64748B;
+  --color-slate-600: #4B5B70;
+  --color-slate-700: #2E4058;
+  --color-slate-800: #172B45;
+  --color-slate-900: #0F1F33;
+
+  --color-gray-50:  #F5F8FC;
+  --color-gray-100: #EEF3F9;
+  --color-gray-200: #E2E8F0;
+  --color-gray-300: #CBD5E1;
+  --color-gray-400: #94A3B8;
+  --color-gray-500: #64748B;
+  --color-gray-600: #4B5B70;
+  --color-gray-700: #2E4058;
+  --color-gray-800: #172B45;
+  --color-gray-900: #0F1F33;
+
+  /* Success #16845B */
+  --color-green-50:  #ECF7F2;
+  --color-green-100: #D4EEE2;
+  --color-green-200: #A8DBC4;
+  --color-green-300: #74C2A0;
+  --color-green-400: #3FA77B;
+  --color-green-500: #1F9367;
+  --color-green-600: #16845B;
+  --color-green-700: #126C4B;
+  --color-green-800: #0F563C;
+  --color-green-900: #0B412E;
+  --color-emerald-50:  #ECF7F2;
+  --color-emerald-100: #D4EEE2;
+  --color-emerald-700: #126C4B;
+  --color-emerald-800: #0F563C;
+
+  /* Warning #B7791F (yellow, amber and orange all mean "pending / review") */
+  --color-yellow-50:  #FDF6EA;
+  --color-yellow-100: #FAEACC;
+  --color-yellow-200: #F2D49B;
+  --color-yellow-300: #E8BA66;
+  --color-yellow-400: #D99C3A;
+  --color-yellow-500: #C98A27;
+  --color-yellow-600: #B7791F;
+  --color-yellow-700: #94621A;
+  --color-yellow-800: #744C15;
+  --color-yellow-900: #573910;
+  --color-amber-50:  #FDF6EA;
+  --color-amber-100: #FAEACC;
+  --color-amber-200: #F2D49B;
+  --color-amber-400: #E0A43C;   /* star ratings stay golden */
+  --color-amber-600: #B7791F;
+  --color-amber-700: #94621A;
+  --color-amber-800: #744C15;
+  --color-orange-50:  #FDF4EA;
+  --color-orange-100: #FAE6CC;
+  --color-orange-200: #F2CE9E;
+  --color-orange-300: #E8B470;
+  --color-orange-500: #C98A27;
+  --color-orange-600: #B7791F;
+  --color-orange-700: #94621A;
+  --color-orange-800: #744C15;
+
+  /* Danger #C2414B */
+  --color-red-50:  #FBEEEF;
+  --color-red-100: #F6D8DA;
+  --color-red-200: #EDB2B7;
+  --color-red-300: #E0868D;
+  --color-red-400: #D25F68;
+  --color-red-500: #C94D57;
+  --color-red-600: #C2414B;
+  --color-red-700: #A1343D;
+  --color-red-800: #812A31;
+  --color-red-900: #612026;
+
+  /* AI / in-progress accent #7656B5 */
+  --color-purple-50:  #F3EFFA;
+  --color-purple-100: #E6DEF4;
+  --color-purple-200: #CDBDE9;
+  --color-purple-300: #AF97DA;
+  --color-purple-500: #8162BE;
+  --color-purple-600: #7656B5;
+  --color-purple-700: #604594;
+
+  /* Info #2878B8 */
+  --color-cyan-500: #2878B8;
+
+  /* Soft, low-contrast elevation */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow:    0 2px 10px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 8px 24px rgba(15, 23, 42, 0.09);
+  --shadow-xl: 0 16px 40px rgba(15, 23, 42, 0.12);
+  --shadow-2xl: 0 24px 56px rgba(15, 23, 42, 0.16);
+}
+
+/* -----------------------------------------------------------------------------
+   2. Hard-coded brand hex values used in the JSX → mapped onto the palette.
+   Kept inside the utilities layer so the existing hover:/focus: variants
+   still win on interaction.
+   ----------------------------------------------------------------------------- */
+@layer utilities {
+  .bg-\[\#264296\]   { background-color: var(--color-blue-600); }
+  .text-\[\#264296\] { color: var(--color-blue-600); }
+  .hover\:bg-\[\#1f3578\]:hover,
+  .hover\:bg-\[\#1e3480\]:hover,
+  .hover\:bg-\[\#1f3678\]:hover { background-color: var(--color-blue-700); }
+  .focus\:ring-\[\#264296\]:focus { --tw-ring-color: rgb(37 99 166 / 0.35); }
+}
+
+/* Tailwind v4 draws borders with no colour class in currentColor (near-black
+   dividers). Default them to the soft border token; any border-* colour class
+   still wins because utilities sit above the base layer. */
+@layer base {
+  *, ::before, ::after, ::backdrop, ::file-selector-button { border-color: #E2E8F0; }
+  hr { border-color: #E2E8F0; }
+}
+
+/* -----------------------------------------------------------------------------
+   3. Base
+   ----------------------------------------------------------------------------- */
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  background-color: #F5F8FC;
+  color: #172B45;
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+::selection { background: #D7E8F6; color: #123B63; }
+
+h1, h2, h3, h4 { letter-spacing: -0.01em; line-height: 1.25; }
+
+/* Page canvas behind both dashboards */
+.flex.bg-slate-100,
+.h-screen.bg-slate-100,
+.min-h-screen.bg-slate-100 { background-color: #F5F8FC; }
+
+/* Visible keyboard focus for links and buttons (inputs keep their own ring) */
+a:focus-visible,
+button:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid #2563A6;
+  outline-offset: 2px;
+}
+
+/* Quiet scrollbars */
+* { scrollbar-width: thin; scrollbar-color: #CBD5E1 transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+*::-webkit-scrollbar-thumb:hover { background-color: #94A3B8; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* -----------------------------------------------------------------------------
+   4. Sidebars (doctor: aside.bg-blue-900 · admin: aside.bg-[#264296])
+   ----------------------------------------------------------------------------- */
+aside.bg-blue-900,
+aside.bg-\[\#264296\] {
+  background: linear-gradient(180deg, #123B63 0%, #0F3355 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 4px 0 24px rgba(15, 23, 42, 0.06);
+}
+
+/* Divider lines on navy */
+aside.bg-blue-900 .border-gray-200,
+aside.bg-blue-900 .border-b,
+aside.bg-blue-900 .border-t,
+aside.bg-\[\#264296\] .border-b,
+aside.bg-\[\#264296\] .border-t { border-color: rgba(255, 255, 255, 0.10); }
+
+/* Logo block: smaller, calmer */
+aside.bg-blue-900 > div:first-child,
+aside.bg-\[\#264296\] > div:first-child { padding: 1.5rem 1.5rem 1.25rem; }
+
+aside .bg-white.rounded-2xl {
+  padding: 0.55rem;
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+}
+aside .bg-white.rounded-2xl svg { width: 26px; height: 26px; color: #2563A6; }
+
+aside h1.text-2xl,
+aside h1.text-4xl {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+aside .flex.items-center.gap-1 { gap: 0.75rem; }
+
+/* "Doctor Dashboard" / "Admin Panel" caption */
+aside > div:first-child > p {
+  margin: 0.9rem 0 0 0.125rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(234, 243, 251, 0.6);
+}
+
+/* Navigation items */
+aside nav { margin-top: 1rem; }
+aside nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.25rem;
+  padding: 0.7rem 1rem;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.82);
+  transition: background-color 160ms ease, color 160ms ease;
+}
+aside nav a svg { width: 20px; height: 20px; stroke-width: 1.9; flex-shrink: 0; }
+
+/* Inactive hover: translucent, stays on navy */
+aside.bg-blue-900 nav a:not(.bg-blue-50):hover,
+aside.bg-\[\#264296\] nav a:not(.bg-white):hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+}
+
+/* Active item: soft-blue surface, blue text, accent edge on the left */
+aside.bg-blue-900 nav a.bg-blue-50,
+aside.bg-\[\#264296\] nav a.bg-white {
+  background-color: #EAF3FB;
+  color: #1D4F86;
+  font-weight: 600;
+  border-right-width: 0;
+  box-shadow: inset 3px 0 0 #2563A6;
+}
+
+/* Sign-out at the bottom of the doctor sidebar */
+aside .hover\:bg-red-50:hover {
+  background-color: rgba(194, 65, 75, 0.16);
+  color: #FBD8DB;
+}
+aside > div:last-child button { color: rgba(255, 255, 255, 0.82); font-size: 0.875rem; }
+aside > div:last-child button svg { width: 20px; height: 20px; }
+
+/* -----------------------------------------------------------------------------
+   5. Top bar
+   ----------------------------------------------------------------------------- */
+nav.bg-white.border-b {
+  min-height: 68px;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-color: #E2E8F0;
+  box-shadow: none;
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: saturate(160%) blur(8px);
+}
+
+/* Doctor layout scrolls the window, so keep its top bar in view */
+.ml-64 > nav.bg-white.border-b {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
+/* -----------------------------------------------------------------------------
+   6. Page content
+   ----------------------------------------------------------------------------- */
+main.p-8 { padding: 2rem; }
+
+/* Page titles and their supporting line */
+main h1.text-2xl,
+main h1.text-3xl {
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #172B45;
+}
+main h1 + p.text-slate-500,
+main h1 + p.text-gray-500 { font-size: 0.9375rem; color: #64748B; }
+
+/* Cards */
+main .bg-white.rounded-2xl,
+main .bg-white.rounded-xl.shadow-sm {
+  border-color: #E2E8F0;
+  transition: box-shadow 180ms ease, border-color 180ms ease;
+}
+main .bg-white.rounded-2xl.shadow-sm,
+main .bg-white.rounded-2xl.shadow { border-width: 1px; border-style: solid; }
+
+main .bg-white.rounded-2xl { border-radius: 16px; }
+
+/* Clickable cards lift gently */
+main button.bg-white.rounded-2xl:hover,
+main a.bg-white.rounded-2xl:hover {
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+  border-color: #B5D3EE;
+}
+main .hover\:shadow-lg:hover { box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08); }
+
+/* KPI cards: label, big number, soft-blue icon tile */
+main .bg-white.rounded-2xl.p-6.flex.justify-between.items-center { padding: 1.4rem 1.5rem; }
+main .bg-white.rounded-2xl.p-6.flex.justify-between.items-center p.text-sm {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #64748B;
+}
+main .bg-white.rounded-2xl.p-6.flex.justify-between.items-center h2.text-4xl {
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #172B45;
+  font-variant-numeric: tabular-nums;
+}
+main .h-14.w-14.rounded-xl.bg-blue-100 {
+  height: 3rem;
+  width: 3rem;
+  border-radius: 12px;
+  background-color: #EAF3FB;
+  color: #2563A6;
+}
+
+/* Section headings inside cards */
+main h2.text-xl,
+main h2.text-lg,
+main h3.text-lg { color: #172B45; font-weight: 600; }
+
+/* Card section titles ("General Information", "Payment Accounts", "Personal
+   Information" …) sit one step below the page title, as in the brief.
+   KPI numbers (text-3xl / text-4xl) and name headings (with mt-*) are untouched. */
+main h2.text-2xl.font-bold:not([class*="mt-"]),
+main h2.text-xl.font-bold {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #172B45;
+}
+main h2.text-2xl.font-bold.mb-6:not([class*="mt-"]),
+main h2.text-xl.font-bold.mb-6 { margin-bottom: 1.25rem; }
+
+/* Form labels that had no size set match the other forms (14px) */
+main label.block.mb-2.font-medium:not([class*="text-"]) {
+  font-size: 0.875rem;
+  color: #2E4058;
+}
+
+/* -----------------------------------------------------------------------------
+   7. Buttons
+   ----------------------------------------------------------------------------- */
+button.bg-blue-600,
+a.bg-blue-600,
+button.bg-blue-700,
+button.bg-\[\#264296\],
+a.bg-\[\#264296\] {
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  box-shadow: 0 1px 2px rgba(18, 59, 99, 0.18);
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+button.bg-blue-600:hover,
+button.bg-\[\#264296\]:hover { box-shadow: 0 3px 10px rgba(37, 99, 166, 0.22); }
+
+button:disabled,
+button[disabled] { cursor: not-allowed; }
+
+/* -----------------------------------------------------------------------------
+   8. Form controls
+   ----------------------------------------------------------------------------- */
+main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+main select,
+main textarea {
+  border-color: #E2E8F0;
+  color: #172B45;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):hover,
+main select:hover,
+main textarea:hover { border-color: #CBD5E1; }
+
+main input::placeholder,
+main textarea::placeholder { color: #94A3B8; }
+
+main input:disabled,
+main select:disabled,
+main textarea:disabled { background-color: #F5F8FC; color: #64748B; }
+
+input[type="checkbox"],
+input[type="radio"] { accent-color: #2563A6; }
+
+/* Input adornment icons (e.g. search) sit above inputs that use backdrop-blur */
+.relative > svg.absolute.pointer-events-none { z-index: 1; }
+
+label { color: #2E4058; }
+
+/* -----------------------------------------------------------------------------
+   9. Tables
+   ----------------------------------------------------------------------------- */
+main table { border-collapse: separate; border-spacing: 0; }
+
+main thead th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #64748B;
+  background-color: #F8FAFD;
+  border-bottom: 1px solid #E2E8F0;
+}
+main tbody td {
+  font-size: 0.875rem;
+  color: #2E4058;
+  border-bottom: 1px solid #EEF3F9;
+  font-variant-numeric: tabular-nums;
+}
+main tbody tr:last-child td { border-bottom: 0; }
+main tbody tr { transition: background-color 140ms ease; }
+
+/* -----------------------------------------------------------------------------
+   10. Status pills (rounded-full + tinted background)
+   ----------------------------------------------------------------------------- */
+main .rounded-full.bg-green-100,
+main .rounded-full.bg-yellow-100,
+main .rounded-full.bg-red-100,
+main .rounded-full.bg-blue-100,
+main .rounded-full.bg-purple-100,
+main .rounded-full.bg-gray-100,
+main .rounded-full.bg-slate-100,
+main .rounded-full.bg-orange-100,
+main .rounded-full.bg-amber-100,
+main .rounded-full.bg-green-50,
+main .rounded-full.bg-red-50,
+main .rounded-full.bg-blue-50,
+main .rounded-full.bg-yellow-50 {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.04);
+}
+
+/* -----------------------------------------------------------------------------
+   11. Charts (Recharts) — only grid, axes and tooltip; series colours are
+   left as defined so they always match their legends.
+   ----------------------------------------------------------------------------- */
+.recharts-cartesian-grid line { stroke: #E2E8F0; }
+.recharts-cartesian-axis-line,
+.recharts-cartesian-axis-tick-line { stroke: #E2E8F0; }
+.recharts-cartesian-axis-tick text,
+.recharts-text.recharts-cartesian-axis-tick-value { fill: #64748B; font-size: 12px; }
+.recharts-legend-item-text { color: #2E4058 !important; font-size: 13px; }
+.recharts-default-tooltip {
+  border: 1px solid #E2E8F0 !important;
+  border-radius: 10px !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+  font-size: 13px;
+}
+
+/* Charts animate in when they appear (CSS only — the data, scales and
+   tooltips are exactly what Recharts draws). Animations target the
+   series groups, which stay mounted on hover, so hovering never replays them. */
+@keyframes cs-grow-up  { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes cs-draw     { from { stroke-dashoffset: 3000; } to { stroke-dashoffset: 0; } }
+@keyframes cs-fade-in  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cs-pie-in {
+  from { opacity: 0; transform: rotate(-80deg) scale(0.85); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* bars rise from the baseline, series one after another */
+.recharts-bar-rectangles {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: cs-grow-up 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.recharts-bar + .recharts-bar .recharts-bar-rectangles { animation-delay: 120ms; }
+
+/* lines draw left to right, then their points appear */
+.recharts-line-curve {
+  stroke-dasharray: 3000;
+  animation: cs-draw 1100ms cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+.recharts-line-dots { animation: cs-fade-in 300ms ease-out 650ms both; }
+
+/* doughnut / pie sweeps in around its centre */
+.recharts-pie {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: cs-pie-in 750ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* legends and the doughnut's centre total follow softly */
+.recharts-legend-wrapper { animation: cs-fade-in 400ms ease-out 250ms both; }
+.recharts-responsive-container + .absolute.inset-0 { animation: cs-fade-in 500ms ease-out 350ms both; }
+
+/* KPI numbers rise into place */
+@keyframes cs-number-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+main .bg-white.rounded-2xl h2.text-4xl,
+main .bg-white.rounded-2xl h2.text-3xl,
+main .bg-white.rounded-2xl p.text-3xl {
+  animation: cs-number-in 500ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+
+/* -----------------------------------------------------------------------------
+   12. Dialogs / overlays (fixed inset-0 backdrops)
+   ----------------------------------------------------------------------------- */
+.fixed.inset-0.bg-black\/50,
+.fixed.inset-0.bg-black\/40,
+.fixed.inset-0.bg-black\/30 {
+  background-color: rgba(15, 31, 51, 0.45);
+  backdrop-filter: blur(2px);
+}
+.fixed.inset-0 .bg-white.rounded-2xl,
+.fixed.inset-0 .bg-white.rounded-xl {
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  box-shadow: 0 24px 56px rgba(15, 23, 42, 0.18);
+}
+
+/* -----------------------------------------------------------------------------
+   12b. Auth pages (login / sign-up / forgot password)
+   The brand panel stays one screen tall and pinned while a long form
+   (e.g. Create Doctor Account) scrolls, so its text stays centred in view.
+   ----------------------------------------------------------------------------- */
+.min-h-screen.flex > div.bg-linear-to-br.w-1\/2 {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  align-self: flex-start;
+}
+
+/* -----------------------------------------------------------------------------
+   12c. Polish — depth and gentle motion on elements that already exist.
+   Only appearance changes here: nothing is added, hidden, moved or re-wired.
+   ----------------------------------------------------------------------------- */
+
+/* Auth brand panel: navy gradient with a faint dot texture */
+.min-h-screen.flex > div.bg-linear-to-br.w-1\/2 {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.4px),
+    radial-gradient(circle at 85% 8%, rgba(90, 151, 207, 0.38), transparent 46%),
+    radial-gradient(circle at 10% 95%, rgba(37, 99, 166, 0.45), transparent 50%),
+    linear-gradient(155deg, #123B63 0%, #1A4878 50%, #2563A6 100%);
+  background-size: 22px 22px, auto, auto, auto;
+}
+.min-h-screen.flex > div.bg-linear-to-br.w-1\/2 .bg-white\/10 { background-color: rgba(255, 255, 255, 0.06); }
+
+/* Sidebar: soft light falling from the top */
+aside.bg-blue-900,
+aside.bg-\[\#264296\] {
+  background:
+    radial-gradient(120% 40% at 0% 0%, rgba(90, 151, 207, 0.22), transparent 60%),
+    linear-gradient(180deg, #123B63 0%, #0F3355 100%);
+}
+aside nav a svg { transition: transform 160ms ease; }
+aside nav a:hover svg { transform: translateX(2px); }
+
+/* Page content eases in when a page opens (opacity + small rise; no lasting transform) */
+@keyframes cs-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+main > * { animation: cs-enter 240ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+
+/* KPI cards: thin top accent that matches the icon tile colour */
+main .bg-white.rounded-2xl:has(> .rounded-xl.h-12.w-12, > .rounded-xl.h-14.w-14, > .rounded-xl.w-14.h-14) {
+  box-shadow: inset 0 3px 0 var(--kpi-accent, #2563A6), 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+main .bg-white.rounded-2xl:has(> .rounded-xl.bg-green-100, > .rounded-xl.bg-emerald-100)   { --kpi-accent: #16845B; }
+main .bg-white.rounded-2xl:has(> .rounded-xl.bg-yellow-100, > .rounded-xl.bg-amber-100, > .rounded-xl.bg-orange-100) { --kpi-accent: #B7791F; }
+main .bg-white.rounded-2xl:has(> .rounded-xl.bg-red-100)    { --kpi-accent: #C2414B; }
+main .bg-white.rounded-2xl:has(> .rounded-xl.bg-purple-100) { --kpi-accent: #7656B5; }
+/* Month-over-month trend card: accent follows the trend colour */
+main .bg-white.rounded-2xl:has(> .rounded-xl.text-green-700) { --kpi-accent: #16845B; }
+main .bg-white.rounded-2xl:has(> .rounded-xl.text-red-700)   { --kpi-accent: #C2414B; }
+main .bg-white.rounded-2xl:has(> .rounded-xl.text-slate-600) { --kpi-accent: #94A3B8; }
+main .bg-white.rounded-2xl:has(> .rounded-xl.h-12.w-12, > .rounded-xl.h-14.w-14, > .rounded-xl.w-14.h-14):hover {
+  box-shadow: inset 0 3px 0 var(--kpi-accent, #2563A6), 0 6px 20px rgba(15, 23, 42, 0.08);
+}
+
+/* Icon tiles get a faint inner highlight */
+main .rounded-xl.h-12.w-12,
+main .rounded-xl.h-14.w-14,
+main .rounded-xl.w-14.h-14 {
+  background-image: linear-gradient(145deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 60%);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.04);
+}
+
+/* Clickable cards rise slightly (these contain no dialogs) */
+main button.bg-white.rounded-2xl,
+main a.bg-white.rounded-2xl { transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease; }
+main button.bg-white.rounded-2xl:hover,
+main a.bg-white.rounded-2xl:hover { transform: translateY(-2px); }
+
+/* Coloured buttons: tactile press */
+button.bg-blue-600, button.bg-blue-700, button.bg-\[\#264296\],
+button.bg-green-600, button.bg-red-600, button.bg-green-700 {
+  transition: background-color 160ms ease, box-shadow 160ms ease, transform 120ms ease;
+}
+button.bg-blue-600:active:not(:disabled),
+button.bg-blue-700:active:not(:disabled),
+button.bg-\[\#264296\]:active:not(:disabled),
+button.bg-green-600:active:not(:disabled),
+button.bg-red-600:active:not(:disabled),
+button.bg-green-700:active:not(:disabled) { transform: scale(0.98); }
+
+/* Top bar: avatar ring and a little bell wiggle on hover */
+nav.bg-white img.rounded-full,
+nav.bg-white div.rounded-full.bg-blue-600 {
+  box-shadow: 0 0 0 2px #FFFFFF, 0 0 0 4px #B5D3EE;
+}
+@keyframes cs-bell {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(12deg); }
+  50% { transform: rotate(-10deg); }
+  75% { transform: rotate(6deg); }
+}
+nav.bg-white button.rounded-full.p-3:hover > svg {
+  transform-origin: 50% 10%;
+  animation: cs-bell 520ms ease-in-out;
+}
+
+/* Tables: very faint alternating rows for long lists.
+   Rows that carry their own background (e.g. a selected row) keep it. */
+main tbody tr:nth-child(even):not([class^="bg-"]):not([class*=" bg-"]) { background-color: #FBFCFE; }
+main tbody tr:not([class^="bg-"]):not([class*=" bg-"]):hover { background-color: #F3F8FD; }
+
+/* Loading lines whose classes are used only for loading: soft shimmer */
+@keyframes cs-shimmer {
+  from { background-position: 100% 0; }
+  to   { background-position: -100% 0; }
+}
+p.text-sm.text-gray-400.mt-4,
+p.text-center.text-gray-400.py-8,
+div.text-center.text-gray-400.py-8 {
+  background: linear-gradient(90deg, #94A3B8 0%, #CBD5E1 45%, #94A3B8 90%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: cs-shimmer 1.4s linear infinite;
+}
+
+/* Placeholder boxes (loading / nothing-to-show) feel intentional */
+main div.py-12.text-center.text-gray-400 {
+  margin: 0.25rem 0;
+  border: 1px dashed #CBD5E1;
+  border-radius: 14px;
+  background-color: #F8FAFD;
+  color: #64748B;
+  font-size: 0.875rem;
+}
+
+/* -----------------------------------------------------------------------------
+   12d. Drop-down lists
+   Native <select>s use the browser's customizable-select styling where it is
+   supported (Chrome 135+). Same <select>, same <option>s, same values and
+   onChange — only the open list is drawn by CSS. Other browsers keep their
+   native list.
+   ----------------------------------------------------------------------------- */
+@supports (appearance: base-select) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) {
+    appearance: base-select;
+  }
+
+  /* Closed field */
+  select:not([multiple]):not([size]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    background-color: #FFFFFF;
+    cursor: pointer;
+    white-space: nowrap;   /* one line, like the native field */
+    overflow: hidden;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+  select:not([multiple]):not([size]) selectedcontent {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  select:not([multiple]):not([size])::picker(select) { white-space: normal; }
+  select:not([multiple]):not([size]):disabled { cursor: not-allowed; }
+
+  select:not([multiple]):not([size])::picker-icon {
+    content: "";
+    width: 16px;
+    height: 16px;
+    margin-left: auto;
+    flex-shrink: 0;
+    background-color: #64748B;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: rotate 180ms ease, background-color 150ms ease;
+  }
+  select:not([multiple]):not([size]):open {
+    border-color: #5A97CF;
+    box-shadow: 0 0 0 3px rgb(37 99 166 / 0.15);
+  }
+  select:not([multiple]):not([size]):open::picker-icon {
+    rotate: 180deg;
+    background-color: #2563A6;
+  }
+
+  /* The open list */
+  select:not([multiple]):not([size])::picker(select) {
+    margin-block: 6px;
+    padding: 6px;
+    min-width: anchor-size(width);
+    max-height: min(320px, 60vh);
+    overflow-y: auto;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    background: #FFFFFF;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+    opacity: 1;
+    translate: 0 0;
+    transition: opacity 150ms ease, translate 150ms ease, display 150ms allow-discrete, overlay 150ms allow-discrete;
+  }
+  @starting-style {
+    select:not([multiple]):not([size]):open::picker(select) { opacity: 0; translate: 0 -4px; }
+  }
+
+  select:not([multiple]):not([size]) option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    font-size: 0.875rem;
+    line-height: 1.35;
+    color: #172B45;
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  select:not([multiple]):not([size]) option + option { margin-top: 2px; }
+  select:not([multiple]):not([size]) option:hover,
+  select:not([multiple]):not([size]) option:focus-visible {
+    background-color: #F1F6FC;
+    color: #1D4F86;
+    outline: none;
+  }
+  select:not([multiple]):not([size]) option:checked {
+    background-color: #EAF3FB;
+    color: #1D4F86;
+    font-weight: 600;
+  }
+  select:not([multiple]):not([size]) option::checkmark {
+    order: 1;
+    margin-left: auto;
+    color: #2563A6;
+    font-size: 0.8rem;
+  }
+  select:not([multiple]):not([size]) option:disabled {
+    color: #94A3B8;
+    cursor: not-allowed;
+  }
+}
+
+/* Date fields: softer calendar icon */
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"],
+input[type="month"] { color-scheme: light; }
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="month"]::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.55;
+  border-radius: 6px;
+  padding: 2px;
+  transition: opacity 150ms ease, background-color 150ms ease;
+}
+input[type="date"]::-webkit-calendar-picker-indicator:hover,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator:hover,
+input[type="time"]::-webkit-calendar-picker-indicator:hover,
+input[type="month"]::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+  background-color: #EAF3FB;
+}
+
+/* -----------------------------------------------------------------------------
+   12e. Top-bar pop-overs — styled to match the drop-down lists above
+   (same 12px radius, 6px inner padding, soft shadow, 8px rounded items,
+   #F1F6FC hover). Same elements and click handlers as before.
+   ----------------------------------------------------------------------------- */
+@keyframes cs-pop {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* Shared shell: doctor profile menu + notifications panel */
+nav .absolute.right-0.w-64.bg-white.rounded-2xl,
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 {
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  background: #FFFFFF;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+  overflow: hidden;
+  transform-origin: top right;
+  animation: cs-pop 150ms ease-out;
+}
+
+/* Profile trigger in the top bar: soft hover surface */
+nav .relative > .flex.items-center.gap-3.cursor-pointer {
+  padding: 0.3rem 0.5rem 0.3rem 0.3rem;
+  border-radius: 12px;
+  transition: background-color 150ms ease;
+}
+nav .relative > .flex.items-center.gap-3.cursor-pointer:hover { background-color: #F5F8FC; }
+
+/* ---- Profile menu ---- */
+nav .absolute.right-0.w-64.bg-white.rounded-2xl {
+  width: 15rem;
+  margin-top: 0.5rem;
+  padding: 6px;
+}
+/* who's signed in */
+nav .absolute.right-0.w-64.bg-white.rounded-2xl > div.bg-slate-50 {
+  padding: 0.6rem 0.75rem 0.7rem;
+  margin-bottom: 6px;
+  background: transparent;
+  border-bottom: 1px solid #EEF3F9;
+  border-radius: 0;
+}
+nav .absolute.right-0.w-64.bg-white.rounded-2xl > div.bg-slate-50 > p:first-child {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #172B45;
+  line-height: 1.3;
+}
+nav .absolute.right-0.w-64.bg-white.rounded-2xl > div.bg-slate-50 > p + p {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: #64748B;
+}
+nav .absolute.right-0.w-64.bg-white.rounded-2xl > .py-2 { padding: 0; }
+/* items */
+nav .absolute.right-0.w-64.bg-white.rounded-2xl button {
+  gap: 0.6rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  color: #172B45;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+nav .absolute.right-0.w-64.bg-white.rounded-2xl button span { font-weight: 500; }
+nav .absolute.right-0.w-64.bg-white.rounded-2xl button svg {
+  width: 16px;
+  height: 16px;
+  color: #64748B;
+  transition: color 120ms ease;
+}
+nav .absolute.right-0.w-64.bg-white.rounded-2xl button:hover {
+  background-color: #F1F6FC;
+  color: #1D4F86;
+}
+nav .absolute.right-0.w-64.bg-white.rounded-2xl button:hover svg { color: #2563A6; }
+/* divider before Logout */
+nav .absolute.right-0.w-64.bg-white.rounded-2xl > div.border-t {
+  margin: 6px 0.25rem;
+  border-color: #EEF3F9;
+}
+/* Logout keeps its red meaning */
+nav .absolute.right-0.w-64.bg-white.rounded-2xl > button.text-red-600,
+nav .absolute.right-0.w-64.bg-white.rounded-2xl > button.text-red-600 svg { color: #C2414B; }
+nav .absolute.right-0.w-64.bg-white.rounded-2xl > button.text-red-600:hover { background-color: #FBEEEF; color: #A1343D; }
+nav .absolute.right-0.w-64.bg-white.rounded-2xl > button.text-red-600:hover svg { color: #A1343D; }
+
+/* ---- Notifications panel ---- */
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 {
+  width: 23.5rem;
+  margin-top: -0.25rem;
+}
+/* header */
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > div:first-child {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid #EEF3F9;
+}
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > div:first-child h2 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #172B45;
+}
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > div:first-child p {
+  margin-top: 1px;
+  font-size: 0.75rem;
+  color: #64748B;
+}
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > div:first-child button {
+  padding: 0.3rem 0.6rem;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  color: #2563A6;
+  transition: background-color 120ms ease;
+}
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > div:first-child button:hover:not(:disabled) { background-color: #EAF3FB; }
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > div:first-child button:disabled { color: #CBD5E1; }
+
+/* list */
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > .max-h-96 { padding: 6px; }
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > .max-h-96 > button {
+  position: relative;
+  gap: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border-bottom: 0;
+  border-radius: 8px;
+  transition: background-color 120ms ease;
+}
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > .max-h-96 > button + button { margin-top: 2px; }
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > .max-h-96 > button.bg-white { background-color: transparent; }
+/* unread: soft blue surface + thin accent on the left */
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > .max-h-96 > button.bg-blue-50 {
+  background-color: #F3F8FD;
+  box-shadow: inset 3px 0 0 #2563A6;
+}
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > .max-h-96 > button:hover { background-color: #EAF3FB; }
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > .max-h-96 > button p.font-semibold {
+  font-size: 0.875rem;
+  color: #172B45;
+  line-height: 1.35;
+}
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > .max-h-96 > button p.text-sm {
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  color: #4B5B70;
+  line-height: 1.45;
+}
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > .max-h-96 > button p.text-xs {
+  margin-top: 0.35rem;
+  font-size: 0.75rem;
+  color: #94A3B8;
+}
+/* unread dot (not the type icon) */
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > .max-h-96 > button > span.w-2\.5.h-2\.5.rounded-full {
+  width: 8px;
+  height: 8px;
+  box-shadow: 0 0 0 3px #D7E8F6;
+}
+/* type icon */
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > .max-h-96 > button > span.w-10.h-10.rounded-full {
+  width: 2.25rem;
+  height: 2.25rem;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.04);
+}
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > .max-h-96 > button > span.w-10.h-10.rounded-full svg { width: 18px; height: 18px; }
+/* "You're all caught up." */
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > .max-h-96 > div.text-center {
+  padding: 2rem 1rem;
+  color: #94A3B8;
+}
+
+/* footer */
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > div:last-child {
+  padding: 6px;
+  border-top: 1px solid #EEF3F9;
+}
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > div:last-child button {
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  color: #2563A6;
+  transition: background-color 120ms ease;
+}
+nav .absolute.right-0 > .bg-white.rounded-2xl.w-96 > div:last-child button:hover { background-color: #F1F6FC; }
+
+/* Bell: unread count badge sits cleanly on the icon */
+nav button.rounded-full.p-3 > span.absolute.rounded-full.bg-red-500 {
+  top: 2px;
+  right: 2px;
+  width: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 0.6875rem;
+  background-color: #C2414B;
+  box-shadow: 0 0 0 2px #FFFFFF;
+}
+nav button.rounded-full.p-3 { color: #2E4058; }
+nav button.rounded-full.p-3:hover { background-color: #F1F6FC; color: #1D4F86; }
+nav button.rounded-full.p-3 > svg { width: 22px; height: 22px; }
+
+/* -----------------------------------------------------------------------------
+   13. Motion preferences
+   ----------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* -----------------------------------------------------------------------------
+   13a. "Back" controls — quiet pill buttons with a sliding arrow
+   (Case page "Back", "Back to Manage Doctors/Patients", "Back to overview").
+   Same buttons and click handlers; only their look changes.
+   ----------------------------------------------------------------------------- */
+main button:has(> svg.lucide-arrow-left),
+main button.ml-auto.self-center.text-xs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: auto;
+  padding: 0.45rem 0.95rem 0.45rem 0.75rem;
+  border: 1px solid #E2E8F0;
+  border-radius: 999px;
+  background-color: #FFFFFF;
+  color: #2E4058;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+main button:has(> svg.lucide-arrow-left) > svg {
+  width: 16px;
+  height: 16px;
+  color: #2563A6;
+  transition: transform 180ms ease;
+}
+main button:has(> svg.lucide-arrow-left):hover,
+main button.ml-auto.self-center.text-xs:hover {
+  background-color: #F5F9FE;
+  border-color: #B5D3EE;
+  color: #1D4F86;
+  text-decoration: none;
+  box-shadow: 0 2px 8px rgba(37, 99, 166, 0.10);
+}
+main button:has(> svg.lucide-arrow-left):hover > svg { transform: translateX(-3px); }
+main button:has(> svg.lucide-arrow-left):active,
+main button.ml-auto.self-center.text-xs:active { transform: scale(0.98); }
+
+/* "← Back to overview" sits beside the tabs — a touch smaller */
+main button.ml-auto.self-center.text-xs {
+  padding: 0.4rem 0.85rem;
+  font-size: 0.8125rem;
+}
+
+/* -----------------------------------------------------------------------------
+   13b. Case page details
+   ----------------------------------------------------------------------------- */
+/* Medication flags are clinical warnings — keep them readable (was 12px) */
+main span.bg-orange-50.text-orange-700.rounded-lg.text-xs {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+main span.bg-orange-50.text-orange-700.rounded-lg.text-xs > span.font-semibold { font-size: 0.75rem; }
+
+/* Messages side panel: shadow falls toward the page it covers */
+.fixed.inset-y-0.right-0.bg-white.shadow-2xl {
+  border-color: #E2E8F0;
+  box-shadow: -16px 0 40px rgba(15, 23, 42, 0.12), -2px 0 6px rgba(15, 23, 42, 0.04);
+  animation: cs-slide-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes cs-slide-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* -----------------------------------------------------------------------------
+   14. Smaller screens
+   ----------------------------------------------------------------------------- */
+@media (max-width: 1024px) {
+  main.p-8 { padding: 1.5rem; }
+}
+@media (max-width: 640px) {
+  main.p-8 { padding: 1rem; }
+}
+
+/* KPI rows: 4 across on wide screens, 2 on laptops/tablets, 1 on phones */
+@media (max-width: 1280px) {
+  main .grid.grid-cols-4:has(> .bg-white.rounded-2xl) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  main .grid.grid-cols-4:has(> .bg-white.rounded-2xl) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Tablets: sidebars collapse to an icon rail. Labels stay in the page
+   (font-size 0, not display:none) so links keep their accessible names. */
+@media (max-width: 1024px) {
+  aside.bg-blue-900,
+  aside.bg-\[\#264296\] { width: 76px; }
+  .flex-1.ml-64 { margin-left: 76px; }
+
+  aside.bg-blue-900 > div:first-child,
+  aside.bg-\[\#264296\] > div:first-child { padding: 1.25rem 0; display: flex; justify-content: center; }
+  aside.bg-blue-900 > div:first-child > div,
+  aside.bg-\[\#264296\] > div:first-child > div { justify-content: center; }
+  aside h1.text-2xl,
+  aside h1.text-4xl,
+  aside > div:first-child > p { font-size: 0; margin: 0; line-height: 0; }
+
+  aside nav ul { padding-inline: 0.75rem; }
+  aside nav a {
+    justify-content: center;
+    gap: 0;
+    padding: 0.7rem;
+    margin-inline: 0.75rem;
+    font-size: 0;
+  }
+  aside nav ul a { margin-inline: 0; }
+
+  aside > div:last-child { padding: 0.75rem; }
+  aside > div:last-child button { justify-content: center; gap: 0; font-size: 0; }
+}

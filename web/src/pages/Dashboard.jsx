@@ -277,6 +277,9 @@ export default function Dashboard() {
                         (a, b) => (b.has_unread_patient_query ? 1 : 0) - (a.has_unread_patient_query ? 1 : 0)
                     );
                     setTabData(sorted);
+                } else if (activeTab === "completed") {
+                    // The request already asks for status=completed.
+                    setTabData(appointments);
                 }
             })
             .catch(err => setTabError(err.message))
