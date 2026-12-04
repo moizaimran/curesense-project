@@ -80,7 +80,7 @@ const DoctorVerifyEmail = () => {
                     {status === "sending" ? "Sending…" : status === "sent" ? "Email sent ✓" : "Resend verification email"}
                 </button>
 
-                <Link to="/doctor/login" className="block text-sm text-gray-500 hover:text-blue-600 transition">
+                <Link to="/login" className="block text-sm text-gray-500 hover:text-blue-600 transition">
                     Back to sign in
                 </Link>
             </div>

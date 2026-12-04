@@ -15,14 +15,24 @@ const DoctorSignup = () => {
     const loading   = useSelector(selectAuthLoading);
     const authError = useSelector(selectAuthError);
 
-    const cnicInputRef = useRef(null);
+    const cnicInputRef   = useRef(null);
+    const videoRef       = useRef(null);
+    const canvasRef      = useRef(null);
+    const streamRef      = useRef(null);
     const [cnicScan,     setCnicScan]     = useState({ status: "idle", error: null });
     const [cnicImageUrl, setCnicImageUrl] = useState("");
+    const [selfieScan,   setSelfieScan]   = useState({ status: "idle", error: null });
+    const [selfieData,   setSelfieData]   = useState(null); // { selfie_url, similarity, confidence_band }
+    const [showCamera,   setShowCamera]   = useState(false);
+    const [cameraError,  setCameraError]  = useState(null);
 
     const handleCnicUpload = (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         setCnicScan({ status: "scanning", error: null });
+        // Reset selfie whenever a new CNIC is uploaded
+        setSelfieScan({ status: "idle", error: null });
+        setSelfieData(null);
         const reader = new FileReader();
         reader.onload = async (evt) => {
             try {
@@ -45,6 +55,64 @@ const DoctorSignup = () => {
         };
         reader.readAsDataURL(file);
     };
+
+    const runSelfieVerify = async (base64) => {
+        setSelfieScan({ status: "scanning", error: null });
+        try {
+            const result = await api.post("/api/doctors/verify-selfie", {
+                selfie_image_base64: base64,
+                cnic_image_url:      cnicImageUrl,
+            });
+            if (result.confidence_band === "no_match") {
+                setSelfieScan({
+                    status: "error",
+                    error:  `Face doesn't match your CNIC (${result.similarity}% similarity). Please take a clearer selfie facing the camera directly.`,
+                });
+                setSelfieData(null);
+            } else {
+                setSelfieData(result);
+                setSelfieScan({ status: "done", error: null });
+            }
+        } catch (err) {
+            setSelfieScan({ status: "error", error: err.message || "Could not compare faces — please try again." });
+        }
+    };
+
+    const openCamera = async () => {
+        setCameraError(null);
+        setShowCamera(true);
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+            streamRef.current = stream;
+            if (videoRef.current) {
+                videoRef.current.srcObject = stream;
+            }
+        } catch {
+            setCameraError("Camera access denied. Please allow camera permissions or upload a photo instead.");
+        }
+    };
+
+    const closeCamera = () => {
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach((t) => t.stop());
+            streamRef.current = null;
+        }
+        setShowCamera(false);
+        setCameraError(null);
+    };
+
+    const capturePhoto = () => {
+        const video  = videoRef.current;
+        const canvas = canvasRef.current;
+        if (!video || !canvas) return;
+        canvas.width  = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext("2d").drawImage(video, 0, 0);
+        const base64 = canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
+        closeCamera();
+        runSelfieVerify(base64);
+    };
+
 
     const [formData, setFormData] = useState({
         firstName:            "",
@@ -73,6 +141,10 @@ const DoctorSignup = () => {
 
         if (cnicScan.status !== "done") {
             dispatch(loginFailure("CNIC photo is required. Please upload a clear photo of your CNIC to continue."));
+            return;
+        }
+        if (selfieScan.status !== "done") {
+            dispatch(loginFailure("Selfie photo is required. Please take a selfie after uploading your CNIC."));
             return;
         }
 
@@ -118,6 +190,9 @@ const DoctorSignup = () => {
                 city:                    formData.city,
                 address:                 formData.address,
                 cnic_image_url:          cnicImageUrl,
+                selfie_url:              selfieData?.selfie_url            || "",
+                face_similarity_score:   selfieData?.similarity            ?? null,
+                face_confidence_band:    selfieData?.confidence_band       || null,
             });
 
             // Send doctor to verify-email page — they must click the link before they can sign in.
@@ -129,6 +204,7 @@ const DoctorSignup = () => {
     };
 
     return (
+        <>
         <AuthLayout>
             <div>
                 <div className="text-center mb-8">
@@ -183,6 +259,52 @@ const DoctorSignup = () => {
                             <p className="mt-2 text-xs text-red-600">{cnicScan.error} Try uploading a clearer photo.</p>
                         )}
                     </div>
+
+                    {/* Selfie — only shown after CNIC is scanned */}
+                    {cnicScan.status === "done" && (
+                        <div className={`mb-4 p-4 rounded-xl border-2 transition-colors ${
+                            selfieScan.status === "done"
+                                ? "border-green-400 bg-green-50"
+                                : selfieScan.status === "error"
+                                ? "border-red-300 bg-red-50"
+                                : "border-blue-300 bg-blue-50"
+                        }`}>
+                            <div className="flex items-start justify-between mb-1">
+                                <p className="text-sm font-semibold text-gray-800">
+                                    Live Selfie
+                                    <span className="ml-2 text-xs font-normal text-red-500">* Required</span>
+                                </p>
+                                {selfieScan.status === "done" && selfieData && (() => {
+                                    const band = selfieData.confidence_band;
+                                    const cls  = band === "high"   ? "text-green-700 bg-green-100"
+                                               : band === "medium" ? "text-yellow-700 bg-yellow-100"
+                                               :                     "text-gray-500 bg-gray-100";
+                                    return (
+                                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${cls}`}>
+                                            {band === "high" ? "✓ High match" : "⚠ Partial match"} ({selfieData.similarity}%)
+                                        </span>
+                                    );
+                                })()}
+                            </div>
+                            <p className="text-xs text-gray-500 mb-3">
+                                Take a clear, front-facing photo of your face. It will be compared against your CNIC photo to verify your identity.
+                            </p>
+                            <button type="button"
+                                onClick={openCamera}
+                                disabled={selfieScan.status === "scanning"}
+                                className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-60 transition">
+                                {selfieScan.status === "scanning" ? "Comparing…" : selfieScan.status === "done" ? "Retake Selfie" : "Take Selfie"}
+                            </button>
+                            {selfieScan.status === "done" && selfieData?.confidence_band === "medium" && (
+                                <p className="mt-2 text-xs text-yellow-700">
+                                    Partial face match — your registration will be flagged for extra admin review. If you can, retake with better lighting.
+                                </p>
+                            )}
+                            {selfieScan.status === "error" && (
+                                <p className="mt-2 text-xs text-red-600">{selfieScan.error}</p>
+                            )}
+                        </div>
+                    )}
 
                     <div className="mb-3 p-3 bg-blue-50 border border-blue-200 rounded-xl text-blue-700 text-xs">
                         Enter your name and father&apos;s name <strong>exactly as printed on your CNIC</strong> — these are used to verify your identity against PMDC records.
@@ -241,26 +363,83 @@ const DoctorSignup = () => {
                         I agree to CureSense Terms & Privacy Policy
                     </label>
 
-                    <button type="submit"
-                        disabled={loading || cnicScan.status === "scanning" || cnicScan.status !== "done"}
-                        className={`w-full py-3 rounded-xl font-semibold transition shadow-md text-white ${
-                            cnicScan.status === "done"
-                                ? "bg-blue-600 hover:bg-blue-700"
-                                : "bg-gray-400 cursor-not-allowed opacity-60"
-                        }`}>
-                        {loading ? "Creating Account…" : "Create Account"}
-                    </button>
-                    {cnicScan.status !== "done" && (
-                        <p className="text-xs text-center text-gray-400 mt-2">Upload your CNIC photo above to enable registration</p>
-                    )}
+                    {(() => {
+                        const ready = cnicScan.status === "done" && selfieScan.status === "done";
+                        return (
+                            <>
+                                <button type="submit"
+                                    disabled={loading || !ready}
+                                    className={`w-full py-3 rounded-xl font-semibold transition shadow-md text-white ${
+                                        ready ? "bg-blue-600 hover:bg-blue-700" : "bg-gray-400 cursor-not-allowed opacity-60"
+                                    }`}>
+                                    {loading ? "Creating Account…" : "Create Account"}
+                                </button>
+                                {!ready && (
+                                    <p className="text-xs text-center text-gray-400 mt-2">
+                                        {cnicScan.status !== "done"
+                                            ? "Upload your CNIC photo to enable registration"
+                                            : "Take your selfie to enable registration"}
+                                    </p>
+                                )}
+                            </>
+                        );
+                    })()}
                 </form>
 
                 <p className="text-center text-sm text-gray-600 mt-6">
                     Already have an account?
-                    <Link to="/doctor/login" className="text-blue-600 font-semibold ml-1 hover:underline">Login</Link>
+                    <Link to="/login" className="text-blue-600 font-semibold ml-1 hover:underline">Login</Link>
                 </p>
             </div>
         </AuthLayout>
+
+        {/* Camera modal */}
+        {showCamera && (
+            <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+                <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl">
+                    <div className="flex items-center justify-between mb-4">
+                        <h3 className="text-lg font-bold text-gray-800">Take a Selfie</h3>
+                        <button onClick={closeCamera} className="text-gray-400 hover:text-gray-600 text-2xl leading-none font-bold">×</button>
+                    </div>
+
+                    {cameraError ? (
+                        <div className="text-center py-6">
+                            <p className="text-red-600 text-sm mb-4">{cameraError}</p>
+                            <button onClick={closeCamera}
+                                className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 text-sm font-medium hover:bg-gray-50">
+                                Close
+                            </button>
+                        </div>
+                    ) : (
+                        <>
+                            <p className="text-xs text-gray-500 mb-3">Position your face in the frame and press Capture.</p>
+                            <div className="rounded-xl overflow-hidden bg-black mb-4 aspect-video">
+                                <video
+                                    ref={videoRef}
+                                    autoPlay
+                                    playsInline
+                                    muted
+                                    className="w-full h-full object-cover"
+                                    style={{ transform: "scaleX(-1)" }}
+                                />
+                            </div>
+                            <div className="flex gap-3">
+                                <button onClick={closeCamera}
+                                    className="flex-1 py-2.5 border border-gray-300 rounded-xl text-gray-700 text-sm font-medium hover:bg-gray-50">
+                                    Cancel
+                                </button>
+                                <button onClick={capturePhoto}
+                                    className="flex-1 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700">
+                                    Capture Photo
+                                </button>
+                            </div>
+                        </>
+                    )}
+                    <canvas ref={canvasRef} className="hidden" />
+                </div>
+            </div>
+        )}
+        </>
     );
 };
 

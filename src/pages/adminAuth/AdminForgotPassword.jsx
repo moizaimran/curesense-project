@@ -88,7 +88,7 @@ const AdminForgotPassword = () => {
                         Remember your password?
 
                         <Link
-                            to="/admin/login"
+                            to="/login"
                             className="
                                 text-blue-600
                                 font-semibold

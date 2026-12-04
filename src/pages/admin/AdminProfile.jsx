@@ -19,7 +19,7 @@ function fmtDate(iso) {
 
 export default function AdminProfile() {
     const token    = useSelector(selectToken);
-    const signOut  = useSignOut("/admin/login");
+    const signOut  = useSignOut("/login");
     const dispatch = useDispatch();
 
     const [user,      setUser]      = useState(null);

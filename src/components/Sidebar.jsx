@@ -13,7 +13,7 @@ const menuItems = [
 
 
 export default function Sidebar() {
-    const signOut = useSignOut("/doctor/login");
+    const signOut = useSignOut("/login");
   return (
     <aside className="fixed left-0 top-0 w-64 h-screen bg-blue-900 border-r border-gray-200 flex flex-col shadow-sm">
         

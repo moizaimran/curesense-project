@@ -8,7 +8,7 @@ import NavGreeting from "../../common/NavGreeting";
 
 export default function AdminNavbar() {
     const navigate = useNavigate();
-    const signOut = useSignOut("/admin/login");
+    const signOut = useSignOut("/login");
     const user = useSelector(selectUser);
     const name = user?.name?.trim() || "Admin";
 
