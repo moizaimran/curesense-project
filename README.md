@@ -4,26 +4,35 @@ Doctor and admin interface for CureSense. Doctors review AI-generated patient re
 
 Built with React 19 + Vite + Tailwind CSS + Redux Toolkit. State persistence via localStorage (no cookie/session dependency).
 
+## After you pull
+
+```bash
+npm install          # new packages land often (e.g. socket.io-client)
+```
+
 ## Run locally
 
 ```bash
-npm install
-npm run dev          # Vite dev server → http://localhost:5173
+npm run dev          # Vite dev server → http://localhost:5173 (or the next free port)
 npm run build        # Production build → dist/
 npm run preview      # Preview the production build
+npm test             # Vitest
 ```
 
 The backend must be running on `http://localhost:5000` (or set `VITE_API_URL`).
 
 ## Environment variables
 
-Create `web/.env` if you need to override the API URL:
+Create `.env.local` (git-ignored):
 
 ```
 VITE_API_URL=http://localhost:5000
+VITE_GOOGLE_CLIENT_ID=<Google OAuth web client ID>
 ```
 
-Without the variable the app defaults to `http://localhost:5000` — correct for local development.
+Without `VITE_API_URL` the app uses `http://localhost:5000`. Without `VITE_GOOGLE_CLIENT_ID` the
+"Continue with Google" button is hidden. For Google sign-in, the web client in Google Cloud Console
+must list `http://localhost` and `http://localhost:<your dev port>` as Authorized JavaScript origins.
 
 ## Folder structure
 
@@ -80,13 +89,21 @@ web/src/
 
 ## Authentication flow
 
-1. Doctor registers at `/doctor/signup` → status `pending`
-2. Admin approves at `/admin/doctors` → status `verified`
-3. Doctor logs in at `/doctor/login` → JWT stored in Redux + localStorage
-4. `DashboardLayout` reads `user.doctor_profile.status`; non-verified doctors see a gate screen instead of the dashboard
+1. Doctor registers at `/doctor/signup` (CNIC scan + live selfie) → verifies email → status `pending`
+2. Admin approves at `/admin/doctors` → status `verified` (unapproved doctors can't sign in)
+3. Doctors and admins sign in at `/login` (Doctor / Admin toggle)
+4. The access token is kept in memory only (Redux); the refresh token is an httpOnly cookie.
+   On page load `main.jsx` restores the session from the cookie, and `api.js` refreshes silently on a 401.
 5. All API calls attach `Authorization: Bearer <token>` via `api.js`
 
 Admin accounts are created by an existing admin via `POST /api/auth/staff` (or the Manage Admins UI). The first admin must be bootstrapped with `node scripts/seed-admin.js` in the backend.
+
+## Live chat and PDFs
+
+- The case page chat (`components/CaseDiagnosis/QueryPanel.jsx`) is live over Socket.io (`utils/socket.js`):
+  new messages, image analysis results, shared scans and "Seen" receipts appear without refreshing.
+- PDF downloads (clinical report, patient summary, scan analysis, prescription) use
+  `components/common/PdfDownloadButton.jsx`; prescriptions are written in `PrescriptionModal.jsx`.
 
 ## E2E tests (Playwright)
 
