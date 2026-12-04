@@ -74,7 +74,7 @@ describe("QueryPanel — sending a message", () => {
 
     expect(api.post).toHaveBeenCalledWith(
       `/api/appointments/${APPT_ID}/queries`,
-      { message: "See you at 9 AM" },
+      { message: "See you at 9 AM", client_id: expect.stringMatching(/^[0-9a-f-]{36}$/) },
       TOKEN
     );
   });
@@ -96,6 +96,22 @@ describe("QueryPanel — sending a message", () => {
     await user.type(textarea, "Hello{Enter}");
 
     await waitFor(() => expect(api.post).toHaveBeenCalled());
+  });
+});
+
+describe("QueryPanel — attachments", () => {
+  test("a shared scan shows its image and AI impression; a revoked share shows a note instead", () => {
+    mountPanel([
+      { _id: "s1", sender: "patient", kind: "shared_scan", message: "From last week", created_at: "2026-08-02T09:00:00Z",
+        image_upload_id: "img1", attachment_url: "https://bucket.s3.amazonaws.com/scans/x.jpg?X-Amz-Signature=a",
+        attachment_status: "analyzed", ai_analysis: { impression: "Normal chest", flagged_abnormal: false } },
+      { _id: "s2", sender: "patient", kind: "shared_scan", message: "", created_at: "2026-08-02T10:00:00Z",
+        image_upload_id: "img2", attachment_url: null, revoked_at: "2026-08-03T10:00:00Z" },
+    ]);
+    expect(screen.getAllByText(/Shared scan/i)).toHaveLength(1);
+    expect(screen.getByRole("img", { name: "Attachment" })).toHaveAttribute("src", expect.stringContaining("X-Amz-Signature"));
+    expect(screen.getByText(/Normal chest/)).toBeInTheDocument();
+    expect(screen.getByText(/stopped sharing this scan/i)).toBeInTheDocument();
   });
 });
 

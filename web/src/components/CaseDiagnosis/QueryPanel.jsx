@@ -108,9 +108,21 @@
 //     );
 // }
 import { useEffect, useRef, useState } from "react";
-import { Send, X, MessageCircle } from "lucide-react";
+import { Send, X, MessageCircle, CheckCheck } from "lucide-react";
 import { api } from "../../utils/api";
+import { connectSocket, joinConversation } from "../../utils/socket";
+import MessageAttachment from "./MessageAttachment";
 import toast from "react-hot-toast";
+
+// Adds or replaces a message by _id (live events can arrive more than once)
+function upsert(list, message) {
+    if (!message?._id) return list;
+    const i = list.findIndex((m) => String(m._id) === String(message._id));
+    if (i === -1) return [...list, message];
+    const next = [...list];
+    next[i] = { ...next[i], ...message };
+    return next;
+}
 
 export default function QueryPanel({
     appointmentId,
@@ -126,14 +138,49 @@ export default function QueryPanel({
     const [text, setText] = useState("");
     const [sending, setSending] = useState(false);
     const bottomRef = useRef(null);
+    // Latest callback without re-subscribing the effects below on every render
+    const onUnreadClearedRef = useRef(onUnreadCleared);
+    useEffect(() => { onUnreadClearedRef.current = onUnreadCleared; }, [onUnreadCleared]);
 
     // When the doctor opens the query panel, patient messages are marked as read.
     useEffect(() => {
         if (!appointmentId || !token) return;
 
         api.patch(`/api/appointments/${appointmentId}/queries/read`, {}, token)
-            .then(() => onUnreadCleared?.())
+            .then(() => onUnreadClearedRef.current?.())
             .catch(() => {});
+    }, [appointmentId, token]);
+
+    // Live updates while the panel is open
+    useEffect(() => {
+        if (!appointmentId) return;
+        const socket = connectSocket();
+        const mine = (payload) => String(payload?.appointmentId) === String(appointmentId);
+
+        const onNew = (payload) => {
+            if (!mine(payload)) return;
+            setMessages((prev) => upsert(prev, payload.message));
+            // Seen immediately because the panel is open
+            if (payload.message?.sender === "patient") {
+                api.patch(`/api/appointments/${appointmentId}/queries/read`, {}, token).then(() => onUnreadClearedRef.current?.()).catch(() => {});
+            }
+        };
+        const onUpdated = (payload) => mine(payload) && setMessages((prev) => upsert(prev, payload.message));
+        const onRead = (payload) => {
+            if (!mine(payload) || payload.reader !== "patient") return;
+            setMessages((prev) => prev.map((m) => (m.sender === "doctor" ? { ...m, read: true } : m)));
+        };
+
+        socket.on("message:new", onNew);
+        socket.on("message:updated", onUpdated);
+        socket.on("messages:read", onRead);
+        const leave = joinConversation(appointmentId);
+        return () => {
+            socket.off("message:new", onNew);
+            socket.off("message:updated", onUpdated);
+            socket.off("messages:read", onRead);
+            leave();
+        };
     }, [appointmentId, token]);
 
     // Keep the conversation scrolled to the latest message.
@@ -150,14 +197,15 @@ export default function QueryPanel({
         try {
             const res = await api.post(
                 `/api/appointments/${appointmentId}/queries`,
-                { message: msg },
+                // client_id lets the server drop a duplicate if this request is retried
+                { message: msg, client_id: crypto.randomUUID() },
                 token
             );
 
             const sentQuery = res?.query;
 
             if (sentQuery) {
-                setMessages(prev => [...prev, sentQuery]);
+                setMessages(prev => upsert(prev, sentQuery));
 
                 // IMPORTANT:
                 // This tells CaseDiagnosis that the doctor has sent the first query.
@@ -263,13 +311,17 @@ export default function QueryPanel({
                                                         : "bg-white text-slate-700 border border-slate-200 rounded-bl-md"
                                                 }`}
                                             >
-                                                {message?.message}
+                                                {message?.message && <div className="whitespace-pre-wrap">{message.message}</div>}
+                                                <MessageAttachment message={message} mine={isDoctor} />
                                             </div>
 
-                                            <div className="flex items-center gap-2 mt-1.5 text-[11px] text-slate-400">
+                                            <div className={`flex items-center gap-2 mt-1.5 text-[11px] text-slate-400 ${isDoctor ? "justify-end" : ""}`}>
                                                 <span>{isDoctor ? "You" : "Patient"}</span>
                                                 <span>•</span>
                                                 <span>{fmtTime(message?.created_at)}</span>
+                                                {isDoctor && message?.read && (
+                                                    <span className="flex items-center gap-0.5 text-blue-500"><CheckCheck size={12} /> Seen</span>
+                                                )}
                                             </div>
                                         </div>
                                     </div>
