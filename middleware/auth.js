@@ -4,6 +4,7 @@
 const mongoose          = require("mongoose");
 const asyncHandler      = require("../utils/asyncHandler");
 const User              = require("../models/User");
+const DoctorProfile     = require("../models/DoctorProfile");
 const { verifyAccessToken } = require("../services/tokenService");
 
 // Verify our access token (JWT) and attach req.user.
@@ -28,6 +29,17 @@ const protect = asyncHandler(async (req, res, next) => {
   // A token_version mismatch means the password changed or the user signed out everywhere.
   if (!user || user.token_version !== payload.tv) {
     return res.status(401).json({ error: "Your session has expired. Please sign in again." });
+  }
+
+  // Unapproved (pending/rejected) doctors get no API access, even with a token
+  if (user.role === "doctor") {
+    const profile = await DoctorProfile.findOne({ user_id: user._id }).select("status").lean();
+    if (profile?.status !== "verified") {
+      return res.status(403).json({
+        error: "Your doctor account is not approved yet.",
+        code:  profile?.status === "rejected" ? "ACCOUNT_REJECTED" : "PENDING_APPROVAL",
+      });
+    }
   }
 
   req.user = user;

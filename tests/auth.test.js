@@ -75,7 +75,9 @@ const createAdminUser   = () => createUser({ email: "admin@example.com", role: "
 const createPatientUser = () => createUser({ email: "jane@example.com" });
 
 async function createDoctorWithStatus(status) {
+  // Email is verified; is_verified (admin approval) follows the profile status
   const { user, token } = await createUser({ email: `doctor-${status}@example.com`, role: "doctor", verified: status === "verified" });
+  if (!user.email_verified) await User.updateOne({ _id: user._id }, { email_verified: true });
   const profile = await DoctorProfile.create({
     user_id:                 user._id,
     pmdc_number:             `PMDC-${status.toUpperCase()}-001`,
@@ -704,18 +706,21 @@ describe("POST /api/auth/google", () => {
   });
 
   test("existing account is linked and signed in", async () => {
-    await createUser({ email: "g@example.com", role: "doctor" });
-    mockVerifyIdToken.mockResolvedValue(googlePayload());
+    const { user } = await createDoctorWithStatus("verified");
+    mockVerifyIdToken.mockResolvedValue(googlePayload({ email: user.email }));
     const res = await request(app).post("/api/auth/google").send({ id_token: "tok", create_if_missing: false });
     expect(res.status).toBe(200);
     expect(res.body.user.role).toBe("doctor");
-    expect((await User.findOne({ email: "g@example.com" })).google_id).toBe("google-123");
+    expect((await User.findById(user._id)).google_id).toBe("google-123");
   });
 
-  test("Google signing in a pending doctor does not approve them", async () => {
+  test("pending doctor gets no session via Google and is not approved by it", async () => {
     const { user } = await createDoctorWithStatus("pending");
     mockVerifyIdToken.mockResolvedValue(googlePayload({ email: user.email }));
-    await request(app).post("/api/auth/google").send({ id_token: "tok" });
+    const res = await request(app).post("/api/auth/google").send({ id_token: "tok" });
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe("PENDING_APPROVAL");
+    expect(res.body.access_token).toBeUndefined();
     expect((await User.findById(user._id)).is_verified).toBe(false);
   });
 
@@ -841,7 +846,7 @@ describe("POST /api/auth/assign — admin only", () => {
 // 12. Doctor registration + login
 // =============================================================================
 describe("Doctor sign-up → verify → login", () => {
-  test("registered doctor must verify email; login then returns the pending profile", async () => {
+  test("registered doctor must verify email, then waits for admin approval before getting a session", async () => {
     const reg = await request(app).post("/api/doctors/register").send({
       firstName: "Sara", lastName: "Ahmed", email: "Sara@Example.com", phone: "03001234567",
       password: PASSWORD, confirmPassword: PASSWORD, pmdc_number: "PMDC-9", specialty: "Cardiologist",
@@ -854,8 +859,73 @@ describe("Doctor sign-up → verify → login", () => {
     const token = lastEmailedToken(emailService.sendVerificationLinkEmail);
     await request(app).post("/auth/verify-email").type("form").send({ token });
 
+    const pending = await login("sara@example.com");
+    expect(pending.status).toBe(403);
+    expect(pending.body.code).toBe("PENDING_APPROVAL");
+    expect(pending.body.access_token).toBeUndefined();
+
+    await DoctorProfile.updateOne({}, { status: "verified" });
     const res = await login("sara@example.com");
     expect(res.status).toBe(200);
-    expect(res.body.user.doctor_profile.status).toBe("pending");
+    expect(res.body.user.doctor_profile.status).toBe("verified");
+  });
+});
+
+// =============================================================================
+// 13. Unapproved doctors get no API access
+// =============================================================================
+describe("Doctor approval gate", () => {
+  test.each([
+    ["pending",  "PENDING_APPROVAL", /pending admin verification/i],
+    ["rejected", "ACCOUNT_REJECTED", /not approved/i],
+  ])("%s doctor can't sign in", async (status, code, message) => {
+    await createDoctorWithStatus(status);
+    const res = await login(`doctor-${status}@example.com`);
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe(code);
+    expect(res.body.error).toMatch(message);
+    expect(res.body.access_token).toBeUndefined();
+    expect(await RefreshToken.countDocuments({})).toBe(0);
+  });
+
+  test("wrong password for a pending doctor still says invalid credentials (no status leak)", async () => {
+    await createDoctorWithStatus("pending");
+    const res = await login("doctor-pending@example.com", "wrongpass1");
+    expect(res.status).toBe(401);
+    expect(res.body.code).toBeUndefined();
+  });
+
+  test.each(["pending", "rejected"])("a token held by a %s doctor is refused on doctor routes", async (status) => {
+    const { token } = await createDoctorWithStatus(status);
+    for (const path of ["/api/doctors/me/profile", "/api/appointments/doctor", "/api/auth/me"]) {
+      const res = await request(app).get(path).set("Authorization", `Bearer ${token}`);
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe(status === "pending" ? "PENDING_APPROVAL" : "ACCOUNT_REJECTED");
+    }
+  });
+
+  test("approved doctor has normal access", async () => {
+    const { token } = await createDoctorWithStatus("verified");
+    const res = await request(app).get("/api/doctors/me/profile").set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(200);
+  });
+
+  test("doctor whose approval is withdrawn loses access immediately, and can't refresh", async () => {
+    const { profile } = await createDoctorWithStatus("verified");
+    const session = (await login("doctor-verified@example.com")).body;
+    await DoctorProfile.updateOne({ _id: profile._id }, { status: "rejected" });
+
+    const me = await request(app).get("/api/auth/me").set("Authorization", `Bearer ${session.access_token}`);
+    expect(me.status).toBe(403);
+    const refreshed = await request(app).post("/api/auth/refresh").send({ refresh_token: session.refresh_token });
+    expect(refreshed.status).toBe(403);
+    expect(refreshed.body.code).toBe("ACCOUNT_REJECTED");
+  });
+
+  test("patients and admins are unaffected", async () => {
+    const { token: p } = await createPatientUser();
+    const { token: a } = await createAdminUser();
+    expect((await request(app).get("/api/auth/me").set("Authorization", `Bearer ${p}`)).status).toBe(200);
+    expect((await request(app).get("/api/auth/me").set("Authorization", `Bearer ${a}`)).status).toBe(200);
   });
 });
