@@ -42,8 +42,7 @@ const addQuery = asyncHandler(async (req, res) => {
 });
 
 const markQueriesRead = asyncHandler(async (req, res) => {
-  const result = await appointmentService.markQueriesRead(req.params.id, req.user._id);
-  res.json(result);
+  res.json(await appointmentService.markQueriesRead(req.params.id, req.user));
 });
 
 const submitFeedback = asyncHandler(async (req, res) => {

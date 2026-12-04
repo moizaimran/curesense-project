@@ -72,7 +72,25 @@ const CSS = `
   h2 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.6px; color: #1e3a8a; margin: 0 0 6px;
        padding-bottom: 3px; border-bottom: 1px solid #e2e8f0; break-after: avoid; }
   thead { display: table-header-group; }
-  .signature, .disclaimer, .figure, table.keep { break-inside: avoid; }
+  .signature, .disclaimer, .figure, table.keep, .scan { break-inside: avoid; }
+  .scan { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .scan-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .scan-title { font-weight: 700; font-size: 10.5px; }
+  .scan-body { display: flex; gap: 12px; align-items: flex-start; }
+  .scan-body img { width: 42%; max-height: 260px; object-fit: contain; border: 1px solid #cbd5e1;
+                   border-radius: 6px; background: #0f172a; }
+  .scan-text { flex: 1; }
+  .scan-text p, .scan-text li { font-size: 9.8px; }
+  .kv td:first-child { width: 26%; font-weight: 700; color: #334155; }
+  .transcript .turn { margin-bottom: 7px; break-inside: avoid; }
+  .transcript .who { font-size: 8.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+  .transcript .patient { color: #1d4ed8; }
+  .transcript .ai { color: #64748b; }
+  .appendix { break-before: page; }
+  .shots { display: flex; flex-wrap: wrap; gap: 10px; }
+  .shots figure { margin: 0; width: calc(50% - 5px); break-inside: avoid; }
+  .shots img { width: 100%; max-height: 240px; object-fit: contain; border: 1px solid #cbd5e1; border-radius: 6px; }
+  .shots figcaption { font-size: 8.5px; color: #64748b; margin-top: 2px; }
   p { margin: 0 0 6px; }
   table { width: 100%; border-collapse: collapse; font-size: 9.8px; }
   th { text-align: left; background: #f1f5f9; color: #334155; font-weight: 700; padding: 5px 6px;

@@ -21,6 +21,7 @@ const {
 } = require("../controllers/appointmentController");
 const { submitReview, getAppointmentReviews } = require("../controllers/reviewController");
 const { payByCard, payByWallet, safepaySession, safepayVerify, adminPaymentDecision } = require("../controllers/paymentController");
+const { issuePrescription, getPrescription } = require("../controllers/prescriptionController");
 const { protect, authorize }   = require("../middleware/auth");
 const { writeLimiter }         = require("../middleware/rateLimiter");
 const { validateObjectId }     = require("../middleware/validate");
@@ -50,8 +51,12 @@ router.get("/:id", protect, authorize("patient", "doctor", "admin"), validateObj
 
 // Query thread — rate-limited because each patient query could trigger a doctor notification
 router.post("/:id/queries",       protect, authorize("patient", "doctor"), writeLimiter, validateObjectId("id"), addQuery);
-router.patch("/:id/queries/read", protect, authorize("doctor"),                          validateObjectId("id"), markQueriesRead);
+router.patch("/:id/queries/read", protect, authorize("patient", "doctor"),               validateObjectId("id"), markQueriesRead);
 router.post("/:id/feedback",      protect, authorize("doctor"),                          validateObjectId("id"), submitFeedback);
+
+// Prescription — written by the appointment's doctor (each save is a new version)
+router.get("/:id/prescription",  protect, authorize("patient", "doctor", "admin"),             validateObjectId("id"), getPrescription);
+router.post("/:id/prescription", protect, authorize("doctor"),                   writeLimiter, validateObjectId("id"), issuePrescription);
 
 // Test result uploads (patient → doctor) — rate-limited, it's an S3 upload
 router.post("/:id/test-uploads",       protect, authorize("patient"), writeLimiter, validateObjectId("id"), uploadTestResult);

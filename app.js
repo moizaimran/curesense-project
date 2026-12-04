@@ -11,6 +11,7 @@ const helmet         = require("helmet");
 const requestLogger  = require("./middleware/requestLogger");
 const { rejectMongoOperators } = require("./middleware/sanitize");
 const { signMedia }  = require("./middleware/signMedia");
+const { corsOrigin } = require("./middleware/corsOrigins");
 
 const authRoutes        = require("./routes/authRoutes");
 const authPages         = require("./routes/authPages");
@@ -23,6 +24,7 @@ const appointmentRoutes = require("./routes/appointmentRoutes");
 const paymentRoutes     = require("./routes/paymentRoutes");
 const statsRoutes       = require("./routes/statsRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
+const prescriptionRoutes = require("./routes/prescriptionRoutes");
 
 const app = express();
 
@@ -31,21 +33,8 @@ app.disable("x-powered-by");       // don't advertise Express version to attacke
 app.use(requestLogger);             // structured request logging + req.id + req.log
 app.use(helmet());                  // security headers (CSP, nosniff, frame-ancestors, referrer policy…)
 
-// Browser origins allowed to call the API with credentials (the web portal's
-// refresh-token cookie). Set CORS_ORIGINS (comma-separated) for production.
-// Requests without an Origin header (mobile app, webhooks, curl) aren't affected.
-const allowedOrigins = (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || "")
-  .split(",").map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean);
-const DEV_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{1,5})?$/;
-app.use(cors({
-  credentials: true,
-  origin(origin, cb) {
-    const ok = !origin
-      || allowedOrigins.includes(origin)
-      || (process.env.NODE_ENV !== "production" && DEV_ORIGIN.test(origin));
-    cb(null, ok);
-  },
-}));
+// Browser origins allowed to call the API with credentials (see middleware/corsOrigins.js)
+app.use(cors({ credentials: true, origin: corsOrigin }));
 
 app.use(express.json({
   limit: "200mb",
@@ -70,6 +59,7 @@ app.use("/api/appointments", appointmentRoutes);
 app.use("/api/payments",     paymentRoutes);
 app.use("/api/stats",        statsRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/prescriptions", prescriptionRoutes);
 
 app.get("/health", (req, res) => res.json({ status: "ok" }));
 

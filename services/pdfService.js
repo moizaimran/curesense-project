@@ -17,7 +17,11 @@ let active = 0;
 const waiting = [];
 
 function getBrowser() {
-  browserPromise ??= puppeteer.launch({ headless: true }).then((browser) => {
+  // Puppeteer's own signal handlers close Chrome but keep Node alive, which
+  // blocks restarts; server.js closes the browser and exits instead.
+  browserPromise ??= puppeteer.launch({
+    headless: true, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
+  }).then((browser) => {
     browser.on("disconnected", () => { browserPromise = null; });
     return browser;
   }).catch((err) => {

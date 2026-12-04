@@ -64,6 +64,25 @@ const QueryMessageSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.Mixed,
       default: null,
     },
+
+    // "text" | "image" (sent in chat) | "shared_scan" (an existing scan the patient shared)
+    kind: {
+      type: String,
+      enum: ["text", "image", "shared_scan"],
+      default: "text",
+    },
+
+    // Set when the patient stops sharing a scan: the attachment is removed from the message
+    revoked_at: {
+      type: Date,
+      default: null,
+    },
+
+    // Random id chosen by the sending app; a retry with the same id is not stored twice
+    client_id: {
+      type: String,
+      default: null,
+    },
     // ──────────────────────────────────────────────────────────────────────────
 
     created_at: {
@@ -282,6 +301,12 @@ const AppointmentSchema = new mongoose.Schema(
     },
 
     has_unread_patient_query: {
+      type: Boolean,
+      default: false,
+    },
+
+    // Doctor replied (or shared something) and the patient hasn't opened the chat since
+    has_unread_doctor_reply: {
       type: Boolean,
       default: false,
     },
