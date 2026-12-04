@@ -10,7 +10,7 @@ export default function DashboardLayout() {
     const status = user?.doctor_profile?.status;
 
     if (!token || user?.role !== "doctor") {
-        return <Navigate to="/doctor/login" replace />;
+        return <Navigate to="/login" replace />;
     }
 
     if (status && status !== "verified") {

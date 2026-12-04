@@ -17,7 +17,7 @@ export default function DoctorProfile() {
     // real doctor's name and specialty (see doctorController.js's login
     // response: { name, doctor_profile: { specialty, ... } }).
     const user = useSelector(selectUser);
-    const signOut = useSignOut("/doctor/login");
+    const signOut = useSignOut("/login");
 
     const doctorName = user?.name || "Doctor";
     const specialty  = user?.doctor_profile?.specialty || "";

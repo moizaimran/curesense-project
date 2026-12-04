@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { ArrowLeft, CheckCircle, XCircle, Clock3, ShieldCheck, ShieldAlert, ShieldX, ShieldOff } from "lucide-react";
+import { ArrowLeft, CheckCircle, XCircle, Clock3, ShieldCheck, ShieldAlert, ShieldX, ShieldOff, UserCheck, AlertTriangle, XOctagon } from "lucide-react";
 import doctorPlaceholder from "../../assets/images/doctor-avatar.jpg";
 import { selectToken } from "../../features/auth/authSlice";
 import { api } from "../../utils/api";
@@ -314,6 +314,47 @@ export default function DoctorDetails() {
                 ) : (
                     <div className="border border-dashed border-gray-300 rounded-2xl p-6 bg-slate-50 text-center text-gray-400 text-sm">
                         No CNIC image uploaded
+                    </div>
+                )}
+            </div>
+
+            {/* Selfie & Face Comparison */}
+            <div>
+                <h3 className="text-xl font-bold text-slate-800 mb-5">Selfie Verification</h3>
+                {doctor.selfie_url ? (
+                    <div className="border border-gray-200 rounded-2xl overflow-hidden bg-slate-50">
+                        <div className="flex justify-between items-center px-6 py-4 border-b border-gray-100">
+                            <div>
+                                <p className="font-semibold text-slate-800">Live Selfie (captured at registration)</p>
+                                <p className="text-sm text-gray-500 mt-0.5">Compare visually with the CNIC photo above</p>
+                            </div>
+                            {doctor.face_confidence_band && (() => {
+                                const band = doctor.face_confidence_band;
+                                if (band === "high") return (
+                                    <span className="flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold bg-green-100 text-green-700 border border-green-200">
+                                        <UserCheck size={15} /> High match · {doctor.face_similarity_score}%
+                                    </span>
+                                );
+                                if (band === "medium") return (
+                                    <span className="flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold bg-yellow-100 text-yellow-700 border border-yellow-200">
+                                        <AlertTriangle size={15} /> Partial match · {doctor.face_similarity_score}% — review carefully
+                                    </span>
+                                );
+                                return (
+                                    <span className="flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold bg-red-100 text-red-700 border border-red-200">
+                                        <XOctagon size={15} /> No match ({doctor.face_similarity_score}%)
+                                    </span>
+                                );
+                            })()}
+                        </div>
+                        <div className="p-4">
+                            <img src={doctor.selfie_url} alt="Doctor selfie"
+                                className="w-48 h-48 object-cover rounded-2xl mx-auto" />
+                        </div>
+                    </div>
+                ) : (
+                    <div className="border border-dashed border-gray-300 rounded-2xl p-6 bg-slate-50 text-center text-gray-400 text-sm">
+                        No selfie captured — this doctor registered before the face-verification step was added.
                     </div>
                 )}
             </div>

@@ -1,10 +1,10 @@
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, Navigate } from "react-router-dom";
 import DashboardLayout from "../layouts/DashboardLayout";
 import  Dashboard from '../pages/Dashboard';
 import Notifications from  '../pages/Notifications'
 import Patients from '../pages/Patients'
 import Profile from '../pages/Profile'
-import DoctorLogin from "../pages/auth/DoctorLogin";
+import Login from "../pages/auth/Login";
 import DoctorSignup from "../pages/auth/DoctorSignup";
 import DoctorVerifyEmail from "../pages/auth/DoctorVerifyEmail";
 import ForgotPassword from "../pages/auth/ForgotPassword";
@@ -22,24 +22,27 @@ import PatientDetail from "../pages/admin/PatientDetail";
 import AdminProfile from "../pages/admin/AdminProfile";
 import AppointmentReview from "../pages/admin/AppointmentReview";
 import ManageAdmins from "../pages/admin/ManageAdmins";
-import AdminLogin from "../pages/adminAuth/AdminLogin";
 import AdminForgotPassword from "../pages/adminAuth/AdminForgotPassword"
 const router = createBrowserRouter([
        // Authentication Routes (NO SIDEBAR / NO NAVBAR)
-      
+
+       {
+        path: "/login",
+        element: <Login />
+       },
+       // Legacy login paths — redirect to unified /login
        {
         path: "/admin/login",
-        element:<AdminLogin/>
+        element: <Navigate to="/login" replace />
+       },
+       {
+        path: "/doctor/login",
+        element: <Navigate to="/login" replace />
        },
        {
         path:"/admin/forgot-password",
         element:<AdminForgotPassword/>
        },
-
-    {
-        path: "/doctor/login",
-        element: <DoctorLogin />
-    },
 
 
     {

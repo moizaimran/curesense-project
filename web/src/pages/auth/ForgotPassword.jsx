@@ -120,7 +120,7 @@ const ForgotPassword = () => {
 
                         <Link
 
-                            to="/doctor/login"
+                            to="/login"
 
                             className="
                                 text-blue-600
