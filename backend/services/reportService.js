@@ -35,7 +35,8 @@ function viewFor(user, report) {
   return user.role === "patient" ? toPatientView(report) : report;
 }
 
-async function getReport(id, user) {
+// The report, if this user may see it. Shared by the JSON view and the PDF download.
+async function loadAccessibleReport(id, user) {
   const report = await Report.findOne({ _id: id, is_deleted: { $ne: true } });
   if (!report) throw new AppError("Report not found", 404);
 
@@ -54,6 +55,11 @@ async function getReport(id, user) {
   }
 
   if (!hasAccess) throw new AppError("Access denied", 403);
+  return report;
+}
+
+async function getReport(id, user) {
+  const report = await loadAccessibleReport(id, user);
 
   // Attach any patient-uploaded scans linked to this report (post_session flow).
   // Both doctor and patient see these alongside the clinical report.
@@ -97,4 +103,4 @@ async function getReportForSession(sessionId, user) {
 }
 
 
-module.exports = { getReport, getReportsForPatient, getReportForSession, viewFor };
+module.exports = { getReport, getReportsForPatient, getReportForSession, viewFor, toPatientView, loadAccessibleReport };

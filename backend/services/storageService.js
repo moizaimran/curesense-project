@@ -87,6 +87,27 @@ async function putObject(folder, buffer, { contentType } = {}) {
   return REF_PREFIX + key;
 }
 
+// Stores a buffer at an exact key (used for generated files that are looked up
+// again by their path, e.g. cached report PDFs). Returns the reference.
+async function putObjectAt(key, buffer, { contentType, contentDisposition } = {}) {
+  const type = contentType || sniffContentType(buffer);
+  await client().send(new PutObjectCommand({
+    Bucket:             bucket(),
+    Key:                key,
+    Body:               buffer,
+    ContentType:        type,
+    ContentDisposition: contentDisposition,
+    CacheControl:       "private, max-age=3600",
+  }));
+  return REF_PREFIX + key;
+}
+
+// Reads an object back into memory (e.g. to embed an image in a PDF).
+async function getObjectBuffer(ref) {
+  const out = await client().send(new GetObjectCommand({ Bucket: bucket(), Key: keyOf(ref) }));
+  return Buffer.from(await out.Body.transformToByteArray());
+}
+
 // Moves an object to a new folder (keeps its file name); returns the new reference.
 async function moveObject(ref, folder) {
   const source = keyOf(ref);
@@ -111,18 +132,25 @@ async function deleteObject(ref) {
 const urlCache = new Map();
 
 // Presigned GET link for a reference. Non-references (empty, legacy) pass through.
-async function signedUrl(ref) {
+// `contentDisposition` overrides how the browser treats the file for this link
+// only (e.g. 'attachment; filename="report.pdf"' to force a download).
+async function signedUrl(ref, { contentDisposition } = {}) {
   if (!isRef(ref)) return ref;
-  const hit = urlCache.get(ref);
+  const cacheKey = contentDisposition ? `${ref}\n${contentDisposition}` : ref;
+  const hit = urlCache.get(cacheKey);
   if (hit && hit.expiresAt - Date.now() > REUSE_MIN_LEFT_MS) return hit.url;
 
   const url = await getSignedUrl(
     client(),
-    new GetObjectCommand({ Bucket: bucket(), Key: keyOf(ref) }),
+    new GetObjectCommand({
+      Bucket: bucket(),
+      Key:    keyOf(ref),
+      ...(contentDisposition ? { ResponseContentDisposition: contentDisposition } : {}),
+    }),
     { expiresIn: URL_TTL_SECONDS },
   );
   if (urlCache.size >= MAX_CACHED_URLS) urlCache.delete(urlCache.keys().next().value);
-  urlCache.set(ref, { url, expiresAt: Date.now() + URL_TTL_SECONDS * 1000 });
+  urlCache.set(cacheKey, { url, expiresAt: Date.now() + URL_TTL_SECONDS * 1000 });
   return url;
 }
 
@@ -153,8 +181,11 @@ function s3Location(ref) {
 }
 
 module.exports = {
+  URL_TTL_SECONDS,
   isRef,
   putObject,
+  putObjectAt,
+  getObjectBuffer,
   moveObject,
   deleteObject,
   signedUrl,

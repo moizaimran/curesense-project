@@ -1,5 +1,6 @@
 const asyncHandler  = require("../utils/asyncHandler");
 const reportService = require("../services/reportService");
+const pdfReportService = require("../services/pdfReportService");
 
 const getReport = asyncHandler(async (req, res) => {
   const report = await reportService.getReport(req.params.id, req.user);
@@ -16,4 +17,12 @@ const getReportForSession = asyncHandler(async (req, res) => {
   res.json(report);
 });
 
-module.exports = { getReport, getReportsForPatient, getReportForSession };
+// GET /api/reports/:id/pdf?version=doctor|patient&disposition=attachment|inline → { url, filename, expires_in }
+const downloadReportPdf = asyncHandler(async (req, res) => {
+  res.json(await pdfReportService.sessionReportPdf(req.params.id, req.user, {
+    version:     req.query.version,
+    disposition: req.query.disposition,
+  }));
+});
+
+module.exports = { getReport, getReportsForPatient, getReportForSession, downloadReportPdf };

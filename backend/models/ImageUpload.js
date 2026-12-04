@@ -25,6 +25,8 @@ const ImageUploadSchema = new mongoose.Schema(
     flagged_abnormal:  { type: Boolean, default: false },
     error_message:     { type: String, default: "" },
     deleted_at:        { type: Date, default: null, index: true },
+    // Generated analysis-report PDF cached in S3 ("s3:<key>")
+    pdf_report:        { type: String, default: null, select: false },
 
     // ── Origin tracking ───────────────────────────────────────────────────────
     // "standalone"   → uploaded from the scan/images tab directly

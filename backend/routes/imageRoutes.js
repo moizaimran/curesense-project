@@ -6,7 +6,7 @@ const router   = express.Router();
 const { protect, authorize } = require("../middleware/auth");
 const { writeLimiter }       = require("../middleware/rateLimiter");
 const { validateObjectId }   = require("../middleware/validate");
-const { uploadImage, uploadForSession, listImages, listPatientImages, getImageStatus, deleteImage } = require("../controllers/imageController");
+const { uploadImage, uploadForSession, listImages, listPatientImages, getImageStatus, deleteImage, downloadImagePdf } = require("../controllers/imageController");
 
 router.use(protect);
 
@@ -18,6 +18,8 @@ router.get("/",                           listImages);
 // Doctor/admin view of a patient's scan analyses — never returns raw file URLs
 router.get("/patient/:patientId",         authorize("doctor", "admin"), validateObjectId("patientId"), listPatientImages);
 router.get("/:id",                        validateObjectId("id"), getImageStatus);
+// Analysis report as a PDF (rendered once, cached in S3) → signed download link
+router.get("/:id/pdf",                    writeLimiter, validateObjectId("id"), downloadImagePdf);
 // Soft delete — sets deleted_at, keeps record in DB for audit
 router.patch("/:id/delete",              validateObjectId("id"), deleteImage);
 
