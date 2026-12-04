@@ -15,30 +15,44 @@ const SAFEPAY_ENV     = process.env.SAFEPAY_ENV        || "sandbox";
 
 let _client = null;
 function getClient() {
-  if (!_client) _client = new SafepayClient(SAFEPAY_SECRET, { host: SAFEPAY_HOST });
+  if (!_client) {
+    _client = new SafepayClient(SAFEPAY_SECRET, {
+      host:     SAFEPAY_HOST,
+      authType: "secret",
+    });
+  }
   return _client;
 }
 
-// Create a payment tracker. Amount must be in paisa (PKR × 100).
-// Returns the tracker token string.
+// Create a payment tracker and a guest passport token (TBT).
+// Amount must be in paisa (PKR × 100).
+// Returns { token, tbt } — both are needed to build the checkout URL.
 async function createTracker(amountPaisa) {
   const sfpy = getClient();
-  const response = await sfpy.payments.session.setup({
-    merchant: SAFEPAY_API_KEY,
-    intent:   "CYBERSOURCE",
-    mode:     "payment",
-    currency: "PKR",
-    amount:   amountPaisa,
-  });
-  return response.data.tracker.token;
+  const [trackerResp, passportResp] = await Promise.all([
+    sfpy.payments.session.setup({
+      merchant_api_key: SAFEPAY_API_KEY,
+      intent:           "CYBERSOURCE",
+      mode:             "payment",
+      currency:         "PKR",
+      amount:           amountPaisa,
+    }),
+    sfpy.client.passport.create({}),
+  ]);
+  return {
+    token: trackerResp.data.tracker.token,
+    tbt:   passportResp.data,  // passport token used by the checkout page as TBT bearer
+  };
 }
 
 // Build the hosted checkout URL the mobile app opens in a browser.
-function checkoutUrl(trackerToken, { redirectUrl, cancelUrl } = {}) {
+// tbt is the passport token that authenticates the checkout page as a TBT bearer.
+function checkoutUrl(trackerToken, tbt, { redirectUrl, cancelUrl } = {}) {
   return checkout.createCheckoutUrl({
-    env:          SAFEPAY_ENV,
-    tracker:      trackerToken,
-    source:       "custom",
+    env:     SAFEPAY_ENV,
+    tracker: trackerToken,
+    tbt,
+    source:  "mobile",
     ...(redirectUrl ? { redirect_url: redirectUrl } : {}),
     ...(cancelUrl   ? { cancel_url:   cancelUrl   } : {}),
   });
@@ -62,4 +76,4 @@ function verifySignature(rawBody, signature) {
   }
 }
 
-module.exports = { createTracker, checkoutUrl, verifySignature, SAFEPAY_SECRET, SAFEPAY_ENV };
+module.exports = { createTracker, checkoutUrl, verifySignature, SAFEPAY_SECRET, SAFEPAY_ENV, SAFEPAY_API_KEY };

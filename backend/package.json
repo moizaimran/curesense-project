@@ -9,6 +9,7 @@
     "test": "jest"
   },
   "dependencies": {
+    "@aws-sdk/client-rekognition": "^3.1184.0",
     "@sfpy/node-core": "^0.3.7",
     "axios": "^1.7.2",
     "bcryptjs": "^3.0.3",

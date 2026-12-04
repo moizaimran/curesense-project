@@ -20,6 +20,7 @@ async function registerDoctor(body) {
     pmdc_number, specialty, sub_specialty, gender,
     hospital_clinic, experience_years, city, address, education,
     name_as_per_cnic, father_name_as_per_cnic, cnic_image_url,
+    selfie_url, face_similarity_score, face_confidence_band,
   } = body;
 
   if (!firstName || !lastName || !email || !phone || !password || !pmdc_number || !specialty || !gender || !city)
@@ -81,8 +82,11 @@ async function registerDoctor(body) {
       contact:                { phone, email },
       education:              Array.isArray(education) ? education : [],
       experience_years:       experience_years ? Number(experience_years) : 0,
-      hospital_clinic:        hospital_clinic || "",
-      cnic_image_url:         cnic_image_url  || "",
+      hospital_clinic:        hospital_clinic       || "",
+      cnic_image_url:         cnic_image_url        || "",
+      selfie_url:             selfie_url            || "",
+      face_similarity_score:  face_similarity_score ?? null,
+      face_confidence_band:   face_confidence_band  || null,
     });
   } catch (err) {
     await User.findByIdAndDelete(user._id);

@@ -16,6 +16,11 @@ const safepaySession = asyncHandler(async (req, res) => {
   res.json(await paymentService.createSafepaySession(req.params.id, req.user, req.body));
 });
 
+// GET /api/appointments/:id/payment/safepay/status (patient — poll Safepay directly)
+const safepayVerify = asyncHandler(async (req, res) => {
+  res.json(await paymentService.verifySafepayPayment(req.params.id, req.user));
+});
+
 // POST /api/payments/safepay/webhook (Safepay server → no user auth)
 const safepayWebhook = asyncHandler(async (req, res) => {
   // req.rawBody is captured by the express.json verify hook in app.js
@@ -34,4 +39,4 @@ const getPaymentAccounts = asyncHandler(async (req, res) => {
   res.json(await paymentService.getPaymentAccounts());
 });
 
-module.exports = { payByCard, payByWallet, safepaySession, safepayWebhook, adminPaymentDecision, getPaymentAccounts };
+module.exports = { payByCard, payByWallet, safepaySession, safepayVerify, safepayWebhook, adminPaymentDecision, getPaymentAccounts };

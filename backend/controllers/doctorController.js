@@ -69,9 +69,10 @@ const getDashboardSummary = asyncHandler(async (req, res) => {
   res.json(result);
 });
 
-const { extractCnicFields } = require("../services/textractService");
-const { verifyDoctor }      = require("../services/pmdcService");
-const cloudinary            = require("../config/cloudinary");
+const { extractCnicFields }   = require("../services/textractService");
+const { verifyDoctor }        = require("../services/pmdcService");
+const { compareFaces }        = require("../services/rekognitionService");
+const cloudinary              = require("../config/cloudinary");
 
 const extractCnic = asyncHandler(async (req, res) => {
   const { cnic_image_base64 } = req.body;
@@ -111,6 +112,33 @@ const verifyPmdc = asyncHandler(async (req, res) => {
   res.json(result);
 });
 
+// POST /api/doctors/verify-selfie
+// Body: { selfie_image_base64, cnic_image_url }
+// Returns: { selfie_url, similarity, confidence_band }
+// If confidence_band === "no_match" the frontend must ask the doctor to retake.
+const verifySelfie = asyncHandler(async (req, res) => {
+  const { selfie_image_base64, cnic_image_url } = req.body;
+  if (!selfie_image_base64)
+    return res.status(400).json({ error: "selfie_image_base64 is required" });
+  if (!cnic_image_url)
+    return res.status(400).json({ error: "cnic_image_url is required (run /verify-cnic first)" });
+
+  // Upload selfie to Cloudinary and run face comparison in parallel
+  const [uploaded, comparison] = await Promise.all([
+    cloudinary.uploader.upload(`data:image/jpeg;base64,${selfie_image_base64}`, {
+      folder:        "curesense/selfies",
+      resource_type: "image",
+    }),
+    compareFaces(cnic_image_url, selfie_image_base64),
+  ]);
+
+  res.json({
+    selfie_url:       uploaded.secure_url,
+    similarity:       comparison.similarity,
+    confidence_band:  comparison.confidence_band,
+  });
+});
+
 const resendVerification = asyncHandler(async (req, res) => {
   await doctorService.resendDoctorVerificationEmail(req.body.email);
   res.json({ message: "Verification email sent" });
@@ -132,6 +160,7 @@ module.exports = {
   adminVerifyDoctor,
   getDashboardSummary,
   extractCnic,
+  verifySelfie,
   verifyPmdc,
   resendVerification,
 };
