@@ -31,6 +31,9 @@ const Patient                 = require("../models/Patient");
 const DoctorProfile           = require("../models/DoctorProfile");
 const PatientDoctorAssignment = require("../models/PatientDoctorAssignment");
 const Report                  = require("../models/Report");
+const Appointment             = require("../models/Appointment");
+const Session                 = require("../models/Session");
+const storage                 = require("../services/storageService");
 const ImageUpload             = require("../models/ImageUpload");
 
 beforeAll(async () => await connect());
@@ -92,7 +95,7 @@ describe("GET /api/reports/:id/pdf", () => {
     const res = await request(app).get(`/api/reports/${report._id}/pdf`).set("Authorization", auth(user._id));
     expect(res.status).toBe(200);
     expect(res.body.filename).toMatch(/^CureSense-Report-\d{4}-\d{2}-\d{2}-patient\.pdf$/);
-    expect(res.body.url).toMatch(/^https:\/\/curesense-test\.s3\..*\/reports\/.+\/patient-v1\.pdf\?/);
+    expect(res.body.url).toMatch(/^https:\/\/curesense-test\.s3\..*\/reports\/.+\/patient-v\d+\.pdf\?/);
     expect(decodeURIComponent(res.body.url)).toContain(`attachment; filename="${res.body.filename}"`);
     expect(res.body.expires_in).toBe(3600);
 
@@ -164,7 +167,7 @@ describe("GET /api/reports/:id/pdf", () => {
     expect(mockRender).toHaveBeenCalledTimes(1);
     expect(s3.puts()).toBe(1);
     const stored = await Report.findById(report._id).select("+pdf_patient").lean();
-    expect(stored.pdf_patient).toBe(`s3:reports/${report._id}/patient-v1.pdf`);
+    expect(stored.pdf_patient).toMatch(new RegExp(`^s3:reports/${report._id}/patient-v\\d+\\.pdf$`));
     expect(s3.objectFor(stored.pdf_patient).contentType).toBe("application/pdf");
   });
 
@@ -200,6 +203,77 @@ describe("GET /api/reports/:id/pdf", () => {
     const res = await request(app).get(`/api/reports/${report._id}/pdf`).set("Authorization", auth(user._id));
     expect(res.status).toBe(503);
     expect((await Report.findById(report._id).select("+pdf_patient").lean()).pdf_patient).toBeNull();
+  });
+});
+
+// =============================================================================
+// Clinical copy contents
+// =============================================================================
+describe("clinical copy includes the whole case", () => {
+  async function fullCase() {
+    const { user: patientUser_, patient } = await patientUser();
+    await Patient.updateOne({ _id: patient._id }, {
+      medical_conditions: ["Type 1 Diabetes"], allergies: ["Wheat / Gluten"], current_medications: ["Panadol"],
+      contact: { phone: "03001234567", email: "p@t.com" },
+    });
+    const { user: doc, profile } = await doctorUser({ assignTo: patient });
+    const session = await Session.create({
+      patient_id: patient._id,
+      transcript: [{ turn_number: 1, patient_raw: "My back hurts", patient_corrected: "My back hurts", assistant_message: "How long has it hurt?" }],
+    });
+    const report = await makeReport(patient);
+    await Report.updateOne({ _id: report._id }, {
+      session_id: session._id,
+      openfda_results: { Panadol: { drug: "Panadol", generic_name: "acetaminophen", label_found: true, sections: { warnings: "..." } } },
+    });
+
+    const jpg = await sharp({ create: { width: 800, height: 600, channels: 3, background: "#444" } }).jpeg().toBuffer();
+    const testRef = await storage.putObject("appointments/x/tests", jpg);
+    const scanRef = await storage.putObject("scans/x", jpg);
+    const chatRef = await storage.putObject("scans/y", jpg);
+
+    const appt = await Appointment.create({
+      patient_id: patient._id, doctor_id: profile._id, assignment_id: new mongoose.Types.ObjectId(),
+      requested_slot: { date: "2026-10-16", start_time: "18:00", end_time: "18:30" }, status: "completed",
+      report_id: report._id,
+      feedback: { diagnosis: "DOCTOR-DIAGNOSIS-TEXT", notes: "Physio advised", tests_requested: ["MRI lumbar spine"], prescription: "Naproxen 250mg" },
+      test_uploads: [{ test_name: "CBC", file_url: testRef, file_type: "image", original_filename: "cbc.jpg", uploaded_at: new Date() }],
+    });
+    await Report.updateOne({ _id: report._id }, { appointment_id: appt._id });
+    const scanBase = { user_id: patientUser_._id, upload_type: "xray", status: "complete", flagged_abnormal: true,
+      analysis_result: { summary: "Lumbar spine film.", findings: ["Mild degenerative change"], impression: "SCAN-IMPRESSION" } };
+    await ImageUpload.create({ ...scanBase, storage_url: scanRef, source: "post_session", report_id: report._id });
+    await ImageUpload.create({ ...scanBase, storage_url: chatRef, source: "chat", appointment_id: appt._id,
+      analysis_result: { ...scanBase.analysis_result, impression: "CHAT-IMAGE-IMPRESSION" } });
+    return { report, doc, patientUser_ };
+  }
+
+  test("clinician copy: background, appointment, doctor's assessment, tests, scans with images, FDA check, transcript", async () => {
+    const { report, doc } = await fullCase();
+    const res = await request(app).get(`/api/reports/${report._id}/pdf`).set("Authorization", auth(doc._id));
+    expect(res.status).toBe(200);
+    const html = lastHtml();
+    for (const text of ["Type 1 Diabetes", "Wheat / Gluten", "03001234567", "18:00–18:30", "Completed",
+                        "DOCTOR-DIAGNOSIS-TEXT", "Naproxen 250mg", "MRI lumbar spine", "CBC",
+                        "SCAN-IMPRESSION", "CHAT-IMAGE-IMPRESSION", "FDA drug label check", "acetaminophen",
+                        "Appendix", "My back hurts", "How long has it hurt?", "Dr. Sara Ahmed (Cardiologist)"]) {
+      expect(html).toContain(text);
+    }
+    // test result image + 2 scan images
+    expect(html.match(/<img src="data:image\/jpeg;base64,/g)).toHaveLength(3);
+  });
+
+  test("patient copy: their scans with images, but no doctor notes, chat images, background or transcript", async () => {
+    const { report, patientUser_ } = await fullCase();
+    const res = await request(app).get(`/api/reports/${report._id}/pdf`).set("Authorization", auth(patientUser_._id));
+    expect(res.status).toBe(200);
+    const html = lastHtml();
+    expect(html).toContain("SCAN-IMPRESSION");
+    expect(html.match(/<img src="data:image\/jpeg;base64,/g)).toHaveLength(1);
+    for (const text of ["DOCTOR-DIAGNOSIS-TEXT", "Naproxen", "CHAT-IMAGE-IMPRESSION", "Appendix", "My back hurts",
+                        "Type 1 Diabetes", "FDA drug label check", "CLINICAL-REASONING-TEXT"]) {
+      expect(html).not.toContain(text);
+    }
   });
 });
 
@@ -248,13 +322,20 @@ describe("GET /api/images/:id/pdf", () => {
     expect((await request(app).get(`/api/images/${record._id}/pdf`).set("Authorization", auth(stranger._id))).status).toBe(404);
   });
 
-  test("assigned doctor can download; unassigned doctor can't", async () => {
+  test("a doctor only gets scans shared with them or from their consultation — assignment alone isn't enough", async () => {
     const { user, patient } = await patientUser();
-    const { user: assigned } = await doctorUser({ assignTo: patient });
+    const { user: assigned, profile } = await doctorUser({ assignTo: patient });
     const { user: other } = await doctorUser();
-    const record = await scan(user);
-    expect((await request(app).get(`/api/images/${record._id}/pdf`).set("Authorization", auth(assigned._id))).status).toBe(200);
-    expect((await request(app).get(`/api/images/${record._id}/pdf`).set("Authorization", auth(other._id))).status).toBe(404);
+    const appt = await Appointment.create({
+      patient_id: patient._id, doctor_id: profile._id, assignment_id: new mongoose.Types.ObjectId(),
+      requested_slot: { date: "2027-01-04", start_time: "09:00", end_time: "09:30" }, status: "confirmed",
+    });
+    const privateScan = await scan(user);
+    const sharedScan  = await scan(user, { shared_with: [{ appointment_id: appt._id, doctor_id: profile._id }] });
+
+    expect((await request(app).get(`/api/images/${privateScan._id}/pdf`).set("Authorization", auth(assigned._id))).status).toBe(404);
+    expect((await request(app).get(`/api/images/${sharedScan._id}/pdf`).set("Authorization", auth(assigned._id))).status).toBe(200);
+    expect((await request(app).get(`/api/images/${sharedScan._id}/pdf`).set("Authorization", auth(other._id))).status).toBe(404);
   });
 
   test("analysis still running → 409", async () => {

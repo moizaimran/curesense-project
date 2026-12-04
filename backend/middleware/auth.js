@@ -7,6 +7,41 @@ const User              = require("../models/User");
 const DoctorProfile     = require("../models/DoctorProfile");
 const { verifyAccessToken } = require("../services/tokenService");
 
+// Resolves an access token to its user, applying every session rule:
+// valid signature/expiry, user still exists, token_version unchanged (password
+// change / sign-out everywhere), and doctors must be approved.
+// Returns { user, payload } or { status, body } describing the refusal.
+// Shared by the HTTP middleware and the Socket.io handshake.
+async function authenticateAccessToken(token) {
+  let payload;
+  try {
+    payload = verifyAccessToken(token);
+  } catch {
+    return { status: 401, body: { error: "Invalid or expired token" } };
+  }
+  if (typeof payload.sub !== "string" || !mongoose.isValidObjectId(payload.sub)) {
+    return { status: 401, body: { error: "Invalid or expired token" } };
+  }
+
+  const user = await User.findById(payload.sub);
+  // A token_version mismatch means the password changed or the user signed out everywhere.
+  if (!user || user.token_version !== payload.tv) {
+    return { status: 401, body: { error: "Your session has expired. Please sign in again." } };
+  }
+
+  // Unapproved (pending/rejected) doctors get no API access, even with a token
+  if (user.role === "doctor") {
+    const profile = await DoctorProfile.findOne({ user_id: user._id }).select("status").lean();
+    if (profile?.status !== "verified") {
+      return {
+        status: 403,
+        body: { error: "Your doctor account is not approved yet.", code: profile?.status === "rejected" ? "ACCOUNT_REJECTED" : "PENDING_APPROVAL" },
+      };
+    }
+  }
+  return { user, payload };
+}
+
 // Verify our access token (JWT) and attach req.user.
 // Tokens are only issued to email-verified users (see authService.login).
 const protect = asyncHandler(async (req, res, next) => {
@@ -14,35 +49,9 @@ const protect = asyncHandler(async (req, res, next) => {
   if (!auth?.startsWith("Bearer ")) {
     return res.status(401).json({ error: "Not authorized — token missing" });
   }
-
-  let payload;
-  try {
-    payload = verifyAccessToken(auth.slice(7));
-  } catch {
-    return res.status(401).json({ error: "Invalid or expired token" });
-  }
-  if (typeof payload.sub !== "string" || !mongoose.isValidObjectId(payload.sub)) {
-    return res.status(401).json({ error: "Invalid or expired token" });
-  }
-
-  const user = await User.findById(payload.sub);
-  // A token_version mismatch means the password changed or the user signed out everywhere.
-  if (!user || user.token_version !== payload.tv) {
-    return res.status(401).json({ error: "Your session has expired. Please sign in again." });
-  }
-
-  // Unapproved (pending/rejected) doctors get no API access, even with a token
-  if (user.role === "doctor") {
-    const profile = await DoctorProfile.findOne({ user_id: user._id }).select("status").lean();
-    if (profile?.status !== "verified") {
-      return res.status(403).json({
-        error: "Your doctor account is not approved yet.",
-        code:  profile?.status === "rejected" ? "ACCOUNT_REJECTED" : "PENDING_APPROVAL",
-      });
-    }
-  }
-
-  req.user = user;
+  const result = await authenticateAccessToken(auth.slice(7));
+  if (!result.user) return res.status(result.status).json(result.body);
+  req.user = result.user;
   return next();
 });
 
@@ -86,4 +95,4 @@ const canAccessPatient = async (user, patientId) => {
   return false;
 };
 
-module.exports = { protect, authorize, canAccessPatient };
+module.exports = { protect, authorize, canAccessPatient, authenticateAccessToken };

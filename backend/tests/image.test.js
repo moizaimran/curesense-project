@@ -38,6 +38,7 @@ const Patient     = require("../models/Patient");
 const DoctorProfile = require("../models/DoctorProfile");
 const DoctorAvailability = require("../models/DoctorAvailability");
 const PatientDoctorAssignment = require("../models/PatientDoctorAssignment");
+const Appointment = require("../models/Appointment");
 const ImageUpload = require("../models/ImageUpload");
 
 // ── Magic-byte test fixtures ──────────────────────────────────────────────────
@@ -300,19 +301,29 @@ describe("GET /api/images/:id — getImageStatus", () => {
 // 5. listPatientImages (doctor/admin view of a patient's scan history)
 // =============================================================================
 describe("GET /api/images/patient/:patientId — listPatientImages", () => {
-  test("doctor with active assignment sees patient's images → 200", async () => {
-    const { user: u1, patient: p1, token: t1 } = await createPatientUser("5a");
-    const { token: docToken } = await createDoctorWithAssignment(p1);
+  test("an assigned doctor only sees scans from their own consultation, never the patient's private uploads", async () => {
+    const { user: u1, patient: p1 } = await createPatientUser("5a");
+    const { profile, token: docToken } = await createDoctorWithAssignment(p1);
+    const appt = await Appointment.create({
+      patient_id: p1._id, doctor_id: profile._id, assignment_id: new mongoose.Types.ObjectId(),
+      requested_slot: { date: "2027-01-04", start_time: "09:00", end_time: "09:30" }, status: "confirmed",
+    });
 
-    await ImageUpload.create({ user_id: u1._id, upload_type: "xray", status: "complete" });
+    await ImageUpload.create({ user_id: u1._id, upload_type: "xray", status: "complete", original_filename: "private.jpg" });
+    await ImageUpload.create({ user_id: u1._id, upload_type: "xray", status: "complete", original_filename: "chat.jpg", source: "chat", appointment_id: appt._id });
+    await ImageUpload.create({ user_id: u1._id, upload_type: "xray", status: "complete", original_filename: "shared.jpg",
+      shared_with: [{ appointment_id: appt._id, doctor_id: profile._id }] });
+    await ImageUpload.create({ user_id: u1._id, upload_type: "xray", status: "complete", original_filename: "unshared.jpg",
+      shared_with: [{ appointment_id: appt._id, doctor_id: profile._id, revoked_at: new Date() }] });
 
     const res = await request(app)
       .get(`/api/images/patient/${p1._id}`)
       .set("Authorization", `Bearer ${docToken}`);
 
     expect(res.status).toBe(200);
-    expect(res.body).toHaveLength(1);
+    expect(res.body.map((r) => r.original_filename).sort()).toEqual(["chat.jpg", "shared.jpg"]);
     expect(res.body[0].storage_url).toBeUndefined();
+    expect(res.body[0].shared_with).toBeUndefined();
   });
 
   test("doctor without assignment → 403", async () => {

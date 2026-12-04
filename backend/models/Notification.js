@@ -8,7 +8,7 @@ const NotificationSchema = new mongoose.Schema(
     user_id: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     type: {
       type: String,
-      enum: ["new_case", "emergency_case", "patient_message", "test_upload", "image_uploaded"],
+      enum: ["new_case", "emergency_case", "patient_message", "test_upload", "image_uploaded", "scan_shared"],
       required: true,
     },
     title:   { type: String, required: true, trim: true, maxlength: 200 },

@@ -42,8 +42,21 @@ async function runAbandonCheck() {
   }
 }
 
+// Close the PDF browser and exit, so restarts (nodemon, pm2, systemd) don't hang
+async function shutdown(signal) {
+  logger.info({ signal }, "Shutting down");
+  await require("./services/pdfService").closeBrowser().catch(() => {});
+  await require("./services/realtime").close().catch(() => {});
+  process.exit(0);
+}
+process.once("SIGINT",  () => shutdown("SIGINT"));
+process.once("SIGTERM", () => shutdown("SIGTERM"));
+
 connectDB().then(() => {
-  app.listen(PORT, () => console.log(`[Express] Server running on port ${PORT}`));
+  // One HTTP server for the REST API and Socket.io (live messaging)
+  const server = require("http").createServer(app);
+  require("./services/realtime").init(server);
+  server.listen(PORT, () => console.log(`[Express] Server running on port ${PORT} (REST + Socket.io)`));
   runAbandonCheck();
   setInterval(runAbandonCheck, ABANDON_CHECK_INTERVAL_MS);
 });

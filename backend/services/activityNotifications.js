@@ -103,6 +103,11 @@ function newMessage(appt, sender) {
         lines: [`${patientName} sent you a message about their case.`, "Reply from your CureSense dashboard."],
       });
     } else {
+      await pushPatient(appt.patient_id, {
+        title: `New message from ${doctorName}`,
+        body:  "Open the appointment to read and reply.",
+        data:  { type: "message", appointment_id: String(appt._id) },
+      });
       await notify.emailPatient(appt.patient_id, "messages", {
         subject: `New message from ${doctorName}`,
         heading: "Your doctor replied",
@@ -110,6 +115,32 @@ function newMessage(appt, sender) {
       });
     }
   }, ctx(appt, "new_message"));
+}
+
+// Push to the patient's phone (no-op without a registered Expo token)
+async function pushPatient(patientId, payload) {
+  const User = require("../models/User");
+  const { sendPushNotification } = require("./notificationService");
+  const user = await User.findOne({ patient_id: patientId }).select("expo_push_token").lean();
+  if (user?.expo_push_token) await sendPushNotification(user.expo_push_token, payload);
+}
+
+// Patient shared one of their scans into this consultation's chat
+function scanShared(appt, scanLabel) {
+  notify.fireAndForget(async () => {
+    const { patientName } = await names(appt);
+    await inApp.createForDoctor(appt.doctor_id, {
+      type: "scan_shared",
+      title: `${patientName} shared a ${scanLabel} with you`,
+      message: "Open the case chat to view the scan and its AI analysis.",
+      appointmentId: appt._id,
+    });
+    await notify.emailDoctor(appt.doctor_id, "messages", {
+      subject: `${patientName} shared a ${scanLabel}`,
+      heading: "Scan shared with you",
+      lines: [`${patientName} shared a ${scanLabel} in your consultation chat.`, "Open your CureSense dashboard to view it."],
+    });
+  }, ctx(appt, "scan_shared"));
 }
 
 // ── Payments ─────────────────────────────────────────────────────────────────
@@ -187,6 +218,7 @@ function paymentRefunded(appt) {
 }
 
 module.exports = {
+  scanShared,
   appointmentApproved,
   appointmentRejected,
   newMessage,

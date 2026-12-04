@@ -8,13 +8,15 @@
 // =============================================================================
 const sharp = require("sharp");
 const { AppError }         = require("../utils/errors");
-const { canAccessPatient } = require("../middleware/auth");
+const { canSeeScan }       = require("./scanAccessService");
 const storage              = require("./storageService");
 const { renderPdf }        = require("./pdfService");
 const reportService        = require("./reportService");
 const { shortId }          = require("./reportPdf/layout");
 const { buildSessionReportHtml } = require("./reportPdf/sessionReport");
 const { buildImageReportHtml }   = require("./reportPdf/imageReport");
+const { buildPrescriptionHtml }  = require("./reportPdf/prescription");
+const prescriptionService        = require("./prescriptionService");
 const logger        = require("../utils/logger");
 const Report        = require("../models/Report");
 const ImageUpload   = require("../models/ImageUpload");
@@ -22,8 +24,12 @@ const Patient       = require("../models/Patient");
 const User          = require("../models/User");
 const Appointment   = require("../models/Appointment");
 const DoctorProfile = require("../models/DoctorProfile");
+const Session       = require("../models/Session");
+const Prescription  = require("../models/Prescription");
 
-const TEMPLATE_VERSION = 1;
+const TEMPLATE_VERSION = 4;
+const RX_TEMPLATE_VERSION = 1;
+const MAX_EMBEDDED_IMAGES = 12;
 const DISPOSITIONS = new Set(["attachment", "inline"]);
 const EMBEDDABLE   = new Set(["image/jpeg", "image/png", "image/webp"]);
 
@@ -61,15 +67,20 @@ async function downloadLink(ref, filename, disposition) {
   };
 }
 
-async function consultingDoctorName(appointmentId) {
-  if (!appointmentId) return "";
-  const appt = await Appointment.findById(appointmentId).select("doctor_id status").lean();
-  if (!appt || !["confirmed", "completed"].includes(appt.status)) return "";
-  const profile = await DoctorProfile.findById(appt.doctor_id).select("user_id specialty").populate("user_id", "name").lean();
+async function consultingDoctorName(appointment) {
+  if (!appointment || !["confirmed", "completed"].includes(appointment.status)) return "";
+  const profile = await DoctorProfile.findById(appointment.doctor_id).select("user_id specialty").populate("user_id", "name").lean();
   const name = profile?.user_id?.name;
   if (!name) return "";
   const full = /^dr\.?\s/i.test(name) ? name : `Dr. ${name}`;
   return profile.specialty ? `${full} (${profile.specialty})` : full;
+}
+
+// The stored image of a scan record (X-ray, or CT/MRI montage); documents have none
+function scanImageRef(record) {
+  if (record.upload_type === "ct_mri") return record.canvas_url || record.storage_url;
+  if (record.upload_type === "xray")   return record.storage_url;
+  return null;
 }
 
 // ── Session report ────────────────────────────────────────────────────────────
@@ -92,16 +103,44 @@ async function sessionReportPdf(reportId, user, { version, disposition } = {}) {
   let ref = cached === `s3:${key}` ? cached : null;
 
   if (!ref) {
-    const [patient, doctorName, scans] = await Promise.all([
-      Patient.findById(report.patient_id).select("name dob gender").lean(),
-      consultingDoctorName(report.appointment_id),
-      ImageUpload.find({ report_id: report._id, source: "post_session", deleted_at: null })
-        .select("upload_type status flagged_abnormal analysis_result createdAt").sort({ createdAt: 1 }).lean(),
+    const log = logger.child({ report_id: String(report._id) });
+    const appointment = await Appointment.findOne(report.appointment_id ? { _id: report.appointment_id } : { report_id: report._id })
+      .select("requested_slot status feedback test_uploads doctor_id").lean();
+
+    // Scans from the interview; the clinician copy also gets images sent in the consultation chat
+    const scanFilter = [{ report_id: report._id, source: "post_session" }];
+    if (audience === "doctor" && appointment) scanFilter.push({ appointment_id: appointment._id, source: "chat" });
+
+    const [patient, doctorName, scanRecords, session] = await Promise.all([
+      Patient.findById(report.patient_id)
+        .select("name dob gender contact medical_conditions allergies current_medications").lean(),
+      consultingDoctorName(appointment),
+      ImageUpload.find({ $or: scanFilter, deleted_at: null })
+        .select("upload_type status flagged_abnormal analysis_result createdAt source original_filename storage_url canvas_url")
+        .sort({ createdAt: 1 }).lean(),
+      audience === "doctor" ? Session.findById(report.session_id).select("transcript").lean() : null,
     ]);
+    const prescription = audience === "doctor" && appointment
+      ? await Prescription.findOne({ appointment_id: appointment._id, status: "active" }).lean()
+      : null;
+
+    // Embed images in order, up to a cap, so a very large case can't make a huge PDF
+    let budget = MAX_EMBEDDED_IMAGES;
+    const embedNext = (imageRef) => (budget-- > 0 ? embeddedImage(imageRef, log, 1000) : null);
+    const scans = await Promise.all(scanRecords.map(async (record) => ({
+      record, image: record.status === "complete" ? await embedNext(scanImageRef(record)) : null,
+    })));
+    const tests = audience === "doctor"
+      ? await Promise.all((appointment?.test_uploads || []).map(async (t) => ({
+          ...t, image: t.file_type === "image" ? await embedNext(t.file_url) : null,
+        })))
+      : [];
+
     const full = report.toObject();
     const html = buildSessionReportHtml({
       report: audience === "doctor" ? full : reportService.toPatientView(full),
-      audience, patient, doctorName, scans,
+      audience, patient, doctorName, appointment,
+      scans, tests, transcript: session?.transcript || [], prescription,
     });
     const pdf = await render(html, `CureSense · ${audience === "doctor" ? "Clinician copy" : "Patient copy"} · Report ${shortId(report._id)}`);
     ref = await store(key, pdf);
@@ -120,33 +159,18 @@ async function patientIdOf(userId) {
 
 async function loadAccessibleImage(id, user) {
   const record = await ImageUpload.findOne({ _id: id, deleted_at: null });
-  if (!record) throw new AppError("Upload not found", 404);
-  if (String(record.user_id) === String(user._id)) return record;
-
-  if (user.role === "doctor" || user.role === "admin") {
-    const patientId = await patientIdOf(record.user_id);
-    if (patientId && (await canAccessPatient(user, patientId))) return record;
-
-    // A chat image belongs to a consultation the doctor is handling
-    if (user.role === "doctor" && record.appointment_id) {
-      const profile = await DoctorProfile.findOne({ user_id: user._id }).select("_id").lean();
-      const handles = profile && (await Appointment.exists({
-        _id: record.appointment_id, doctor_id: profile._id, status: { $in: ["confirmed", "completed"] },
-      }));
-      if (handles) return record;
-    }
-  }
   // Same answer whether the upload doesn't exist or isn't theirs
-  throw new AppError("Upload not found", 404);
+  if (!record || !(await canSeeScan(record, user))) throw new AppError("Upload not found", 404);
+  return record;
 }
 
 // The stored image as a data: URI (Chrome renders offline), downscaled to keep PDFs small.
-async function embeddedImage(ref, log) {
+async function embeddedImage(ref, log, maxSize = 1400) {
   if (!storage.isRef(ref)) return null;
   try {
     const buf = await storage.getObjectBuffer(ref);
     if (!EMBEDDABLE.has(storage.sniffContentType(buf))) return null; // e.g. DICOM
-    const jpeg = await sharp(buf).rotate().resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true })
+    const jpeg = await sharp(buf).rotate().resize({ width: maxSize, height: maxSize, fit: "inside", withoutEnlargement: true })
       .jpeg({ quality: 82 }).toBuffer();
     return `data:image/jpeg;base64,${jpeg.toString("base64")}`;
   } catch (err) {
@@ -169,9 +193,7 @@ async function imageReportPdf(id, user, { disposition } = {}) {
 
   if (!ref) {
     const log = logger.child({ record_id: String(record._id) });
-    const imageRef = record.upload_type === "ct_mri" ? (record.canvas_url || record.storage_url)
-                   : record.upload_type === "xray"   ? record.storage_url
-                   : null;
+    const imageRef = scanImageRef(record);
     const [patient, imageDataUri] = await Promise.all([
       patientIdOf(record.user_id).then((pid) => (pid ? Patient.findById(pid).select("name dob gender").lean() : null)),
       embeddedImage(imageRef, log),
@@ -190,4 +212,30 @@ async function imageReportPdf(id, user, { disposition } = {}) {
   return downloadLink(ref, `CureSense-${IMAGE_FILE_LABEL[record.upload_type] || "Scan"}-Analysis-${fileDate(record.createdAt)}.pdf`, disposition);
 }
 
-module.exports = { sessionReportPdf, imageReportPdf, TEMPLATE_VERSION };
+// ── Prescription ──────────────────────────────────────────────────────────────
+// Each version is its own immutable document; superseded versions carry a
+// watermark, so the status is part of the cache key.
+
+// "Hassan Raheem" → "Hassan-Raheem" (ASCII only, safe in a download header)
+function filePart(text) {
+  return String(text || "").normalize("NFKD").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "Patient";
+}
+
+async function prescriptionPdf(id, user, { disposition } = {}) {
+  disposition = checkDisposition(disposition);
+  const rx  = await prescriptionService.loadAccessiblePrescription(id, user);
+  const key = `prescriptions/${rx._id}/${rx.status}-t${RX_TEMPLATE_VERSION}.pdf`;
+
+  const cached = (await Prescription.findById(rx._id).select("+pdf_file").lean())?.pdf_file;
+  let ref = cached === `s3:${key}` ? cached : null;
+  if (!ref) {
+    const pdf = await render(buildPrescriptionHtml(rx.toObject()), `${rx.rx_number} · v${rx.version} · CureSense`);
+    ref = await store(key, pdf);
+    await Prescription.updateOne({ _id: rx._id }, { $set: { pdf_file: ref } });
+  }
+
+  const name = `Prescription_${filePart(rx.snapshot?.patient?.name)}_${fileDate(rx.issued_at)}${rx.version > 1 ? `_v${rx.version}` : ""}.pdf`;
+  return downloadLink(ref, name, disposition);
+}
+
+module.exports = { sessionReportPdf, imageReportPdf, prescriptionPdf, TEMPLATE_VERSION };

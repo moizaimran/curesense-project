@@ -89,21 +89,27 @@ async function listImages(userId) {
 
 async function listPatientImages(patientId, user) {
   const Patient = require("../models/Patient");
+  const { doctorProfileIdOf, doctorScanFilter } = require("./scanAccessService");
 
   if (!(await canAccessPatient(user, patientId))) throw new AppError("Access denied", 403);
 
   const patient = await Patient.findById(patientId).select("user_id");
   if (!patient) throw new AppError("Patient not found", 404);
+  const patientUser = await require("../models/User").findOne({ patient_id: patientId }).select("_id").lean();
+  const patientUserId = patientUser?._id || patient.user_id;
+
+  // Doctors only see scans from their own consultations or shared with them
+  const filter = user.role === "admin"
+    ? { user_id: patientUserId, deleted_at: null }
+    : await doctorScanFilter(await doctorProfileIdOf(user), patientId, patientUserId);
 
   const records = await ImageUpload
-    .find({ user_id: patient.user_id, deleted_at: null })
+    .find(filter)
     .sort({ createdAt: -1 })
     .limit(20)
-    .select("-storage_url -zip_url -canvas_url -__v");
+    .select("-storage_url -zip_url -canvas_url -shared_with -__v");
   return records.map(_formatRecord);
 }
-
-// ── Status / result ───────────────────────────────────────────────────────────
 
 async function getImageStatus(id, userId) {
   const record = await ImageUpload.findOne({ _id: id, user_id: userId, deleted_at: null });
@@ -125,6 +131,8 @@ async function deleteImage(id, userId) {
 function _formatRecord(r) {
   return {
     id:                   r._id,
+    // Only present for the owner's own listings (doctor listings exclude shared_with)
+    ...(r.shared_with ? { shared_with: require("./messagingService").activeShares(r) } : {}),
     status:               r.status,
     upload_type:          r.upload_type,
     original_filename:    r.original_filename,
@@ -400,24 +408,27 @@ async function _runSessionImageBackground({
       }
     }
 
-    // 5. Notify the assigned doctor (if any)
+    // 5. Notify the doctor of the consultation this report was booked with (if approved)
     try {
-      const PatientDoctorAssignment = require("../models/PatientDoctorAssignment");
-      const DoctorProfile           = require("../models/DoctorProfile");
-      const { notifyUser }          = require("./notificationService");
+      const Appointment   = require("../models/Appointment");
+      const Report        = require("../models/Report");
+      const DoctorProfile = require("../models/DoctorProfile");
+      const { notifyUser } = require("./notificationService");
 
-      const assignment = await PatientDoctorAssignment
-        .findOne({ patient_id: patientId, status: "active" })
-        .select("doctor_id");
-      if (assignment) {
-        const profile = await DoctorProfile.findById(assignment.doctor_id).select("user_id");
+      const report = await Report.findById(reportId).select("appointment_id").lean();
+      const appointment = await Appointment.findOne({
+        $or: [{ report_id: reportId }, ...(report?.appointment_id ? [{ _id: report.appointment_id }] : [])],
+        status: { $in: ["confirmed", "completed"] },
+      }).select("doctor_id").lean();
+      if (appointment) {
+        const profile = await DoctorProfile.findById(appointment.doctor_id).select("user_id");
         if (profile?.user_id) {
           await notifyUser(profile.user_id, {
             title: "Patient uploaded a scan",
             body:  result.status === "complete"
               ? "AI analysis + clinical correlation ready to review"
               : "Scan received — AI analysis unavailable",
-            data: { report_id: reportId.toString() },
+            data: { appointment_id: String(appointment._id), report_id: reportId.toString() },
           });
         }
       }
@@ -528,7 +539,7 @@ function startChatImageBackground(opts) {
 
 async function _runChatImageBackground({
   recordId, fileBase64, uploadType, mimeType, filename,
-  appointmentId, queryMessageId, doctorProfileId,
+  appointmentId, queryMessageId, doctorProfileId, sender = "patient",
 }) {
   const log = logger.child({ record_id: recordId.toString(), source: "chat", upload_type: uploadType });
 
@@ -536,6 +547,7 @@ async function _runChatImageBackground({
   const Appointment          = require("../models/Appointment");
   const DoctorProfile        = require("../models/DoctorProfile");
   const { notifyUser }       = require("./notificationService");
+  const live = () => require("./messagingService").publishMessageUpdate(appointmentId, queryMessageId).catch(() => {});
 
   try {
     // 1. Store the file
@@ -548,6 +560,7 @@ async function _runChatImageBackground({
         { _id: appointmentId, "queries._id": queryMessageId },
         { $set: { "queries.$.attachment_url": fileRef } }
       );
+      await live();
     }
 
     // 3. Run AI analysis
@@ -577,9 +590,10 @@ async function _runChatImageBackground({
         "queries.$.attachment_status": attachmentStatus,
       }}
     );
+    await live();
 
-    // 6. Notify the doctor
-    if (doctorProfileId) {
+    // 6. Notify the doctor about an image the patient sent
+    if (doctorProfileId && sender === "patient") {
       const profile = await DoctorProfile.findById(doctorProfileId).select("user_id");
       if (profile?.user_id) {
         await notifyUser(profile.user_id, {
@@ -605,6 +619,7 @@ async function _runChatImageBackground({
       { _id: appointmentId, "queries._id": queryMessageId },
       { $set: { "queries.$.attachment_status": "failed" } }
     ).catch(() => {});
+    await live();
   }
 }
 

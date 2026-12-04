@@ -25,6 +25,19 @@ const ImageUploadSchema = new mongoose.Schema(
     flagged_abnormal:  { type: Boolean, default: false },
     error_message:     { type: String, default: "" },
     deleted_at:        { type: Date, default: null, index: true },
+    // Doctors the patient explicitly shared this scan with (one entry per appointment).
+    // Only an entry with revoked_at null grants access.
+    shared_with: {
+      type: [{
+        _id:            false,
+        appointment_id: { type: mongoose.Schema.Types.ObjectId, ref: "Appointment", required: true },
+        doctor_id:      { type: mongoose.Schema.Types.ObjectId, ref: "DoctorProfile", required: true },
+        message_id:     { type: mongoose.Schema.Types.ObjectId, default: null },
+        shared_at:      { type: Date, default: Date.now },
+        revoked_at:     { type: Date, default: null },
+      }],
+      default: [],
+    },
     // Generated analysis-report PDF cached in S3 ("s3:<key>")
     pdf_report:        { type: String, default: null, select: false },
 

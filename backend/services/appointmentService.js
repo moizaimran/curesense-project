@@ -13,12 +13,11 @@ const paymentService          = require("./paymentService");
 const activity                = require("./activityNotifications");
 const storage                 = require("./storageService");
 
-const QUERY_MAX_CHARS    = 2000;
 const TEST_UPLOAD_MAX_MB = 15;
 
 // Allowed keys for doctor feedback — prevents arbitrary data being stored
 const FEEDBACK_ALLOWED_KEYS = new Set([
-  "diagnosis", "notes", "tests_requested",
+  "diagnosis", "notes", "recommendation", "tests_requested",
   "follow_up_date", "prescription", "referral",
 ]);
 
@@ -201,7 +200,11 @@ async function getMyAppointments(user, query) {
   if (query.status) filter.status = query.status;
 
   return Appointment.find(filter)
-    .populate("doctor_id", "specialty hospital_clinic location contact")
+    .populate({
+      path: "doctor_id",
+      select: "specialty hospital_clinic location contact user_id profile_photo_url",
+      populate: { path: "user_id", select: "name" },
+    })
     .sort({ "requested_slot.date": -1 });
 }
 
@@ -366,106 +369,14 @@ async function getPatientAppointmentHistory(patientId, query, user) {
 
 // ── POST /api/appointments/:id/queries ───────────────────────────────────────
 
+// Consultation chat lives in services/messagingService.js (access rules,
+// duplicate protection, read receipts, live updates).
 async function addQuery(appointmentId, body, user) {
-  const { message, file_base64, mime_type, original_filename } = body;
-
-  // Must have at least a message or a file
-  if (!message?.trim() && !file_base64)
-    throw new AppError("message or file_base64 is required", 400);
-  if (message?.trim() && message.length > QUERY_MAX_CHARS)
-    throw new AppError(`message must be ${QUERY_MAX_CHARS} characters or fewer`, 400);
-
-  const appointment = await Appointment.findById(appointmentId);
-  if (!appointment) throw new AppError("Appointment not found", 404);
-
-  let sender;
-  if (user.role === "patient") {
-    if (appointment.patient_id.toString() !== user.patient_id?.toString())
-      throw new AppError("Access denied", 403);
-    sender = "patient";
-  } else if (user.role === "doctor") {
-    if (!(await canAccessPatient(user, appointment.patient_id))) throw new AppError("Access denied", 403);
-    sender = "doctor";
-  } else {
-    throw new AppError("Access denied", 403);
-  }
-
-  // ── Image attachment path ─────────────────────────────────────────────────
-  if (file_base64) {
-    const BLOCKED_FOR_IMAGES = new Set(["cancelled", "rejected", "no_show"]);
-    if (BLOCKED_FOR_IMAGES.has(appointment.status))
-      throw new AppError(`Cannot send images on a ${appointment.status} appointment`, 422);
-    const imageService = require("./imageService");
-
-    // Create ImageUpload record (validates file type + size, throws AppError if invalid)
-    const imageRecord = await imageService.createChatImageRecord({
-      userId:        user._id,
-      appointmentId,
-      fileBase64:    file_base64,
-      mimeType:      mime_type,
-      filename:      original_filename,
-    });
-
-    // Create the query message with attachment_status: "analyzing"
-    const queryDoc = {
-      sender,
-      message:           message?.trim() || "",
-      attachment_status: "analyzing",
-      image_upload_id:   imageRecord._id,
-      created_at:        new Date(),
-      read:              false,
-    };
-    const pushUpdate = { $push: { queries: queryDoc } };
-    if (sender === "patient") pushUpdate.$set = { has_unread_patient_query: true };
-
-    const updated   = await Appointment.findByIdAndUpdate(appointmentId, pushUpdate, { new: true });
-    const lastQuery = updated.queries[updated.queries.length - 1];
-
-    // Fire background: S3 upload + MedGemma + update message + notify doctor
-    imageService.startChatImageBackground({
-      recordId:       imageRecord._id,
-      fileBase64:     file_base64,
-      uploadType:     imageRecord.upload_type,
-      mimeType:       mime_type,
-      filename:       original_filename || "chat-image",
-      appointmentId,
-      queryMessageId: lastQuery._id,
-      doctorProfileId: appointment.doctor_id,
-    });
-
-    activity.newMessage(appointment, sender);
-    return { query: lastQuery, has_unread_patient_query: updated.has_unread_patient_query };
-  }
-
-  // ── Text-only path (original behaviour) ──────────────────────────────────
-  const update = {
-    $push: { queries: { sender, message: message.trim(), created_at: new Date(), read: false } },
-  };
-  if (sender === "patient") update.$set = { has_unread_patient_query: true };
-
-  const updated   = await Appointment.findByIdAndUpdate(appointmentId, update, { new: true });
-  const lastQuery = updated.queries[updated.queries.length - 1];
-  activity.newMessage(appointment, sender);
-  return { query: lastQuery, has_unread_patient_query: updated.has_unread_patient_query };
+  return require("./messagingService").sendMessage(appointmentId, body, user);
 }
 
-// ── PATCH /api/appointments/:id/queries/read ─────────────────────────────────
-
-async function markQueriesRead(appointmentId, userId) {
-  const profile = await DoctorProfile.findOne({ user_id: userId }).select("_id");
-  if (!profile) throw new AppError("Doctor profile not found", 404);
-
-  const appointment = await Appointment.findById(appointmentId);
-  if (!appointment) throw new AppError("Appointment not found", 404);
-  if (appointment.doctor_id.toString() !== profile._id.toString())
-    throw new AppError("Access denied", 403);
-
-  await Appointment.updateOne(
-    { _id: appointmentId },
-    { $set: { has_unread_patient_query: false, "queries.$[msg].read": true } },
-    { arrayFilters: [{ "msg.sender": "patient", "msg.read": false }] }
-  );
-  return { message: "Queries marked as read" };
+async function markQueriesRead(appointmentId, user) {
+  return require("./messagingService").markRead(appointmentId, user);
 }
 
 // ── POST /api/appointments/:id/feedback ──────────────────────────────────────
