@@ -25,6 +25,7 @@ const DoctorSignup = () => {
     const [selfieData,   setSelfieData]   = useState(null); // { selfie_url, similarity, confidence_band }
     const [showCamera,   setShowCamera]   = useState(false);
     const [cameraError,  setCameraError]  = useState(null);
+    const [cameraReady,  setCameraReady]  = useState(false);
 
     const handleCnicUpload = (e) => {
         const file = e.target.files?.[0];
@@ -66,7 +67,11 @@ const DoctorSignup = () => {
             if (result.confidence_band === "no_match") {
                 setSelfieScan({
                     status: "error",
-                    error:  `Face doesn't match your CNIC (${result.similarity}% similarity). Please take a clearer selfie facing the camera directly.`,
+                    error:  result.reason === "no_face_in_selfie"
+                        ? "We couldn't find a face in your selfie. Face the camera in good light, with your whole face in the frame, and try again."
+                        : result.reason === "no_face_in_cnic"
+                        ? "We couldn't find a face on your CNIC photo. Please re-upload a clearer photo of your CNIC."
+                        : `Face doesn't match your CNIC (${result.similarity}% similarity). Please take a clearer selfie facing the camera directly.`,
                 });
                 setSelfieData(null);
             } else {
@@ -78,17 +83,25 @@ const DoctorSignup = () => {
         }
     };
 
+    const CAMERA_ERRORS = {
+        NotAllowedError:  "Camera access was blocked. Allow camera access for this site in your browser settings, then try again.",
+        NotFoundError:    "No camera was found on this device.",
+        NotReadableError: "Your camera is being used by another app (for example Zoom or FaceTime). Close it and try again.",
+    };
+
     const openCamera = async () => {
         setCameraError(null);
+        setCameraReady(false);
         setShowCamera(true);
         try {
             const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
             streamRef.current = stream;
             if (videoRef.current) {
                 videoRef.current.srcObject = stream;
+                videoRef.current.play().catch(() => {});
             }
-        } catch {
-            setCameraError("Camera access denied. Please allow camera permissions or upload a photo instead.");
+        } catch (err) {
+            setCameraError(CAMERA_ERRORS[err?.name] || "Couldn't start the camera. Please check your camera and try again.");
         }
     };
 
@@ -101,13 +114,31 @@ const DoctorSignup = () => {
         setCameraError(null);
     };
 
+    // Average brightness (0–255) of a small copy of the frame
+    const frameBrightness = (canvas) => {
+        const probe = document.createElement("canvas");
+        probe.width = 32;
+        probe.height = 24;
+        const ctx = probe.getContext("2d");
+        ctx.drawImage(canvas, 0, 0, probe.width, probe.height);
+        const { data } = ctx.getImageData(0, 0, probe.width, probe.height);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 4) sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        return sum / (data.length / 4);
+    };
+
     const capturePhoto = () => {
         const video  = videoRef.current;
         const canvas = canvasRef.current;
-        if (!video || !canvas) return;
+        if (!video || !canvas || !video.videoWidth) return;
         canvas.width  = video.videoWidth;
         canvas.height = video.videoHeight;
         canvas.getContext("2d").drawImage(video, 0, 0);
+        // A black frame means the camera isn't delivering a picture (covered, still starting, or busy)
+        if (frameBrightness(canvas) < 12) {
+            setCameraError("The photo came out black. Make sure your camera isn't covered and your face is well lit, then try again.");
+            return;
+        }
         const base64 = canvas.toDataURL("image/jpeg", 0.9).split(",")[1];
         closeCamera();
         runSelfieVerify(base64);
@@ -419,6 +450,7 @@ const DoctorSignup = () => {
                                     autoPlay
                                     playsInline
                                     muted
+                                    onPlaying={() => setCameraReady(true)}
                                     className="w-full h-full object-cover"
                                     style={{ transform: "scaleX(-1)" }}
                                 />
@@ -428,9 +460,9 @@ const DoctorSignup = () => {
                                     className="flex-1 py-2.5 border border-gray-300 rounded-xl text-gray-700 text-sm font-medium hover:bg-gray-50">
                                     Cancel
                                 </button>
-                                <button onClick={capturePhoto}
-                                    className="flex-1 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700">
-                                    Capture Photo
+                                <button onClick={capturePhoto} disabled={!cameraReady}
+                                    className="flex-1 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-50">
+                                    {cameraReady ? "Capture Photo" : "Starting camera…"}
                                 </button>
                             </div>
                         </>
