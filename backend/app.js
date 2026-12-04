@@ -7,9 +7,12 @@
 // =============================================================================
 const express        = require("express");
 const cors           = require("cors");
+const helmet         = require("helmet");
 const requestLogger  = require("./middleware/requestLogger");
+const { rejectMongoOperators } = require("./middleware/sanitize");
 
 const authRoutes        = require("./routes/authRoutes");
+const authPages         = require("./routes/authPages");
 const patientRoutes     = require("./routes/patientRoutes");
 const sessionRoutes     = require("./routes/sessionRoutes");
 const reportRoutes      = require("./routes/reportRoutes");
@@ -25,7 +28,24 @@ const app = express();
 // ── Global middleware ─────────────────────────────────────────────────────────
 app.disable("x-powered-by");       // don't advertise Express version to attackers
 app.use(requestLogger);             // structured request logging + req.id + req.log
-app.use(cors());
+app.use(helmet());                  // security headers (CSP, nosniff, frame-ancestors, referrer policy…)
+
+// Browser origins allowed to call the API with credentials (the web portal's
+// refresh-token cookie). Set CORS_ORIGINS (comma-separated) for production.
+// Requests without an Origin header (mobile app, webhooks, curl) aren't affected.
+const allowedOrigins = (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || "")
+  .split(",").map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean);
+const DEV_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{1,5})?$/;
+app.use(cors({
+  credentials: true,
+  origin(origin, cb) {
+    const ok = !origin
+      || allowedOrigins.includes(origin)
+      || (process.env.NODE_ENV !== "production" && DEV_ORIGIN.test(origin));
+    cb(null, ok);
+  },
+}));
+
 app.use(express.json({
   limit: "200mb",
   // Capture raw body only for the Safepay webhook so we can verify its HMAC signature.
@@ -33,8 +53,11 @@ app.use(express.json({
     if (req.url.includes("/safepay/webhook")) req.rawBody = buf;
   },
 }));
+app.use(rejectMongoOperators);
 
 // ── Routes ────────────────────────────────────────────────────────────────────
+// Pages opened from verification / password-reset emails (HTML forms)
+app.use("/auth", express.urlencoded({ extended: false, limit: "10kb" }), authPages);
 app.use("/api/auth",         authRoutes);
 app.use("/api/patients",     patientRoutes);
 app.use("/api/sessions",     sessionRoutes);

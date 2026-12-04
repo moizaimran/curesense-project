@@ -27,7 +27,7 @@ async function googlePatient() {
     _id: uid, name: "Google User", email: "g@test.com", role: "patient",
     patient_id: patient._id, is_verified: true, provider_uid: uid.toString(),
   });
-  return { patient, token: jwt.sign({ id: uid }, process.env.JWT_SECRET) };
+  return { patient, token: jwt.sign({ sub: String(uid), tv: 0 }, process.env.JWT_SECRET) };
 }
 
 describe("PATCH /api/patients/:id — complete profile", () => {

@@ -13,7 +13,7 @@
 //                 60 requests / 15 min / IP
 //                 Loose enough for normal use, tight enough to cap AI spend.
 // =============================================================================
-const rateLimit = require("express-rate-limit");
+const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
 const isTest = process.env.NODE_ENV === "test";
 
@@ -35,4 +35,31 @@ const writeLimiter = rateLimit({
   skip:             () => isTest,
 });
 
-module.exports = { authLimiter, writeLimiter };
+// Emails sent per address (verification / password reset), so one inbox can't be
+// flooded even from many IPs. Falls back to the IP when no email is given.
+const emailLimiter = rateLimit({
+  windowMs:         60 * 60 * 1000, // 1 hour
+  max:              5,
+  standardHeaders:  true,
+  legacyHeaders:    false,
+  keyGenerator:     (req) => {
+    const email = req.body?.email;
+    return typeof email === "string" && email.trim()
+      ? `email:${email.toLowerCase().trim()}`
+      : ipKeyGenerator(req.ip);
+  },
+  message:          { error: "Too many emails requested for this address — please try again in an hour." },
+  skip:             () => isTest,
+});
+
+// Silent token refresh — every open tab refreshes every 15 minutes.
+const refreshLimiter = rateLimit({
+  windowMs:         15 * 60 * 1000,
+  max:              120,
+  standardHeaders:  true,
+  legacyHeaders:    false,
+  message:          { error: "Too many requests — please try again shortly." },
+  skip:             () => isTest,
+});
+
+module.exports = { authLimiter, writeLimiter, emailLimiter, refreshLimiter };

@@ -27,7 +27,7 @@ beforeAll(async () => await connect());
 afterAll(async () => await closeDatabase());
 afterEach(async () => await clearDatabase());
 
-const token = (id) => jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "1d" });
+const token = (id) => jwt.sign({ sub: String(id), tv: 0 }, process.env.JWT_SECRET, { expiresIn: "1d" });
 
 async function makeAdmin() {
   const _id = new mongoose.Types.ObjectId();

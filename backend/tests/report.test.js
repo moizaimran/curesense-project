@@ -22,7 +22,7 @@ beforeAll(async () => await connect());
 afterAll(async () => await closeDatabase());
 afterEach(async () => await clearDatabase());
 
-const tokenFor = (id) => jwt.sign({ id }, process.env.JWT_SECRET);
+const tokenFor = (id) => jwt.sign({ sub: String(id), tv: 0 }, process.env.JWT_SECRET);
 
 async function seed() {
   const pid = new mongoose.Types.ObjectId();

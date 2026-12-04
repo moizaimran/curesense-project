@@ -26,7 +26,7 @@ beforeAll(async () => await connect());
 afterAll(async () => await closeDatabase());
 afterEach(async () => { await clearDatabase(); jest.clearAllMocks(); });
 
-const auth = (id) => `Bearer ${jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "1d" })}`;
+const auth = (id) => `Bearer ${jwt.sign({ sub: String(id), tv: 0 }, process.env.JWT_SECRET, { expiresIn: "1d" })}`;
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]).toString("base64");
 const PDF = Buffer.concat([Buffer.from("%PDF-1.4"), Buffer.alloc(32)]).toString("base64");
 

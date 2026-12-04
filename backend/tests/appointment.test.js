@@ -28,7 +28,7 @@ const Report                  = require("../models/Report");
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const makeToken = (userId) =>
-  jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: "1d" });
+  jwt.sign({ sub: String(userId), tv: 0 }, process.env.JWT_SECRET, { expiresIn: "1d" });
 
 // Create a minimal confirmed appointment with supporting fixtures.
 // Returns all created documents so tests can reference them.

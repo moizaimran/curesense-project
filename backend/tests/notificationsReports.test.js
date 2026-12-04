@@ -28,7 +28,7 @@ afterAll(async () => await closeDatabase());
 beforeEach(() => jest.spyOn(emailService, "sendNotificationEmail").mockResolvedValue());
 afterEach(async () => { await clearDatabase(); jest.restoreAllMocks(); });
 
-const auth  = (id) => `Bearer ${jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "1d" })}`;
+const auth  = (id) => `Bearer ${jwt.sign({ sub: String(id), tv: 0 }, process.env.JWT_SECRET, { expiresIn: "1d" })}`;
 const flush = () => new Promise((r) => setTimeout(r, 500)); // background notifications; generous under parallel load
 
 let seq = 0;

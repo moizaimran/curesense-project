@@ -31,7 +31,7 @@ const Appointment        = require("../models/Appointment");
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const makeToken = (userId) =>
-  jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: "1d" });
+  jwt.sign({ sub: String(userId), tv: 0 }, process.env.JWT_SECRET, { expiresIn: "1d" });
 
 const VALID_DOCTOR_BODY = {
   firstName:               "Amina",
@@ -228,11 +228,9 @@ describe("PATCH /api/doctors/admin/:id/verify", () => {
     expect(updated.verified_at).not.toBeNull();
   });
 
-  test("approval sets User.is_verified in MongoDB; Firebase account is already enabled from registration", async () => {
-    const { getAuth } = require("firebase-admin/auth");
+  test("approval sets User.is_verified in MongoDB", async () => {
     const { token: adminToken } = await createAdminUser();
     const { user, profile } = await createDoctorDirect("pending", "7");
-    getAuth().updateUser.mockClear();
 
     const res = await request(app)
       .patch(`/api/doctors/admin/${profile._id}/verify`)
@@ -240,8 +238,6 @@ describe("PATCH /api/doctors/admin/:id/verify", () => {
       .send({ decision: "approve" });
 
     expect(res.status).toBe(200);
-    // Firebase account was created enabled — admin approval only updates MongoDB, no Firebase call needed.
-    expect(getAuth().updateUser).not.toHaveBeenCalled();
     expect((await User.findById(user._id)).is_verified).toBe(true);
   });
 

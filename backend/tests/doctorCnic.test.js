@@ -13,7 +13,6 @@
 //  · POST /api/doctors/verify-cnic: 400 when body missing cnic_image_base64.
 //
 // External deps mocked:
-//  · firebase-admin/* — via jest.config.js moduleNameMapper stubs
 //  · emailService — all five functions
 //  · textractService.extractCnicFields — GPT-4o Vision
 //  · cloudinary.uploader.upload — Cloudinary
@@ -82,7 +81,7 @@ const { extractCnicFields } = require("../services/textractService");
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const makeToken = (userId) =>
-  jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: "1d" });
+  jwt.sign({ sub: String(userId), tv: 0 }, process.env.JWT_SECRET, { expiresIn: "1d" });
 
 const BASE_DOCTOR_BODY = {
   firstName:               "Hassan",

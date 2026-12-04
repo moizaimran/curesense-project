@@ -4,32 +4,34 @@
 const express  = require("express");
 const router   = express.Router();
 const {
-  register, verifyEmail, resendOTP,
+  register, login, refresh, logout,
+  resendVerification,
   googleAuth,
-  forgotPassword,
+  forgotPassword, changePassword,
   createStaff, assignPatient,
   getMe, updateMe,
   getNotificationPrefs, updateNotificationPrefs,
   listStaff, getSettings, updateSettings,
   registerPushToken,
-  passwordChanged,
   setMyPhoto, removeMyPhoto,
 } = require("../controllers/authController");
 const { protect, authorize } = require("../middleware/auth");
-const { authLimiter }        = require("../middleware/rateLimiter");
+const { authLimiter, emailLimiter, refreshLimiter } = require("../middleware/rateLimiter");
 
 // ── Registration + email verification ────────────────────────────────────────
-router.post("/register",     authLimiter, register);
-router.post("/verify-email", authLimiter, verifyEmail);
-router.post("/resend-otp",   authLimiter, resendOTP);
+// The emailed link itself is handled by routes/authPages.js (/auth/verify-email).
+router.post("/register",            authLimiter, register);
+router.post("/resend-verification", authLimiter, emailLimiter, resendVerification);
 
-// ── Google OAuth ──────────────────────────────────────────────────────────────
-// /login removed — clients use Firebase Client SDK to sign in and send ID tokens
-router.post("/google", authLimiter, googleAuth);
+// ── Sessions ──────────────────────────────────────────────────────────────────
+router.post("/login",   authLimiter, login);
+router.post("/google",  authLimiter, googleAuth);
+router.post("/refresh", refreshLimiter, refresh);
+router.post("/logout",  refreshLimiter, logout);
 
 // ── Forgot password ───────────────────────────────────────────────────────────
-// Reset is handled end-to-end by Firebase; verify-reset-otp and reset-password removed
-router.post("/forgot-password", authLimiter, forgotPassword);
+// The emailed reset link is handled by routes/authPages.js (/auth/reset-password).
+router.post("/forgot-password", authLimiter, emailLimiter, forgotPassword);
 
 // ── Current user — any authenticated role ─────────────────────────────────────
 router.get("/me",           protect, getMe);
@@ -40,8 +42,8 @@ router.patch("/push-token", protect, registerPushToken);
 // Profile photo for any role (base64 JSON body; see services/photoService.js)
 router.put("/me/photo",    protect, setMyPhoto);
 router.delete("/me/photo", protect, removeMyPhoto);
-// Called by the app right after a password change in Settings → security alert email
-router.post("/me/password-changed", authLimiter, protect, passwordChanged);
+// Change password (Settings) — signs out other devices, returns a new session
+router.post("/me/password", authLimiter, protect, changePassword);
 
 // ── Admin-only ────────────────────────────────────────────────────────────────
 router.post("/staff",     protect, authorize("admin"), createStaff);

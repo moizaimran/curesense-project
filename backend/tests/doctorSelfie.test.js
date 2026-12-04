@@ -16,7 +16,6 @@
 //  · POST /api/doctors/register: saves selfie_url + score + band to DoctorProfile
 //
 // External deps mocked:
-//  · firebase-admin/* — via jest.config.js moduleNameMapper stubs
 //  · emailService — all five functions
 //  · textractService.extractCnicFields — GPT-4o Vision
 //  · cloudinary.uploader.upload — Cloudinary
@@ -84,7 +83,7 @@ const User               = require("../models/User");
 const DoctorProfile      = require("../models/DoctorProfile");
 const DoctorAvailability = require("../models/DoctorAvailability");
 
-const makeToken = (userId) => jwt.sign({ id: userId }, process.env.JWT_SECRET, { expiresIn: "1d" });
+const makeToken = (userId) => jwt.sign({ sub: String(userId), tv: 0 }, process.env.JWT_SECRET, { expiresIn: "1d" });
 
 const BASE_DOCTOR_BODY = {
   firstName:               "Hassan",
