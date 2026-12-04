@@ -23,6 +23,7 @@ const {
   adminVerifyDoctor,
   getDashboardSummary,
   extractCnic,
+  verifySelfie,
   verifyPmdc,
   resendVerification,
 } = require("../controllers/doctorController");
@@ -39,7 +40,9 @@ router.get("/",          searchDoctors);
 router.get("/specialties", getSpecialties);   // public; must stay above "/:id"
 
 // ── CNIC extraction via GPT-4o Vision (doctor during registration) ───────────
-router.post("/verify-cnic",           authLimiter, extractCnic);
+router.post("/verify-cnic",   authLimiter, extractCnic);
+// ── Selfie face comparison vs CNIC via AWS Rekognition ───────────────────────
+router.post("/verify-selfie", authLimiter, verifySelfie);
 // ── Resend email verification link ───────────────────────────────────────────
 router.post("/resend-verification",   authLimiter, resendVerification);
 // ── PMDC lookup + fuzzy match (call after /verify-cnic) ──────────────────────

@@ -292,8 +292,8 @@ async function createSafepaySession(appointmentId, user, { redirect_url, cancel_
   // PKR → paisa (1 PKR = 100 paisa)
   const amountPaisa = Math.round(appointment.payment.amount) * 100;
 
-  const trackerToken = await safepay.createTracker(amountPaisa);
-  const url = safepay.checkoutUrl(trackerToken, {
+  const { token: trackerToken, tbt } = await safepay.createTracker(amountPaisa);
+  const url = safepay.checkoutUrl(trackerToken, tbt, {
     redirectUrl: redirect_url,
     cancelUrl:   cancel_url,
   });
@@ -306,6 +306,75 @@ async function createSafepaySession(appointmentId, user, { redirect_url, cancel_
   await appointment.save();
 
   return { checkout_url: url, tracker_token: trackerToken };
+}
+
+// GET /api/appointments/:id/payment/safepay/status  (patient)
+// Polls Safepay reporter directly to check if the tracker is paid, then updates
+// the appointment. Used as a fallback when the webhook hasn't fired yet.
+async function verifySafepayPayment(appointmentId, user) {
+  const safepay = require("../config/safepay");
+  if (!safepay.SAFEPAY_SECRET)
+    throw new AppError("Safepay is not configured on this server", 501);
+
+  const appointment = await Appointment.findById(appointmentId);
+  if (!appointment) throw new AppError("Appointment not found", 404);
+  if (String(appointment.patient_id) !== String(user.patient_id)) throw new AppError("Access denied", 403);
+
+  const p = appointment.payment;
+  if (!p?.required) throw new AppError("No payment required for this appointment", 409);
+  if (p.status === "paid" || p.status === "verified") return { payment: p };
+
+  const trackerToken = p.gateway_ref;
+  if (!trackerToken) throw new AppError("No Safepay tracker found for this appointment", 409);
+
+  // Create a fresh TBT to query the reporter
+  const { Safepay: SafepayClient } = require("@sfpy/node-core");
+  const sfpyClient = new SafepayClient(safepay.SAFEPAY_SECRET, {
+    host: "https://sandbox.api.getsafepay.com",
+    authType: "secret",
+  });
+  const passportResp = await sfpyClient.client.passport.create({});
+  const tbt = passportResp.data;
+
+  const https = require("https");
+  const trackerData = await new Promise((resolve, reject) => {
+    const req = https.request({
+      hostname: "sandbox.api.getsafepay.com",
+      path: `/reporter/api/v1/payments/${trackerToken}`,
+      method: "GET",
+      headers: { Authorization: `Bearer ${tbt}` },
+    }, res => {
+      let body = "";
+      res.on("data", d => (body += d));
+      res.on("end", () => resolve({ status: res.statusCode, body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+
+  if (trackerData.status !== 200)
+    throw new AppError("Could not verify payment with Safepay", 502);
+
+  const parsed = JSON.parse(trackerData.body);
+  const state  = parsed?.data?.state || "";
+  const txn    = parsed?.data?.transaction || {};
+
+  // States that mean the payment is complete
+  const PAID_STATES = ["TRACKER_AUTHORIZED", "TRACKER_ENDED", "PAID"];
+  if (!PAID_STATES.includes(state))
+    return { payment: p, safepay_state: state, confirmed: false };
+
+  // Update appointment as paid
+  Object.assign(p, {
+    status:           "paid",
+    paid_at:          new Date(),
+    card_brand:       txn?.card?.scheme    || "",
+    card_last4:       txn?.card?.last_four || "",
+    rejection_reason: "",
+  });
+  await appointment.save();
+  activity.cardPaymentReceived(appointment);
+  return { payment: p, safepay_state: state, confirmed: true };
 }
 
 // POST /api/payments/safepay/webhook  (called by Safepay — no user auth)
@@ -349,6 +418,7 @@ module.exports = {
   getPaymentAccounts,
   adminPaymentDecision,
   createSafepaySession,
+  verifySafepayPayment,
   handleSafepayWebhook,
   _internal: { luhnValid, SANDBOX_CARDS },
 };

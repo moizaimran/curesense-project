@@ -74,6 +74,15 @@ const DoctorProfileSchema = new mongoose.Schema(
     // URL of CNIC image uploaded during registration (stored in Cloudinary)
     cnic_image_url: { type: String, default: "" },
 
+    // Selfie captured during registration — compared against CNIC via Rekognition
+    selfie_url:            { type: String, default: "" },
+    face_similarity_score: { type: Number, default: null },
+    face_confidence_band: {
+      type:    String,
+      enum:    ["high", "medium", "no_match", null],
+      default: null,
+    },
+
     // Public profile photo (Cloudinary, 400×400). "" = show initials/placeholder.
     profile_photo_url: { type: String, default: "" },
 
