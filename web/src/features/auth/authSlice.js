@@ -1,29 +1,26 @@
 // =============================================================================
 // web/src/features/auth/authSlice.js
-// Stores the signed-in user and their Firebase ID token.
-// Both are persisted in localStorage so they survive a page refresh; the token is
-// replaced via tokenRefreshed whenever the Firebase SDK refreshes it (hourly).
+// Stores the signed-in user and their access token.
+// The token lives in memory only (never localStorage, so an injected script
+// can't lift it from storage). On page load main.jsx restores it from the
+// httpOnly refresh cookie; the user is kept in localStorage only for display.
 // =============================================================================
 import { createSlice } from "@reduxjs/toolkit";
 
-const TOKEN_KEY = "cs_token";
-const USER_KEY  = "cs_user";
+const USER_KEY = "cs_user";
 
-function loadFromStorage() {
+function loadUser() {
   try {
-    const token = localStorage.getItem(TOKEN_KEY);
-    const user  = JSON.parse(localStorage.getItem(USER_KEY) || "null");
-    return { token, user };
+    localStorage.removeItem("cs_token"); // left over from the Firebase version
+    return JSON.parse(localStorage.getItem(USER_KEY) || "null");
   } catch {
-    return { token: null, user: null };
+    return null;
   }
 }
 
-const { token: savedToken, user: savedUser } = loadFromStorage();
-
 const initialState = {
-  token:   savedToken || null,
-  user:    savedUser  || null,
+  token:   null,
+  user:    loadUser(),
   loading: false,
   error:   null,
 };
@@ -41,16 +38,12 @@ const authSlice = createSlice({
       state.token   = action.payload.token;
       state.user    = action.payload.user;
       try {
-        localStorage.setItem(TOKEN_KEY, action.payload.token);
         localStorage.setItem(USER_KEY, JSON.stringify(action.payload.user));
-      } catch {}
+      } catch { /* storage unavailable — keep the in-memory session */ }
     },
     tokenRefreshed: (state, action) => {
       if (!state.user) return;
       state.token = action.payload;
-      try {
-        localStorage.setItem(TOKEN_KEY, action.payload);
-      } catch {}
     },
     loginFailure: (state, action) => {
       state.loading = false;
@@ -60,9 +53,8 @@ const authSlice = createSlice({
       state.token = null;
       state.user  = null;
       try {
-        localStorage.removeItem(TOKEN_KEY);
         localStorage.removeItem(USER_KEY);
-      } catch {}
+      } catch { /* storage unavailable */ }
     },
     clearError: (state) => {
       state.error = null;
