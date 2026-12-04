@@ -148,8 +148,10 @@ export default function PaymentScreen() {
     setError("");
     setSubmitting(true);
     try {
-      const appt = await authedFetch(`/api/appointments/${appointment_id}`);
-      const p = appt.payment as Payment;
+      const result = await authedFetch(
+        `/api/appointments/${appointment_id}/payment/safepay/status`
+      );
+      const p = result.payment as Payment;
       if (p.status === "paid" || p.status === "verified") {
         setDone(p);
       } else {
@@ -289,7 +291,7 @@ export default function PaymentScreen() {
 
               {/* Method tabs */}
               <View style={s.tabs} accessibilityRole="tablist">
-                {(["card", "easypaisa", "jazzcash"] as Method[]).map((m) => (
+                {(["card"] as Method[]).map((m) => (
                   <TouchableOpacity
                     key={m}
                     style={[s.tab, method === m && s.tabActive]}
