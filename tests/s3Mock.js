@@ -7,6 +7,7 @@ process.env.S3_MEDIA_BUCKET ??= "curesense-test";
 process.env.AWS_REGION ??= "ap-southeast-2";
 
 const objects = new Map();
+let putCount = 0;
 const failures = { put: null };
 
 class Command {
@@ -26,6 +27,7 @@ class S3Client {
         body: cmd.input.Body, contentType: cmd.input.ContentType,
         contentDisposition: cmd.input.ContentDisposition,
       });
+      putCount += 1;
       return {};
     }
     if (cmd instanceof CopyObjectCommand) {
@@ -34,6 +36,11 @@ class S3Client {
       if (!source) throw Object.assign(new Error("NoSuchKey"), { name: "NoSuchKey" });
       objects.set(Key, { ...source });
       return {};
+    }
+    if (cmd instanceof GetObjectCommand) {
+      const obj = objects.get(Key);
+      if (!obj) throw Object.assign(new Error("NoSuchKey"), { name: "NoSuchKey" });
+      return { Body: { transformToByteArray: async () => new Uint8Array(obj.body) }, ContentType: obj.contentType };
     }
     if (cmd instanceof DeleteObjectCommand) {
       objects.delete(Key);
@@ -44,13 +51,19 @@ class S3Client {
 }
 
 async function getSignedUrl(_client, cmd, { expiresIn }) {
-  const { Bucket, Key } = cmd.input;
-  return `https://${Bucket}.s3.${process.env.AWS_REGION}.amazonaws.com/${Key}?X-Amz-Expires=${expiresIn}&X-Amz-Signature=test`;
+  const { Bucket, Key, ResponseContentDisposition } = cmd.input;
+  const disposition = ResponseContentDisposition ? `&response-content-disposition=${encodeURIComponent(ResponseContentDisposition)}` : "";
+  return `https://${Bucket}.s3.${process.env.AWS_REGION}.amazonaws.com/${Key}?X-Amz-Expires=${expiresIn}${disposition}&X-Amz-Signature=test`;
 }
 
 function reset() {
   objects.clear();
   failures.put = null;
+  putCount = 0;
+}
+
+function puts() {
+  return putCount;
 }
 
 // Storage reference "s3:<key>" → the object stored for it
@@ -62,6 +75,7 @@ module.exports = {
   objects,
   failures,
   reset,
+  puts,
   objectFor,
   clientModule: { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, CopyObjectCommand },
   presignerModule: { getSignedUrl },

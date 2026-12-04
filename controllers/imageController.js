@@ -1,5 +1,6 @@
 const asyncHandler   = require("../utils/asyncHandler");
 const imageService   = require("../services/imageService");
+const pdfReportService = require("../services/pdfReportService");
 
 const uploadImage = asyncHandler(async (req, res) => {
   const result = await imageService.uploadImage(req.body, req.user);
@@ -31,4 +32,9 @@ const deleteImage = asyncHandler(async (req, res) => {
   res.json(result);
 });
 
-module.exports = { uploadImage, uploadForSession, listImages, listPatientImages, getImageStatus, deleteImage };
+// GET /api/images/:id/pdf?disposition=attachment|inline → { url, filename, expires_in }
+const downloadImagePdf = asyncHandler(async (req, res) => {
+  res.json(await pdfReportService.imageReportPdf(req.params.id, req.user, { disposition: req.query.disposition }));
+});
+
+module.exports = { uploadImage, uploadForSession, listImages, listPatientImages, getImageStatus, deleteImage, downloadImagePdf };

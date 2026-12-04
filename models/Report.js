@@ -117,6 +117,10 @@ const ReportSchema = new mongoose.Schema(
 
     is_deleted: { type: Boolean, default: false },
 
+    // Generated PDFs cached in S3 ("s3:<key>"); the key carries the template version.
+    pdf_doctor:  { type: String, default: null, select: false },
+    pdf_patient: { type: String, default: null, select: false },
+
     // Set when the patient books an appointment for this report.
     // null = self-only report (patient ran the interview but hasn't shared it with a doctor yet).
     // Non-null = report is linked to an appointment booking.
