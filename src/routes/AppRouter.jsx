@@ -23,7 +23,14 @@ import AdminProfile from "../pages/admin/AdminProfile";
 import AppointmentReview from "../pages/admin/AppointmentReview";
 import ManageAdmins from "../pages/admin/ManageAdmins";
 import AdminForgotPassword from "../pages/adminAuth/AdminForgotPassword"
+import Landing from "../pages/Landing";
 const router = createBrowserRouter([
+       // Public landing page — the product's front door
+       {
+        path: "/welcome",
+        element: <Landing />
+       },
+
        // Authentication Routes (NO SIDEBAR / NO NAVBAR)
 
        {
