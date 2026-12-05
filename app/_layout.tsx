@@ -21,7 +21,6 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
-    SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
     // App typeface (constants/theme.ts → font)
     AtkinsonHyperlegibleNext_400Regular,
     AtkinsonHyperlegibleNext_500Medium,
