@@ -3,7 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, EmptyState } from "@/components/ui";
@@ -248,9 +248,20 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: layout.gutter, width: "100%", maxWidth: layout.maxWidth, alignSelf: "center" },
 
   identity: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.xl },
-  avatar: { width: 64, height: 64, borderRadius: 32 },
-  avatarEmpty: { backgroundColor: color.primaryTint, alignItems: "center", justifyContent: "center" },
-  avatarText: { ...type.title, color: color.navy },
+  avatar: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 3,
+    borderColor: color.surface,
+    ...Platform.select({
+      ios: { shadowColor: color.navy, shadowOpacity: 0.16, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+      android: { elevation: 3 },
+      web: { boxShadow: "0 0 0 2px #D7E8F6, 0 4px 12px rgba(18, 59, 99, 0.16)" } as object,
+    }),
+  },
+  avatarEmpty: { backgroundColor: color.primary, alignItems: "center", justifyContent: "center" },
+  avatarText: { ...type.title, color: color.onPrimary, letterSpacing: 0.5 },
   iconBtn: {
     width: layout.tapTarget,
     height: layout.tapTarget,

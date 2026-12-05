@@ -104,7 +104,12 @@ export function MultiSelect({ label, options, selected, onChange, placeholder }:
               const checked = selected.includes(item);
               return (
                 <Pressable
-                  style={({ pressed }) => [s.option, pressed && { backgroundColor: color.primarySoft }]}
+                  style={(st) => [
+                    s.option,
+                    (st as { hovered?: boolean }).hovered && s.optionHover,
+                    checked && s.optionOn,
+                    st.pressed && { backgroundColor: color.primaryTint },
+                  ]}
                   onPress={() => toggle(item)}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked }}
@@ -180,8 +185,19 @@ const s = StyleSheet.create({
     backgroundColor: color.surface,
   },
   searchInput: { flex: 1, fontFamily: font.regular, fontSize: 16, color: color.ink, paddingVertical: 10 },
-  option: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 52, paddingHorizontal: space.xs },
-  sep: { height: 1, backgroundColor: color.line },
+  option: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+    minHeight: 52,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  optionHover: { backgroundColor: color.surfaceAlt },
+  optionOn: { backgroundColor: color.primarySoft, borderColor: color.primaryLine },
+  sep: { height: 4 }, // rows are rounded tiles now; a small gap separates them
   checkbox: {
     width: 24,
     height: 24,

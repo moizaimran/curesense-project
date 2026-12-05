@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useState } from "react";
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { color, font, layout, radius, space } from "@/constants/theme";
 
@@ -22,10 +23,11 @@ export default function ReportSearchBar({
   onToggleFilters: () => void;
 }) {
   const on = filtersOpen || activeFilterCount > 0;
+  const [focused, setFocused] = useState(false); // visual focus ring only
   return (
     <View style={s.row}>
-      <View style={s.search}>
-        <Ionicons name="search" size={20} color={color.faint} />
+      <View style={[s.search, focused && s.searchFocused]}>
+        <Ionicons name="search" size={20} color={focused ? color.primary : color.faint} />
         <TextInput
           style={s.input}
           value={value}
@@ -36,6 +38,8 @@ export default function ReportSearchBar({
           autoCorrect={false}
           maxLength={100}
           accessibilityLabel={label}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
         />
         {value ? (
           <Pressable onPress={() => onChangeText("")} accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10}>
@@ -76,7 +80,21 @@ const s = StyleSheet.create({
     borderColor: color.lineStrong,
     backgroundColor: color.surface,
   },
-  input: { flex: 1, height: "100%", fontFamily: font.regular, fontSize: 16, color: color.ink },
+  searchFocused: {
+    borderColor: color.primary,
+    borderWidth: 2,
+    paddingHorizontal: space.md - 1,
+    ...(Platform.OS === "web" ? ({ boxShadow: "0 0 0 4px rgba(37, 99, 166, 0.12)" } as object) : {}),
+  },
+  // The container draws the focus ring, so the browser's own outline is hidden.
+  input: {
+    flex: 1,
+    height: "100%",
+    fontFamily: font.regular,
+    fontSize: 16,
+    color: color.ink,
+    ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : {}),
+  },
   filterBtn: {
     width: 48,
     height: 48,

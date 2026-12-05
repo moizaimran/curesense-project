@@ -407,19 +407,21 @@ export default function ReportsScreen() {
 
           if (section.key === "completed") {
             const report = reportBySession[sess._id];
+            // The "…" button sits beside (not inside) the card's open-report
+            // button: a button may not contain another button on the web.
             return (
+              <View style={[s.card, s.cardShell]}>
               <Pressable
-                style={({ pressed }) => [s.card, pressed && { backgroundColor: color.surfaceAlt }]}
+                style={({ pressed }) => [s.cardPress, pressed && { backgroundColor: color.surfaceAlt }]}
                 onPress={() => openReport(sess._id)}
                 accessibilityRole="button"
                 accessibilityLabel={`Open report: ${name}`}
               >
                 <View style={s.cardTop}>
-                  <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={{ flex: 1, minWidth: 0, paddingRight: layout.tapTarget }}>
                     <Text style={type.heading} numberOfLines={2}>{name}</Text>
                     <Text style={type.caption}>{fmtDate(sess.completed_at ?? sess.started_at)}</Text>
                   </View>
-                  {del}
                 </View>
                 {(report?.patient_summary?.referralSpecialty || report?.appointment_id) && (
                   <View style={s.facts}>
@@ -436,6 +438,8 @@ export default function ReportsScreen() {
                   <Ionicons name="chevron-forward" size={18} color={color.primary} />
                 </View>
               </Pressable>
+              <View style={s.cardMore}>{del}</View>
+              </View>
             );
           }
 
@@ -482,6 +486,10 @@ const s = StyleSheet.create({
   cardActive: { borderLeftWidth: 4, borderLeftColor: color.warning },
   cardQuiet: { backgroundColor: color.surfaceAlt, shadowOpacity: 0, elevation: 0 },
   cardTop: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
+  // Completed card: outer frame, full-size open-report button, "…" in the corner
+  cardShell: { padding: 0, gap: 0, overflow: "hidden" },
+  cardPress: { gap: space.md, padding: space.lg },
+  cardMore: { position: "absolute", top: space.lg, right: space.lg },
   iconBtn: {
     width: layout.tapTarget,
     height: layout.tapTarget,
