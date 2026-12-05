@@ -12,7 +12,7 @@ const {
   getMe, updateMe,
   getNotificationPrefs, updateNotificationPrefs,
   listStaff, getSettings, updateSettings,
-  registerPushToken,
+  registerPushToken, clearPushToken,
   setMyPhoto, removeMyPhoto,
 } = require("../controllers/authController");
 const { protect, authorize } = require("../middleware/auth");
@@ -39,6 +39,7 @@ router.patch("/me",         protect, updateMe);
 router.get("/me/notifications",   protect, getNotificationPrefs);
 router.patch("/me/notifications", protect, updateNotificationPrefs);
 router.patch("/push-token", protect, registerPushToken);
+router.delete("/push-token", protect, clearPushToken);
 // Profile photo for any role (base64 JSON body; see services/photoService.js)
 router.put("/me/photo",    protect, setMyPhoto);
 router.delete("/me/photo", protect, removeMyPhoto);

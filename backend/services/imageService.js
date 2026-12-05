@@ -74,20 +74,44 @@ async function uploadImage(body, user) {
   return { id: record._id, status: "processing" };
 }
 
+// ── Paging ────────────────────────────────────────────────────────────────────
+// Lists are newest first. `limit` (1–50, default 20) sets the page size and
+// `before` (the id of the last record the client already has) fetches the next
+// page. Without `before` the first page is returned, so older clients still work.
+
+const PAGE_DEFAULT = 20;
+const PAGE_MAX = 50;
+
+async function pageQuery(filter, { limit, before } = {}) {
+  const n = Number.parseInt(limit, 10);
+  const size = Number.isFinite(n) ? Math.min(Math.max(n, 1), PAGE_MAX) : PAGE_DEFAULT;
+  if (before === undefined || before === null || before === "") return { filter, size };
+  if (typeof before !== "string" || !/^[a-f0-9]{24}$/i.test(before)) throw new AppError("before must be a scan id", 400);
+
+  const anchor = await ImageUpload.findOne({ ...filter, _id: before }).select("createdAt").lean();
+  if (!anchor) throw new AppError("before must be a scan id from this list", 400);
+  const older = { $or: [
+    { createdAt: { $lt: anchor.createdAt } },
+    { createdAt: anchor.createdAt, _id: { $lt: anchor._id } },
+  ] };
+  return { filter: { $and: [filter, older] }, size };
+}
+
 // ── List (patient's own) ──────────────────────────────────────────────────────
 
-async function listImages(userId) {
+async function listImages(userId, query = {}) {
+  const { filter, size } = await pageQuery({ user_id: userId, deleted_at: null }, query);
   const records = await ImageUpload
-    .find({ user_id: userId, deleted_at: null })
-    .sort({ createdAt: -1 })
-    .limit(20)
+    .find(filter)
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(size)
     .select("-storage_url -__v");
   return records.map(_formatRecord);
 }
 
 // ── List (doctor/admin view of a patient) ─────────────────────────────────────
 
-async function listPatientImages(patientId, user) {
+async function listPatientImages(patientId, user, query = {}) {
   const Patient = require("../models/Patient");
   const { doctorProfileIdOf, doctorScanFilter } = require("./scanAccessService");
 
@@ -103,10 +127,11 @@ async function listPatientImages(patientId, user) {
     ? { user_id: patientUserId, deleted_at: null }
     : await doctorScanFilter(await doctorProfileIdOf(user), patientId, patientUserId);
 
+  const page = await pageQuery(filter, query);
   const records = await ImageUpload
-    .find(filter)
-    .sort({ createdAt: -1 })
-    .limit(20)
+    .find(page.filter)
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(page.size)
     .select("-storage_url -zip_url -canvas_url -shared_with -__v");
   return records.map(_formatRecord);
 }

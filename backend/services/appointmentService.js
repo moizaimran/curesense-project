@@ -165,7 +165,11 @@ async function createAppointment(body, user) {
 async function getAppointmentById(id, user) {
   const appointment = await Appointment.findById(id)
     .populate("patient_id", "name dob gender contact allergies current_medications profile_photo_url")
-    .populate("doctor_id",  "specialty hospital_clinic");
+    .populate({
+      path: "doctor_id",
+      select: "specialty hospital_clinic location.city profile_photo_url user_id",
+      populate: { path: "user_id", select: "name" },
+    });
 
   if (!appointment) throw new AppError("Appointment not found", 404);
 
@@ -363,7 +367,7 @@ async function getPatientAppointmentHistory(patientId, query, user) {
   if (query.status)    filter.status    = query.status;
 
   return Appointment.find(filter)
-    .populate({ path: "doctor_id", select: "specialty hospital_clinic user_id", populate: { path: "user_id", select: "name" } })
+    .populate({ path: "doctor_id", select: "specialty hospital_clinic profile_photo_url user_id", populate: { path: "user_id", select: "name" } })
     .sort({ "requested_slot.date": -1 });
 }
 

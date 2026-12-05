@@ -204,6 +204,9 @@ async function shareScan(imageId, body = {}, user) {
     throw new AppError("This scan is already shared with this doctor", 409);
 
   const image = record.upload_type === "ct_mri" ? (record.canvas_url || record.storage_url) : record.storage_url;
+  // Old demo uploads lost their files in the move to S3 — don't post an empty attachment
+  if (!storage.isRef(image))
+    throw new AppError("This scan's image file is no longer available. Please upload the scan again, then share it.", 422);
   const result = await appendMessage(appointment._id, {
     sender: "patient", kind: "shared_scan", message: note, created_at: new Date(), read: false, client_id: clientId,
     image_upload_id: record._id,

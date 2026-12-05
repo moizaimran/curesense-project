@@ -272,6 +272,15 @@ describe("sharing a scan", () => {
     expect((await share(scan, p.user, { appointment_id: String(stranger.appt._id) })).status).toBe(404);
   });
 
+  test("a scan whose image file is missing (old pre-S3 upload) can't be shared, and nothing is posted", async () => {
+    const { p, appt } = await consultation();
+    const scan = await ownScan(p.user, { storage_url: "" });
+    const res = await share(scan, p.user, { appointment_id: String(appt._id) });
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/upload the scan again/i);
+    expect((await Appointment.findById(appt._id)).queries).toHaveLength(0);
+  });
+
   test("only confirmed/completed appointments; not while the scan is still analysing", async () => {
     const { p, appt } = await consultation({ status: "pending_admin_review" });
     const scan = await ownScan(p.user);
@@ -368,5 +377,48 @@ describe("Socket.io", () => {
     const update = await revoked;
     expect(update.message.revoked_at).toBeTruthy();
     expect(update.message.attachment_url).toBeNull();
+  });
+
+  test("a patient message updates the doctor's bell live (notification:new), without joining the chat", async () => {
+    const { p, d, appt } = await consultation();
+    const doctorSocket = await connectAs(d.user); // dashboard open, case not open
+    const bell = next(doctorSocket, "notification:new");
+    await send(appt, p.user, { message: "Are you there?" });
+    const payload = await bell;
+    expect(payload).toMatchObject({ type: "patient_message", appointmentId: String(appt._id) });
+    expect(await Notification.exists({ _id: payload.id, user_id: d.user._id })).toBeTruthy();
+  });
+});
+
+// =============================================================================
+describe("push tokens", () => {
+  const TOKEN = "ExponentPushToken[abc123]";
+  const register = (user, token = TOKEN) =>
+    request(app).patch("/api/auth/push-token").set("Authorization", auth(user)).send({ expo_push_token: token });
+
+  test("a phone's token moves to whoever signed in on it last", async () => {
+    const first = await patientUser();
+    const second = await patientUser();
+    expect((await register(first.user)).status).toBe(200);
+    expect((await register(second.user)).status).toBe(200);
+    expect((await User.findById(first.user._id).select("expo_push_token")).expo_push_token).toBeNull();
+    expect((await User.findById(second.user._id).select("expo_push_token")).expo_push_token).toBe(TOKEN);
+  });
+
+  test("signing out removes the token, but only if it's still this phone's", async () => {
+    const { user } = await patientUser();
+    await register(user);
+    const stale = await request(app).delete("/api/auth/push-token").set("Authorization", auth(user)).send({ expo_push_token: "ExponentPushToken[old-phone]" });
+    expect(stale.status).toBe(200);
+    expect((await User.findById(user._id).select("expo_push_token")).expo_push_token).toBe(TOKEN);
+
+    await request(app).delete("/api/auth/push-token").set("Authorization", auth(user)).send({ expo_push_token: TOKEN });
+    expect((await User.findById(user._id).select("expo_push_token")).expo_push_token).toBeNull();
+  });
+
+  test("needs a signed-in user and a valid Expo token", async () => {
+    expect((await request(app).delete("/api/auth/push-token")).status).toBe(401);
+    const { user } = await patientUser();
+    expect((await register(user, "not-a-token")).status).toBe(400);
   });
 });

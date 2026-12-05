@@ -293,6 +293,21 @@ describe("API & privacy", () => {
     expect(res.status).toBe(403);
   });
 
+  test("a consultation that was started but never answered isn't listed or counted", async () => {
+    const { patient, user } = await makePatient("Empty");
+    await Session.create({ patient_id: patient._id, status: "in_progress", turn_count: 0 });
+    await Session.create({ patient_id: patient._id, status: "abandoned", turn_count: 0 });
+    const answered = await Session.create({
+      patient_id: patient._id, status: "in_progress", turn_count: 1,
+      transcript: [{ turn_number: 1, patient_raw: "x", patient_corrected: "x", assistant_message: "q" }],
+    });
+    const res = await request(app).get(`/api/sessions/patient/${patient._id}/history`).set("Authorization", auth(user._id));
+    expect(res.status).toBe(200);
+    expect(res.body.total_all).toBe(1);
+    expect(res.body.results.map((r) => String(r.session_id || r._id))).toEqual([String(answered._id)]);
+    expect(res.body.counts).toMatchObject({ all: 1, in_progress: 1, expired: 0 });
+  });
+
   test("a patient with no consultations gets an empty, well-formed response", async () => {
     const { patient, user } = await makePatient("New");
     const res = await request(app).get(`/api/sessions/patient/${patient._id}/history`).set("Authorization", auth(user._id));

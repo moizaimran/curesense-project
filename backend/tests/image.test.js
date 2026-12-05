@@ -241,6 +241,45 @@ describe("GET /api/images — listImages", () => {
     expect(res.status).toBe(200);
     expect(res.body[0].storage_url).toBeUndefined();
   });
+
+  test("pages through every scan, newest first, with no gaps or repeats (incl. same timestamps)", async () => {
+    const { user, token } = await createPatientUser("3e");
+    const base = new Date("2026-11-01T10:00:00Z").getTime();
+    const docs = [];
+    for (let i = 0; i < 25; i++) {
+      // pairs share a timestamp to exercise the tie-breaker
+      docs.push({ user_id: user._id, upload_type: "xray", status: "complete", createdAt: new Date(base + Math.floor(i / 2) * 60_000) });
+    }
+    await ImageUpload.insertMany(docs);
+    const get = (q) => request(app).get(`/api/images${q}`).set("Authorization", `Bearer ${token}`);
+
+    const first = await get("");
+    expect(first.body).toHaveLength(20); // default page size, same as before
+
+    const seen = [];
+    let before = "";
+    for (;;) {
+      const res = await get(`?limit=10${before ? `&before=${before}` : ""}`);
+      expect(res.status).toBe(200);
+      seen.push(...res.body.map((r) => String(r.id)));
+      if (res.body.length < 10) break;
+      before = String(res.body.at(-1).id);
+    }
+    expect(seen).toHaveLength(25);
+    expect(new Set(seen).size).toBe(25);
+    const created = await ImageUpload.find({ _id: { $in: seen } }).lean();
+    const byId = Object.fromEntries(created.map((d) => [String(d._id), d.createdAt.getTime()]));
+    for (let i = 1; i < seen.length; i++) expect(byId[seen[i - 1]]).toBeGreaterThanOrEqual(byId[seen[i]]);
+  });
+
+  test("bad paging input → 400; someone else's scan can't be used as the cursor", async () => {
+    const { token } = await createPatientUser("3f");
+    const { user: other } = await createPatientUser("3g");
+    const theirs = await ImageUpload.create({ user_id: other._id, upload_type: "pdf", status: "complete" });
+    expect((await request(app).get("/api/images?before=nope").set("Authorization", `Bearer ${token}`)).status).toBe(400);
+    expect((await request(app).get(`/api/images?before=${theirs._id}`).set("Authorization", `Bearer ${token}`)).status).toBe(400);
+    expect((await request(app).get("/api/images?limit=999").set("Authorization", `Bearer ${token}`)).status).toBe(200);
+  });
 });
 
 // =============================================================================
