@@ -110,11 +110,9 @@ interface Appointment {
     required: boolean;
     amount: number;
     status: string;
-    method: "card" | "easypaisa" | "jazzcash" | null;
+    method: "card" | null;
     card_brand?: string;
     card_last4?: string;
-    transaction_id?: string;
-    rejection_reason?: string;
   };
 }
 
@@ -1120,24 +1118,19 @@ export default function AppointmentDetailScreen() {
               <Text
                 style={[
                   s.paymentStatus,
-                  ["unpaid", "rejected"].includes(appt.payment.status) && { color: color.warningText },
+                  appt.payment.status === "unpaid" && { color: color.warningText },
                   ["paid", "verified"].includes(appt.payment.status) && { color: color.successText },
                 ]}
               >
                 {PAYMENT_STATUS_LABEL[appt.payment.status] ?? appt.payment.status}
                 {appt.payment.method === "card" && appt.payment.card_last4
                   ? `, ${appt.payment.card_brand} ending ${appt.payment.card_last4}`
-                  : appt.payment.transaction_id
-                    ? `, transaction ${appt.payment.transaction_id}`
-                    : ""}
+                  : ""}
               </Text>
-              {appt.payment.status === "rejected" && appt.payment.rejection_reason ? (
-                <Text style={[s.paymentStatus, { color: color.dangerText }]}>{appt.payment.rejection_reason}</Text>
-              ) : null}
               {appt.payment.status === "refund_due" && (
                 <Text style={s.paymentStatus}>Your payment will be refunded by CureSense.</Text>
               )}
-              {isPending && ["unpaid", "rejected"].includes(appt.payment.status) && (
+              {isPending && appt.payment.status === "unpaid" && (
                 <TouchableOpacity
                   style={s.payBtn}
                   activeOpacity={0.85}

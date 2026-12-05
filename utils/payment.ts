@@ -31,10 +31,8 @@ export function formatExpiry(raw: string) {
 // Patient-facing label for Appointment.payment.status
 export const PAYMENT_STATUS_LABEL: Record<string, string> = {
   unpaid: "Payment needed",
-  submitted: "Payment being verified",
   paid: "Paid",
   verified: "Payment verified",
-  rejected: "Payment not verified",
   void: "Not paid",
   refund_due: "Refund in progress",
   refunded: "Refunded",
