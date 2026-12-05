@@ -19,20 +19,18 @@ import { formatPKR } from "@/utils/payment";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
-interface TimeSlot {
-  start_time: string;
-  end_time: string;
-}
-
+// A day the doctor is online. Patients book the whole window; when the doctor
+// set a daily limit, spots_left says how many places remain.
 interface AvailableDate {
   date: string; // "YYYY-MM-DD"
-  capacity_mode: boolean;
   start_time: string | null;
   end_time: string | null;
-  max_patients?: number;
-  spots_left?: number;
+  max_patients?: number | null;
+  spots_left?: number | null;
   full: boolean;
 }
+
+const hasLimit = (d: AvailableDate) => typeof d.spots_left === "number";
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -78,48 +76,16 @@ function DateButton({
       disabled={disabled}
       accessibilityRole="radio"
       accessibilityState={{ checked: selected, disabled }}
-      accessibilityLabel={`${formatFullDate(item.date)}${disabled ? ", fully booked" : item.capacity_mode ? `, ${item.spots_left} places left` : ""}`}
+      accessibilityLabel={`${formatFullDate(item.date)}${disabled ? ", fully booked" : hasLimit(item) ? `, ${item.spots_left} places left` : ""}`}
     >
       <Text style={[t.label, { color: selected ? color.onPrimary : disabled ? color.disabled : color.muted }]}>{weekday}</Text>
       <Text style={[dateBtn.day, { color: fg }]}>{day}</Text>
       <Text style={[t.label, { color: selected ? color.onPrimary : disabled ? color.disabled : color.muted }]}>{monthName}</Text>
       {disabled ? (
         <Text style={[t.caption, { color: color.dangerText }]}>Full</Text>
-      ) : item.capacity_mode ? (
+      ) : hasLimit(item) ? (
         <Text style={[t.caption, { color: selected ? color.onPrimary : color.successText }]}>{item.spots_left} left</Text>
       ) : null}
-    </Pressable>
-  );
-}
-
-// ── Time slot pill ─────────────────────────────────────────────────────────────
-
-function SlotPill({
-  slot,
-  selected,
-  capacityMode,
-  spotsLeft,
-  onPress,
-}: {
-  slot: TimeSlot;
-  selected: boolean;
-  capacityMode?: boolean;
-  spotsLeft?: number;
-  onPress: () => void;
-}) {
-  const label = capacityMode ? `${slot.start_time} to ${slot.end_time}` : slot.start_time;
-  return (
-    <Pressable
-      style={[slotS.pill, capacityMode && { flexBasis: "100%" }, selected && slotS.pillSelected]}
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: selected }}
-      accessibilityLabel={capacityMode && typeof spotsLeft === "number" ? `${label}, ${spotsLeft} places left` : label}
-    >
-      <Text style={[t.bodyStrong, { color: selected ? color.onPrimary : color.ink }]}>{label}</Text>
-      {capacityMode && typeof spotsLeft === "number" && (
-        <Text style={[t.caption, { color: selected ? color.onPrimary : color.muted }]}>{spotsLeft} places left</Text>
-      )}
     </Pressable>
   );
 }
@@ -143,12 +109,12 @@ export default function BookAppointmentScreen() {
   const [datesError, setDatesError] = useState("");
 
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [slots, setSlots] = useState<TimeSlot[]>([]);
-  const [slotsLoading, setSlotsLoading] = useState(false);
-  const [slotsError, setSlotsError] = useState("");
-  const [slotsCapacityMode, setSlotsCapacityMode] = useState(false);
-  const [slotsSpotsLeft, setSlotsSpotsLeft] = useState<number | null>(null);
-  const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
+  // The chosen day's online hours: that whole window is what gets booked
+  const selectedDay = availableDates.find((d) => d.date === selectedDate) ?? null;
+  const selectedSlot =
+    selectedDay?.start_time && selectedDay?.end_time
+      ? { start_time: selectedDay.start_time, end_time: selectedDay.end_time }
+      : null;
 
   const [booking, setBooking] = useState(false);
   const [bookingError, setBookingError] = useState("");
@@ -192,48 +158,6 @@ export default function BookAppointmentScreen() {
       setDatesLoading(false);
     }
   }
-
-  // ── Load slots when a date button is tapped ──────────────────────────────────
-  useEffect(() => {
-    if (!selectedDate || !doctor_profile_id) return;
-    setSlotsLoading(true);
-    setSlotsError("");
-    setSelectedSlot(null);
-    setSlots([]);
-    setSlotsCapacityMode(false);
-    setSlotsSpotsLeft(null);
-
-    Storage.getAuthToken().then((token) => {
-      fetch(
-        `${API_URL}/api/doctors/${doctor_profile_id}/availability?date=${selectedDate}`,
-        { headers: { Authorization: `Bearer ${token}` } },
-      )
-        .then((r) => r.json())
-        .then((data) => {
-          setSlots(data.slots ?? []);
-          setSlotsCapacityMode(Boolean(data.capacity_mode));
-          setSlotsSpotsLeft(
-            typeof data.spots_left === "number" ? data.spots_left : null,
-          );
-
-          if ((data.slots ?? []).length === 0) {
-            setSlotsError(
-              data.full
-                ? "This day just filled up — please pick another date."
-                : data.reason || "No available slots for this day.",
-            );
-
-            // If it just became full, refresh the date list so this
-            // button shows as "Full" and the patient can pick elsewhere.
-            if (data.full) {
-              loadAvailableDates();
-            }
-          }
-        })
-        .catch(() => setSlotsError("Could not load available slots."))
-        .finally(() => setSlotsLoading(false));
-    });
-  }, [selectedDate, doctor_profile_id]);
 
   // ── Confirm booking ───────────────────────────────────────────────────────────
   async function confirmBooking() {
@@ -326,30 +250,21 @@ export default function BookAppointmentScreen() {
           )}
         </View>
 
-        {/* Step 2: time */}
-        {selectedDate && (
+        {/* Step 2: the doctor's online hours that day */}
+        {selectedDay && (
           <View style={s.section}>
-            <Text style={s.step} accessibilityRole="header">2. Choose a time</Text>
-            <Text style={t.caption}>{formatFullDate(selectedDate)}</Text>
-            {slotsLoading ? (
-              <ActivityIndicator color={color.primary} style={{ marginVertical: 20 }} accessibilityLabel="Loading times" />
-            ) : slotsError ? (
-              <Notice tone="danger">{slotsError}</Notice>
-            ) : slots.length === 0 ? (
-              <Text style={[t.body, { color: color.muted }]}>No times left on this day. Choose another day.</Text>
-            ) : (
-              <View style={slotS.grid} accessibilityRole="radiogroup">
-                {slots.map((slot, i) => (
-                  <SlotPill
-                    key={i}
-                    slot={slot}
-                    selected={selectedSlot?.start_time === slot.start_time}
-                    capacityMode={slotsCapacityMode}
-                    spotsLeft={slotsSpotsLeft ?? undefined}
-                    onPress={() => setSelectedSlot(slot)}
-                  />
-                ))}
+            <Text style={s.step} accessibilityRole="header">2. Doctor's online hours</Text>
+            {selectedSlot ? (
+              <View style={s.hours} accessible accessibilityLabel={`${formatFullDate(selectedDay.date)}, online from ${selectedSlot.start_time} to ${selectedSlot.end_time}${hasLimit(selectedDay) ? `, ${selectedDay.spots_left} places left` : ""}`}>
+                <Text style={[t.caption, { color: color.muted }]}>{formatFullDate(selectedDay.date)}</Text>
+                <Text style={s.hoursTime}>{selectedSlot.start_time} to {selectedSlot.end_time}</Text>
+                <Text style={[t.body, { color: color.inkSoft }]}>
+                  Your appointment is during these hours, when the doctor is online.
+                  {hasLimit(selectedDay) ? ` ${selectedDay.spots_left} places left.` : ""}
+                </Text>
               </View>
+            ) : (
+              <Notice tone="danger">The doctor hasn't set hours for this day. Choose another day.</Notice>
             )}
           </View>
         )}
@@ -362,7 +277,7 @@ export default function BookAppointmentScreen() {
               <SummaryRow label="Doctor" value={`Dr. ${doctor_name}`} />
               <SummaryRow label="Specialty" value={specialty || "Not given"} />
               <SummaryRow label="Date" value={formatFullDate(selectedDate)} />
-              <SummaryRow label="Time" value={`${selectedSlot.start_time} to ${selectedSlot.end_time}`} />
+              <SummaryRow label="Online hours" value={`${selectedSlot.start_time} to ${selectedSlot.end_time}`} />
               <SummaryRow label="Shared with doctor" value={report_id ? "Your consultation report" : "Nothing"} />
               <SummaryRow
                 label="Fee"
@@ -383,7 +298,7 @@ export default function BookAppointmentScreen() {
 
             <Text style={t.caption}>
               {fee && fee > 0
-                ? "We hold this time while you pay. An admin then checks the payment and confirms your appointment. If it isn't approved, the fee is refunded."
+                ? "We hold your place while you pay. An admin then checks the payment and confirms your appointment. If it isn't approved, the fee is refunded."
                 : "An admin reviews your request before the doctor is told about it."}
             </Text>
           </View>
@@ -423,6 +338,15 @@ const s = StyleSheet.create({
   },
   summaryRow: { flexDirection: "row", alignItems: "center", gap: space.lg, minHeight: 52, paddingVertical: space.sm },
   summaryDivider: { borderBottomWidth: 1, borderBottomColor: color.line },
+  hours: {
+    backgroundColor: color.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: color.line,
+    padding: space.lg,
+    gap: space.xs,
+  },
+  hoursTime: { fontFamily: font.bold, fontSize: 24, lineHeight: 30, color: color.navy },
 });
 
 const dateBtn = StyleSheet.create({
@@ -441,22 +365,4 @@ const dateBtn = StyleSheet.create({
   cardSelected: { backgroundColor: color.navy, borderColor: color.navy },
   cardDisabled: { backgroundColor: color.surfaceAlt, borderColor: color.line },
   day: { fontFamily: font.bold, fontSize: 24, lineHeight: 30 },
-});
-
-const slotS = StyleSheet.create({
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  pill: {
-    flexGrow: 1,
-    flexBasis: "30%",
-    minHeight: 48,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.lineStrong,
-    backgroundColor: color.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  pillSelected: { backgroundColor: color.navy, borderColor: color.navy },
 });
