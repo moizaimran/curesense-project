@@ -583,29 +583,45 @@ describe("Booking business rules", () => {
     expect(res.body.error).toMatch(/outside.*availability/i);
   });
 
-  test("double-booking same slot → 409", async () => {
-    const { patientUser, patient, doctorProfile, report } = await buildBookingFixture();
-
-    // A different patient already holds the slot
+  // Patients book the doctor's online hours for the day, not fixed slots
+  async function otherPatientBooking(doctorProfile, slot) {
     const pu2Uid = new mongoose.Types.ObjectId();
     const pu2 = await User.create({ _id: pu2Uid, name: "Other Patient", email: "otherpat@test.com", role: "patient", provider_uid: pu2Uid.toString() });
     const pt2 = await Patient.create({ name: "Other Patient", dob: new Date("1988-01-01"), gender: "male", contact: { email: "otherpat@test.com" } });
     await User.updateOne({ _id: pu2._id }, { $set: { patient_id: pt2._id } });
     const asgn = await PatientDoctorAssignment.create({ patient_id: pt2._id, doctor_id: doctorProfile._id, status: "active" });
-    await Appointment.create({
-      patient_id:     pt2._id,
-      doctor_id:      doctorProfile._id,
-      assignment_id:  asgn._id,
-      requested_slot: { date: "2027-01-04", start_time: "09:00", end_time: "09:30" },
-      status:         "confirmed",
+    return Appointment.create({
+      patient_id: pt2._id, doctor_id: doctorProfile._id, assignment_id: asgn._id,
+      requested_slot: slot, status: "confirmed",
     });
+  }
+
+  test("two patients can book the same online hours; the booking holds the whole window", async () => {
+    const { patientUser, doctorProfile, report } = await buildBookingFixture();
+    await otherPatientBooking(doctorProfile, { date: "2027-01-04", start_time: "09:00", end_time: "17:00" });
 
     const res = await request(app)
       .post("/api/appointments")
       .set("Authorization", `Bearer ${makeToken(patientUser._id)}`)
       .send({ doctor_profile_id: doctorProfile._id, slot: VALID_SLOT, report_id: report._id });
+    expect(res.status).toBe(201);
+    expect(res.body.appointment.requested_slot).toMatchObject({ date: "2027-01-04", start_time: "09:00", end_time: "17:00" });
+  });
+
+  test("day with a patient limit that is reached → 409", async () => {
+    const { patientUser, doctorProfile, report } = await buildBookingFixture();
+    await DoctorAvailability.updateOne(
+      { doctor_id: doctorProfile._id },
+      { $set: { exceptions: [{ date: "2027-01-05", available: true, custom_hours: { start_time: "18:00", end_time: "21:00" }, max_patients: 1 }] } }
+    );
+    await otherPatientBooking(doctorProfile, { date: "2027-01-05", start_time: "18:00", end_time: "21:00" });
+
+    const res = await request(app)
+      .post("/api/appointments")
+      .set("Authorization", `Bearer ${makeToken(patientUser._id)}`)
+      .send({ doctor_profile_id: doctorProfile._id, slot: { date: "2027-01-05", start_time: "18:00", end_time: "21:00" }, report_id: report._id });
     expect(res.status).toBe(409);
-    expect(res.body.error).toMatch(/already booked/i);
+    expect(res.body.error).toMatch(/fully booked/i);
   });
 
   test("admin review idempotency — second PATCH on decided appointment → 409", async () => {

@@ -29,48 +29,23 @@ function toMinutes(t) {
   return h * 60 + m;
 }
 
-async function _isSlotValid(doctorProfileId, slot) {
-  const avail = await DoctorAvailability.findOne({ doctor_id: doctorProfileId });
-  if (!avail) return false;
+// The doctor's online hours on a date: the one-off window set for that day,
+// or (older records) the recurring weekly window. null = not working that day.
+// Patients book the whole window; there are no fixed-length slots.
+function _onlineWindow(avail, requestedDate, exception) {
+  if (!avail) return null;
+  if (exception && !exception.available) return null;
+  if (exception?.custom_hours) return exception.custom_hours;
+  const [year, month, day] = requestedDate.split("-").map(Number);
+  const dow = new Date(year, month - 1, day).getDay();
+  return (avail.weekly_schedule || []).find(s => Number(s.day_of_week) === dow) || null;
+}
 
-  const requestedDate = normalizeCalendarDate(slot.date);
-  if (!requestedDate) return false;
-
-  const exception = (avail.exceptions || []).find(
-    ex => normalizeCalendarDate(ex.date) === requestedDate
-  );
-
-  if (exception && !exception.available) return false;
-
-  let windows = [];
-  if (exception?.custom_hours) {
-    windows = [exception.custom_hours];
-  } else {
-    const [year, month, day] = requestedDate.split("-").map(Number);
-    const localDate = new Date(year, month - 1, day);
-    const dow       = localDate.getDay();
-    windows = (avail.weekly_schedule || []).filter(s => Number(s.day_of_week) === dow);
-  }
-
-  if (!windows.length) return false;
-
+function _insideWindow(slot, win) {
   const reqStart = toMinutes(slot.start_time);
   const reqEnd   = toMinutes(slot.end_time);
   if (!Number.isFinite(reqStart) || !Number.isFinite(reqEnd) || reqEnd <= reqStart) return false;
-
-  return windows.some(w => reqStart >= toMinutes(w.start_time) && reqEnd <= toMinutes(w.end_time));
-}
-
-async function _isSlotFree(doctorProfileId, slot) {
-  const requestedDate = normalizeCalendarDate(slot.date);
-  if (!requestedDate) return false;
-  const conflict = await Appointment.findOne({
-    doctor_id: doctorProfileId,
-    "requested_slot.date":       requestedDate,
-    "requested_slot.start_time": slot.start_time,
-    status: { $in: ["confirmed", "pending_admin_review"] },
-  });
-  return !conflict;
+  return reqStart >= toMinutes(win.start_time) && reqEnd <= toMinutes(win.end_time);
 }
 
 // ── POST /api/appointments ────────────────────────────────────────────────────
@@ -102,17 +77,23 @@ async function createAppointment(body, user) {
   // Release this doctor's expired unpaid bookings so their slots are free again
   await paymentService.expireUnpaidAppointments({ doctorId: doctor._id });
 
-  // Slot validation — capacity mode vs normal
-  const availForCapacityCheck = await DoctorAvailability.findOne({ doctor_id: doctor._id });
-  const exceptionForDate = (availForCapacityCheck?.exceptions || []).find(
+  // Booking is for the doctor's online hours that day (optionally capped)
+  const avail = await DoctorAvailability.findOne({ doctor_id: doctor._id });
+  const exceptionForDate = (avail?.exceptions || []).find(
     ex => normalizeCalendarDate(ex.date) === requestedDate
   );
+  if (exceptionForDate && !exceptionForDate.available)
+    throw new AppError("Doctor is unavailable on this date", 400);
+
+  const win = _onlineWindow(avail, requestedDate, exceptionForDate);
+  if (!win || !_insideWindow(normalizedSlot, win))
+    throw new AppError("Requested time is outside the doctor's availability", 400);
+
+  // Every booking that day holds the same window
+  normalizedSlot.start_time = win.start_time;
+  normalizedSlot.end_time   = win.end_time;
 
   if (exceptionForDate?.max_patients) {
-    if (!exceptionForDate.available) throw new AppError("Doctor is unavailable on this date", 400);
-    const win = exceptionForDate.custom_hours;
-    if (!win || normalizedSlot.start_time !== win.start_time || normalizedSlot.end_time !== win.end_time)
-      throw new AppError("Invalid slot for this date", 400);
     const bookedCount = await Appointment.countDocuments({
       doctor_id: doctor._id,
       "requested_slot.date": requestedDate,
@@ -120,11 +101,6 @@ async function createAppointment(body, user) {
     });
     if (bookedCount >= exceptionForDate.max_patients)
       throw new AppError("This day is fully booked — please choose another date", 409);
-  } else {
-    if (!(await _isSlotValid(doctor._id, normalizedSlot)))
-      throw new AppError("Requested slot is outside the doctor's availability", 400);
-    if (!(await _isSlotFree(doctor._id, normalizedSlot)))
-      throw new AppError("This slot is already booked — please choose another time", 409);
   }
 
   const assignment = await PatientDoctorAssignment.findOneAndUpdate(
