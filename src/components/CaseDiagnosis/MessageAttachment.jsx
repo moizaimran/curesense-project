@@ -34,9 +34,14 @@ export default function MessageAttachment({ message, mine }) {
                         <img src={message.attachment_url} alt="Attachment" className="max-h-56 rounded-lg border border-slate-200 bg-slate-900 object-contain" />
                     </a>
                 )
+            ) : message.attachment_status === "analyzing" ? (
+                // Just sent: the file is stored a moment after the message is created
+                <div className={`flex items-center gap-2 text-xs ${mine ? "text-blue-100" : "text-slate-500"}`}>
+                    <Loader2 size={14} className="animate-spin" /> Uploading…
+                </div>
             ) : (
                 <div className={`flex items-center gap-2 text-xs ${mine ? "text-blue-100" : "text-slate-500"}`}>
-                    <Loader2 size={14} className="animate-spin" /> Uploading image…
+                    <ImageOff size={14} /> File not available
                 </div>
             )}
 
