@@ -12,7 +12,9 @@ import { selectToken, selectUser } from "../../features/auth/authSlice";
 import NavGreeting from "../common/NavGreeting";
 import { doctorDisplayName } from "../../utils/greeting";
 
-const POLL_MS = 60_000; // check for new notifications every minute
+import { connectSocket } from "../../utils/socket";
+
+const POLL_MS = 60_000; // backup check every minute; new ones normally arrive live over the socket
 
 export default function NavBar() {
 
@@ -24,13 +26,22 @@ export default function NavBar() {
     const unreadCount   = useSelector(selectUnreadCount);
     const user          = useSelector(selectUser);
 
-    // Load now, then poll while the tab is visible
+    // Load now, reload the moment the server says a new notification exists,
+    // and poll while the tab is visible as a fallback (e.g. socket offline)
     useEffect(() => {
         if (!token) return;
-        const load = () => { if (document.visibilityState === "visible") dispatch(fetchNotifications({ token })); };
+        const fetchNow = () => dispatch(fetchNotifications({ token }));
+        const load = () => { if (document.visibilityState === "visible") fetchNow(); };
         load();
         const t = setInterval(load, POLL_MS);
-        return () => clearInterval(t);
+        const socket = connectSocket();
+        socket.on("notification:new", fetchNow);
+        document.addEventListener("visibilitychange", load);
+        return () => {
+            clearInterval(t);
+            socket.off("notification:new", fetchNow);
+            document.removeEventListener("visibilitychange", load);
+        };
     }, [dispatch, token]);
     const notificationRef = useRef();
     useEffect(() => {
