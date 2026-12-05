@@ -30,10 +30,14 @@ export default function Root({ children }: { children: ReactNode }) {
 
 const responsiveBackground = `
 body {
-  background-color: #fff;
+  background-color: #F5F8FC;
 }
-@media (prefers-color-scheme: dark) {
-  body {
-    background-color: #000;
-  }
-}`;
+/* Brand-coloured focus for text inputs (instead of the browser's black box).
+   Fields that draw their own focus ring switch this off inline. */
+:where(input:focus-visible, textarea:focus-visible) { /* zero specificity: component styles win */
+  outline: 2px solid rgba(37, 99, 166, 0.45);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+::selection { background: #D7E8F6; color: #123B63; }
+`;

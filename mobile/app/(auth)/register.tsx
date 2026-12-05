@@ -687,7 +687,12 @@ function DobPicker({
                 const selected = item.value === sheet.current;
                 return (
                   <Pressable
-                    style={({ pressed }) => [sd.option, pressed && { backgroundColor: color.primarySoft }]}
+                    style={(st) => [
+                      sd.option,
+                      (st as { hovered?: boolean }).hovered && sd.optionHover,
+                      selected && sd.optionOn,
+                      st.pressed && { backgroundColor: color.primaryTint },
+                    ]}
                     onPress={() => { sheet.onSelect(item.value); setOpen(null); }}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: selected }}
@@ -735,11 +740,15 @@ const sd = StyleSheet.create({
   option: {
     flexDirection: "row",
     alignItems: "center",
-    height: 53,
-    paddingHorizontal: space.xs,
-    borderBottomWidth: 1,
-    borderBottomColor: color.line,
+    height: 52,
+    marginTop: 4,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: "transparent",
   },
+  optionHover: { backgroundColor: color.surfaceAlt },
+  optionOn: { backgroundColor: color.primarySoft, borderColor: color.primaryLine },
 });
 
 // ── FormSection ───────────────────────────────────────────────────────────────

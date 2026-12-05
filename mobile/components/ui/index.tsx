@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -263,9 +264,23 @@ export const ui = StyleSheet.create({
     borderColor: color.lineStrong,
     backgroundColor: color.surface,
   },
-  fieldFocused: { borderColor: color.primary, borderWidth: 2, paddingHorizontal: space.md - 1 },
+  fieldFocused: {
+    borderColor: color.primary,
+    borderWidth: 2,
+    paddingHorizontal: space.md - 1,
+    ...(Platform.OS === "web" ? ({ boxShadow: "0 0 0 4px rgba(37, 99, 166, 0.12)" } as object) : {}),
+  },
   fieldError: { borderColor: color.danger },
-  fieldInput: { flex: 1, minWidth: 0, paddingVertical: 12, fontFamily: font.regular, fontSize: 16, color: color.ink },
+  // The field frame draws the focus ring, so the browser's own outline is hidden.
+  fieldInput: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 12,
+    fontFamily: font.regular,
+    fontSize: 16,
+    color: color.ink,
+    ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : {}),
+  },
   fieldToggle: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   notice: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1 },
 
