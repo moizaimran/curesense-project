@@ -77,7 +77,7 @@ export default function Sidebar() {
       <div className="p-4 border-t border-gray-200">
         <button  onClick={signOut}className="flex items-center gap-3 w-full px-4 py-3 rounded-xl text-sm font-medium text-white hover:bg-red-50 hover:text-red-600 transition">
           <LogOut size={21}/>
-          Logout
+          Sign out
         </button>
       </div>
 

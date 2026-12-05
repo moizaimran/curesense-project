@@ -41,11 +41,11 @@ export default function PendingDoctorApprovals() {
     }, [token]);
 
     return (
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 mt-8">
-            <div className="flex justify-between items-center mb-8">
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+            <div className="flex flex-wrap justify-between items-start gap-3 mb-5">
                 <div>
-                    <h2 className="text-2xl font-bold text-slate-800">
-                        Pending Doctor Approval Requests
+                    <h2 className="text-xl font-bold text-slate-800">
+                        Doctors waiting for approval
                     </h2>
                     <p className="text-gray-500 mt-1">
                         Review newly registered doctors before granting access.
@@ -53,50 +53,48 @@ export default function PendingDoctorApprovals() {
                 </div>
                 <button
                     onClick={() => navigate("/admin/doctors")}
-                    className="text-[#264296] font-semibold hover:underline"
+                    className="text-[#264296] text-sm font-semibold hover:underline"
                 >
-                    View All →
+                    View all doctors
                 </button>
             </div>
 
-            <div className="space-y-5">
+            <div className="space-y-3">
                 {loading ? (
                     <p className="text-center text-gray-400 py-8">Loading…</p>
                 ) : doctors.length === 0 ? (
-                    <div className="text-center py-12">
-                        <h3 className="text-xl font-semibold text-slate-700">No Pending Approval Requests</h3>
-                        <p className="text-gray-500 mt-2">All registered doctors have been reviewed.</p>
-                    </div>
+                    <p className="text-sm text-slate-500 bg-slate-50 rounded-xl px-4 py-3">
+                        No doctors are waiting. Everyone who registered has been reviewed.
+                    </p>
                 ) : (
                     doctors.map((doctor) => (
                         <div
                             key={doctor._id}
-                            className="border border-gray-200 rounded-2xl p-6 flex justify-between items-center hover:shadow-md transition"
+                            className="border border-gray-200 rounded-xl p-4 flex flex-wrap justify-between items-center gap-4 hover:border-blue-300 transition"
                         >
-                            <div className="flex items-center gap-5">
-                                <UserCircle size={60} className="text-[#264296]" />
+                            <div className="flex items-center gap-4 min-w-0">
+                                <UserCircle size={44} className="text-[#264296]" />
                                 <div>
-                                    <h3 className="text-xl font-semibold text-slate-800">
+                                    <h3 className="text-base font-semibold text-slate-800">
                                         {doctor.user_id?.name || "—"}
                                     </h3>
-                                    <p className="text-gray-500">{doctor.specialty}</p>
-                                    <p className="text-gray-500">{doctor.hospital_clinic}</p>
+                                    <p className="text-sm text-gray-500">{doctor.specialty}{doctor.hospital_clinic ? `, ${doctor.hospital_clinic}` : ""}</p>
                                     <p className="text-sm text-blue-700 mt-1">
                                         PMDC: {doctor.pmdc_number}
                                     </p>
                                 </div>
                             </div>
-                            <div className="flex flex-col items-end gap-2">
-                                <span className="px-4 py-2 rounded-full text-sm font-semibold bg-yellow-100 text-yellow-700">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="px-3 py-1 rounded-full text-sm font-semibold bg-yellow-100 text-yellow-700">
                                     Pending
                                 </span>
                                 <PmdcBadge verification={doctor.pmdc_verification} />
                                 <button
                                     onClick={() => navigate(`/admin/doctors/${doctor._id}`)}
-                                    className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-3 rounded-xl"
+                                    className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl text-sm"
                                 >
-                                    <Eye size={18} />
-                                    View
+                                    <Eye size={16} />
+                                    Review
                                 </button>
                             </div>
                         </div>

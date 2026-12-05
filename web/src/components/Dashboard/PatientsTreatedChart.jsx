@@ -53,7 +53,7 @@ function ChartTooltip({ active, payload, period }) {
 // "Patients treated" — only completed cases count.
 // Doctor dashboard: pass doctorId. Admin dashboard: pass endpoint (e.g.
 // "/api/stats/treated?doctor_id=…" or "/api/stats/treated" for everyone).
-export default function PatientsTreatedChart({ doctorId, token, endpoint, title = "Patients Treated" }) {
+export default function PatientsTreatedChart({ doctorId, token, endpoint, title = "Patients treated" }) {
     const base = endpoint || (doctorId ? `/api/doctors/${doctorId}/stats/treated` : null);
     const [period,    setPeriod]    = useState("daily");
     const [data,      setData]      = useState(null);
@@ -85,11 +85,11 @@ export default function PatientsTreatedChart({ doctorId, token, endpoint, title 
     const axisProps = {
         tickLine: false,
         axisLine: false,
-        tick: { fill: AXIS_INK, fontSize: 12 },
+        tick: { fill: AXIS_INK, fontSize: 13 },
     };
 
     return (
-        <section className="bg-white rounded-2xl shadow-md border border-slate-200 p-6" aria-labelledby="treated-title">
+        <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6" aria-labelledby="treated-title">
             <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
                 <div>
                     <h2 id="treated-title" className="text-xl font-bold text-slate-800 flex items-center gap-2">
@@ -155,16 +155,16 @@ export default function PatientsTreatedChart({ doctorId, token, endpoint, title 
 
             {!error && !showTable && (
                 <div
-                    className="relative h-64"
+                    className={`relative ${isEmpty ? "h-20" : "h-64"}`}
                     role="img"
                     aria-label={`Patients treated, ${meta.range}: ${buckets.map((b) => `${b.label} ${b.count}`).join(", ")}`}
                 >
                     {isEmpty && (
-                        <p className="absolute inset-0 flex items-center justify-center text-sm text-slate-400 z-10 pointer-events-none">
+                        <p className="absolute inset-0 flex items-center justify-center text-sm text-slate-500 bg-slate-50 rounded-xl">
                             No completed cases in the {meta.range}.
                         </p>
                     )}
-                    {!loading && (
+                    {!loading && !isEmpty && (
                         <ResponsiveContainer width="100%" height="100%">
                             {meta.form === "bar" ? (
                                 <BarChart data={buckets} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>

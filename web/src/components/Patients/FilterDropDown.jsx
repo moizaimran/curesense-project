@@ -66,7 +66,7 @@ export default function FilterDropDown({ filters, setFilters, onReset, hasFilter
           Needs attention
         </label>
         <button type="button" onClick={onReset} disabled={!hasFilters}
-          className="text-left text-sm font-medium text-red-600 hover:text-red-700 disabled:opacity-40">
+          className="text-left text-sm font-semibold text-blue-700 hover:text-blue-900 disabled:text-slate-400 disabled:cursor-not-allowed">
           Reset filters
         </button>
       </div>

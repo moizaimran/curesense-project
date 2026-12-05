@@ -130,7 +130,7 @@ const ForgotPassword = () => {
                             "
                         >
 
-                            Back to Login
+                            Back to sign in
 
                         </Link>
 

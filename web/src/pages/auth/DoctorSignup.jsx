@@ -419,7 +419,7 @@ const DoctorSignup = () => {
 
                 <p className="text-center text-sm text-gray-600 mt-6">
                     Already have an account?
-                    <Link to="/login" className="text-blue-600 font-semibold ml-1 hover:underline">Login</Link>
+                    <Link to="/login" className="text-blue-600 font-semibold ml-1 hover:underline">Sign in</Link>
                 </p>
             </div>
         </AuthLayout>

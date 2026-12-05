@@ -72,7 +72,7 @@ const Login = () => {
 
     return (
         <AuthLayout>
-            <div>
+            <div className="w-full max-w-[400px] mx-auto">
                 {/* Role toggle */}
                 <div className="flex bg-gray-100 rounded-xl p-1 mb-8">
                     <button
@@ -101,12 +101,12 @@ const Login = () => {
 
                 <div className="text-center mb-8">
                     <h2 className="text-3xl font-bold text-gray-800">
-                        {role === "admin" ? "Welcome Back Admin" : "Welcome Back Doctor"}
+                        Welcome back
                     </h2>
                     <p className="text-gray-500 mt-2">
                         {role === "admin"
-                            ? "Login to access the CureSense Admin Dashboard"
-                            : "Sign in to access your CureSense dashboard"}
+                            ? "Sign in to the CureSense admin dashboard"
+                            : "Sign in to your CureSense doctor dashboard"}
                     </p>
                 </div>
 
@@ -170,7 +170,7 @@ const Login = () => {
                         disabled={loading}
                         className="w-full bg-blue-600 text-white py-3 rounded-xl font-semibold hover:bg-blue-700 transition shadow-md disabled:opacity-60"
                     >
-                        {loading ? "Signing in…" : "Login"}
+                        {loading ? "Signing in…" : "Sign in"}
                     </button>
                 </form>
 
@@ -183,7 +183,7 @@ const Login = () => {
                     <p className="text-center text-sm text-gray-600 mt-6">
                         Don&apos;t have an account?
                         <Link to="/doctor/signup" className="text-blue-600 font-semibold ml-1 hover:underline">
-                            Create Account
+                            Create an account
                         </Link>
                     </p>
                 )}

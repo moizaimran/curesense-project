@@ -89,14 +89,23 @@ function ChangeSummary({ monthly }) {
         detail = `${now} this month vs ${prev} in ${lastName}`;
     }
 
+    // Nothing yet this month or last: one quiet line, not a full card
+    if (!now && !prev) {
+        return (
+            <p className="text-sm text-slate-500 bg-white rounded-xl border border-slate-200 px-5 py-3">
+                No patients treated in {lastName} or {monthly.this_month.label} yet.
+            </p>
+        );
+    }
+
     return (
-        <div className="bg-white rounded-2xl shadow-md border border-slate-200 p-6 flex items-center gap-5">
-            <div className={`w-12 h-12 rounded-xl bg-slate-50 flex items-center justify-center ${tone}`}>
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 px-6 py-4 flex items-center gap-5">
+            <div className={`w-12 h-12 shrink-0 rounded-xl bg-slate-50 flex items-center justify-center ${tone}`}>
                 <Icon size={26} />
             </div>
             <div>
                 <p className="text-sm text-slate-500">Patients treated · {monthly.this_month.label} (so far)</p>
-                <p className={`text-2xl font-semibold ${tone}`}>{headline}</p>
+                <p className={`text-xl font-semibold ${tone}`}>{headline}</p>
                 <p className="text-sm text-slate-500">{detail}</p>
             </div>
         </div>
@@ -212,7 +221,7 @@ function MonthlyComparison({ monthly }) {
         this_month: monthly.this_month[m.key],
         last_month: monthly.last_month[m.key],
     }));
-    const axisProps = { tickLine: false, axisLine: false, tick: { fill: AXIS_INK, fontSize: 12 } };
+    const axisProps = { tickLine: false, axisLine: false, tick: { fill: AXIS_INK, fontSize: 13 } };
 
     return (
         <Card

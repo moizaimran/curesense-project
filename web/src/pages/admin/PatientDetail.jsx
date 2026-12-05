@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import BackLink from "../../components/common/BackLink";
 import { useSelector } from "react-redux";
-import { ArrowLeft, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import Avatar from "../../components/common/Avatar";
 import { selectToken } from "../../features/auth/authSlice";
 import { api } from "../../utils/api";
@@ -27,7 +28,6 @@ function fmtDate(iso) {
 
 export default function PatientDetail() {
     const { id }   = useParams();
-    const navigate = useNavigate();
     const token    = useSelector(selectToken);
 
     const [patient,   setPatient]   = useState(null);
@@ -78,10 +78,7 @@ export default function PatientDetail() {
 
     return (
         <div className="space-y-8">
-            <button type="button" onClick={() => navigate(-1)} className="flex items-center gap-2 text-[#264296] hover:underline">
-                <ArrowLeft size={18} />
-                Back to Manage Patients
-            </button>
+            <BackLink history to="/admin/patients" label="Back to Manage Patients" className="text-[#264296]" />
 
             <div>
                 <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Patient Details</h1>

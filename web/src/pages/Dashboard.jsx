@@ -60,7 +60,10 @@ function StatusBadge({ appt }) {
 function ApptRow({ appt, navigate }) {
     const patient = appt.patient_id;
     return (
-        <tr className="border-b border-slate-100 hover:bg-blue-50 transition duration-150">
+        <tr
+            onClick={() => navigate(`/cases/${appt._id}`, { state: { appointment: appt } })}
+            className="border-b border-slate-100 hover:bg-blue-50 transition duration-150 cursor-pointer"
+        >
             <td className="px-5 py-4">
                 <div className="flex items-center gap-3">
                     {appt.has_unread_patient_query && (
@@ -83,20 +86,83 @@ function ApptRow({ appt, navigate }) {
             <td className="px-5 py-4 text-right">
                 <button
                     type="button"
-                    onClick={() => navigate(`/cases/${appt._id}`, { state: { appointment: appt } })}
-                    className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+                    onClick={(e) => { e.stopPropagation(); navigate(`/cases/${appt._id}`, { state: { appointment: appt } }); }}
+                    className="inline-flex items-center gap-1 text-blue-700 hover:text-blue-900 font-semibold transition whitespace-nowrap text-sm"
                 >
-                    Open Case →
+                    Open case <ChevronRight size={16} />
                 </button>
             </td>
         </tr>
     );
 }
 
+// ── Date filters for the case lists ──────────────────────────────────────────
+// Cases whose appointment day is still ahead are shown as an upcoming schedule.
+// Everything else is filtered by when the patient booked.
+const RANGES = [
+    { key: "today",     label: "Today"        },
+    { key: "yesterday", label: "Yesterday"    },
+    { key: "week",      label: "Last 7 days"  },
+    { key: "month",     label: "Last 30 days" },
+    { key: "all",       label: "All time"     },
+];
+
+function localIso(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function bookedInRange(appt, range, now = new Date()) {
+    if (range === "all") return true;
+    const booked = appt.created_at ? new Date(appt.created_at) : null;
+    if (!booked || Number.isNaN(booked.getTime())) return false;
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const daysAgo = (n) => new Date(startOfToday.getTime() - n * 86_400_000);
+    if (range === "today")     return booked >= startOfToday;
+    if (range === "yesterday") return booked >= daysAgo(1) && booked < startOfToday;
+    if (range === "week")      return booked >= daysAgo(6);
+    if (range === "month")     return booked >= daysAgo(29);
+    return true;
+}
+
+function fmtDay(iso) {
+    const [y, m, d] = iso.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+}
+
+// Upcoming appointments, grouped by appointment day
+function UpcomingSchedule({ rows, navigate }) {
+    const byDay = rows.reduce((acc, a) => {
+        const day = String(a.requested_slot?.date || "").slice(0, 10);
+        (acc[day] ||= []).push(a);
+        return acc;
+    }, {});
+    const days = Object.keys(byDay).sort();
+    return (
+        <section aria-labelledby="upcoming-title" className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+            <h2 id="upcoming-title" className="text-lg font-semibold text-slate-800">Upcoming schedule</h2>
+            <p className="text-sm text-slate-500 mt-1 mb-4">Appointments on future days, by appointment date.</p>
+            <div className="space-y-5">
+                {days.map((day) => (
+                    <div key={day}>
+                        <h3 className="text-sm font-semibold text-blue-800 mb-2">{fmtDay(day)}</h3>
+                        <div className="overflow-x-auto rounded-xl border border-slate-100">
+                            <table className="w-full min-w-[560px]">
+                                <tbody>
+                                    {byDay[day].map((a) => <ApptRow key={a._id} appt={a} navigate={navigate} />)}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </section>
+    );
+}
+
 // ── Preview table (shown on overview, limit 5 rows) ───────────────────────────
 function PreviewTable({ title, rows, onViewAll, navigate, emptyMsg }) {
     return (
-        <div className="bg-white rounded-2xl shadow-md border border-slate-200 p-6">
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
             <div className="flex justify-between items-center mb-4">
                 <h2 className="text-xl font-bold text-slate-800">{title}</h2>
                 <button type="button" onClick={onViewAll} className="text-blue-600 text-sm font-semibold hover:text-blue-700 flex items-center gap-1">
@@ -104,9 +170,10 @@ function PreviewTable({ title, rows, onViewAll, navigate, emptyMsg }) {
                 </button>
             </div>
             {rows.length === 0 ? (
-                <p className="text-gray-400 text-sm py-4 text-center">{emptyMsg}</p>
+                <p className="text-slate-500 text-sm py-3">{emptyMsg}</p>
             ) : (
-                <table className="w-full">
+                <div className="overflow-x-auto -mx-6 px-6">
+                <table className="w-full min-w-[560px]">
                     <thead className="bg-slate-50">
                         <tr>
                             <th className="text-left px-5 py-3 text-xs uppercase tracking-wider text-gray-500">Patient</th>
@@ -119,6 +186,7 @@ function PreviewTable({ title, rows, onViewAll, navigate, emptyMsg }) {
                         {rows.map(a => <ApptRow key={a._id} appt={a} navigate={navigate} />)}
                     </tbody>
                 </table>
+                </div>
             )}
         </div>
     );
@@ -130,8 +198,8 @@ function TabTable({ rows, loading, error, emptyMsg, navigate }) {
     if (error)   return <div className="py-12 text-center text-red-500">{error}</div>;
     if (rows.length === 0) return <div className="py-12 text-center text-gray-400">{emptyMsg}</div>;
     return (
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-            <table className="w-full">
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-x-auto">
+            <table className="w-full min-w-[560px]">
                 <thead className="bg-slate-50">
                     <tr>
                         <th className="text-left px-5 py-4 text-xs uppercase tracking-wider text-gray-500">Patient</th>
@@ -154,6 +222,7 @@ function Tab({ label, active, onClick, badge }) {
         <button
             type="button"
             onClick={onClick}
+            aria-pressed={active}
             className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition flex items-center gap-2 ${
                 active
                     ? "bg-blue-600 text-white shadow-sm"
@@ -188,6 +257,7 @@ export default function Dashboard() {
     const [tabData,    setTabData]    = useState([]);
     const [tabLoading, setTabLoading] = useState(false);
     const [tabError,   setTabError]   = useState(null);
+    const [range,      setRange]      = useState("all");
 
     // ── Fetch summary counts ──────────────────────────────────────────────────
     // The backend still stores active appointments as "confirmed". For the
@@ -291,6 +361,12 @@ export default function Dashboard() {
         setTimeout(() => tabSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     }
 
+    const todayIso    = localIso(new Date());
+    const isUpcoming  = (a) => String(a.requested_slot?.date || "").slice(0, 10) > todayIso;
+    const upcomingRows = tabData.filter(isUpcoming);
+    const pastRows     = tabData.filter((a) => !isUpcoming(a) && bookedInRange(a, range));
+    const rangeLabel   = RANGES.find((r) => r.key === range)?.label;
+
     const TAB_EMPTY = {
         all:       "No assigned patients yet.",
         new:       "No new cases — all caught up.",
@@ -330,6 +406,74 @@ export default function Dashboard() {
                 />
             </div>
 
+            {/* ── Tab Section ────────────────────────────────────────────────── */}
+            <div ref={tabSectionRef} className="space-y-5 scroll-mt-24">
+                <div className="flex gap-3 flex-wrap">
+                    {[
+                        { key: "all",       label: "All Patients"                                        },
+                        { key: "new",       label: "Pending / New",   badge: summary.pending_new         },
+                        { key: "ongoing",   label: "Ongoing",         badge: summary.ongoing             },
+                        { key: "completed", label: "Completed"                                           },
+                    ].map(({ key, label, badge }) => (
+                        <Tab
+                            key={key}
+                            label={label}
+                            active={activeTab === key}
+                            badge={badge}
+                            onClick={() => activeTab === key ? setActiveTab(null) : setActiveTab(key)}
+                        />
+                    ))}
+                    {activeTab && (
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab(null)}
+                            className="text-sm text-slate-600 hover:text-blue-700 font-medium ml-auto self-center"
+                        >
+                            ← Back to overview
+                        </button>
+                    )}
+                </div>
+
+                {activeTab && !tabLoading && !tabError && upcomingRows.length > 0 && (
+                    <UpcomingSchedule rows={upcomingRows} navigate={navigate} />
+                )}
+
+                {activeTab && (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h2 className="text-lg font-semibold text-slate-800">
+                            {upcomingRows.length > 0 ? "Today and earlier" : "Cases"}
+                            <span className="block text-sm font-normal text-slate-500">Filtered by the day the patient booked</span>
+                        </h2>
+                        <div role="radiogroup" aria-label="Booked" className="inline-flex flex-wrap bg-slate-100 rounded-xl p-1">
+                            {RANGES.map((r) => (
+                                <button
+                                    key={r.key}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={range === r.key}
+                                    onClick={() => setRange(r.key)}
+                                    className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition ${
+                                        range === r.key ? "bg-white text-blue-700 shadow-sm" : "text-slate-600 hover:text-slate-800"
+                                    }`}
+                                >
+                                    {r.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {activeTab && (
+                    <TabTable
+                        rows={pastRows}
+                        loading={tabLoading}
+                        error={tabError}
+                        emptyMsg={range === "all" ? TAB_EMPTY[activeTab] : `No cases booked ${rangeLabel.toLowerCase()}.`}
+                        navigate={navigate}
+                    />
+                )}
+            </div>
+
             {/* ── Patients treated chart (own data only) ─────────────────────── */}
             {!activeTab && profileId && (
                 <PatientsTreatedChart doctorId={profileId} token={token} />
@@ -366,44 +510,6 @@ export default function Dashboard() {
                 </>
             )}
 
-            {/* ── Tab Section ────────────────────────────────────────────────── */}
-            <div ref={tabSectionRef} className="space-y-5">
-                <div className="flex gap-3 flex-wrap">
-                    {[
-                        { key: "all",       label: "All Patients"                                        },
-                        { key: "new",       label: "Pending / New",   badge: summary.pending_new         },
-                        { key: "ongoing",   label: "Ongoing",         badge: summary.ongoing             },
-                        { key: "completed", label: "Completed"                                           },
-                    ].map(({ key, label, badge }) => (
-                        <Tab
-                            key={key}
-                            label={label}
-                            active={activeTab === key}
-                            badge={badge}
-                            onClick={() => activeTab === key ? setActiveTab(null) : setActiveTab(key)}
-                        />
-                    ))}
-                    {activeTab && (
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab(null)}
-                            className="text-xs text-gray-400 hover:text-gray-600 ml-auto self-center"
-                        >
-                            ← Back to overview
-                        </button>
-                    )}
-                </div>
-
-                {activeTab && (
-                    <TabTable
-                        rows={tabData}
-                        loading={tabLoading}
-                        error={tabError}
-                        emptyMsg={TAB_EMPTY[activeTab]}
-                        navigate={navigate}
-                    />
-                )}
-            </div>
         </div>
     );
 }

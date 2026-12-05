@@ -162,7 +162,7 @@ test.describe('Doctor signup page', () => {
   });
 
   test('Login link navigates back to login page', async ({ page }) => {
-    await page.getByRole('link', { name: 'Login' }).click();
+    await page.getByRole('link', { name: 'Sign in' }).click();
     await expect(page).toHaveURL('/doctor/login');
   });
 });

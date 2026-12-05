@@ -69,7 +69,7 @@ test.describe('Case lifecycle — happy path (approve → query → complete)', 
     await page.goto('/admin/login');
     await page.getByPlaceholder('admin@curesense.com').fill('admin@example.com');
     await page.locator('input[type="password"]').fill('adminpass1');
-    await page.getByRole('button', { name: /login/i }).click();
+    await page.getByRole('button', { name: /^sign in$/i }).click();
     // Sign-in must finish (session persisted) before the full-page navigation below
     await expect(page).toHaveURL('/admin');
 
@@ -106,7 +106,7 @@ test.describe('Case lifecycle — happy path (approve → query → complete)', 
     await page.goto('/doctor/login');
     await page.getByPlaceholder('doctor@example.com').fill('doc@example.com');
     await page.locator('input[type="password"]').fill('password1');
-    await page.getByRole('button', { name: 'Login' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
 
     await expect(page).toHaveURL('/');
     // The SummaryCard renders title in a <p> — use that to avoid matching the tab button too
@@ -136,7 +136,7 @@ test.describe('Case lifecycle — happy path (approve → query → complete)', 
     await page.goto('/doctor/login');
     await page.getByPlaceholder('doctor@example.com').fill('doc@example.com');
     await page.locator('input[type="password"]').fill('password1');
-    await page.getByRole('button', { name: 'Login' }).click();
+    await page.getByRole('button', { name: 'Sign in' }).click();
 
     // Wait for login to complete — loginSuccess writes the token to localStorage.
     // Without this, page.goto below triggers a full-page reload before the write
@@ -189,7 +189,7 @@ test.describe('Case lifecycle — cancel path', () => {
     await page.goto('/admin/login');
     await page.getByPlaceholder('admin@curesense.com').fill('admin@example.com');
     await page.locator('input[type="password"]').fill('adminpass1');
-    await page.getByRole('button', { name: /login/i }).click();
+    await page.getByRole('button', { name: /^sign in$/i }).click();
     // Sign-in must finish (session persisted) before the full-page navigation below
     await expect(page).toHaveURL('/admin');
 

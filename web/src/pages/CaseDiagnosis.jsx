@@ -524,13 +524,11 @@
 //         </div>
 //     );
 import { useEffect, useState } from "react";
-import { useNavigate, useParams, useLocation } from "react-router-dom";
+import { useParams, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
 
 import {
     AlertTriangle,
-    ArrowLeft,
-    Brain,
     FileText,
     ImageIcon,
     Flag,
@@ -538,7 +536,6 @@ import {
     CheckCircle2,
     History,
     ChevronRight,
-    Activity,
     Pill,
 } from "lucide-react";
 
@@ -555,6 +552,7 @@ import TranscriptModal from "../components/CaseDiagnosis/TranscriptModal";
 import CaseReviews from "../components/CaseDiagnosis/CaseReviews";
 import Avatar from "../components/common/Avatar";
 import PdfDownloadButton from "../components/common/PdfDownloadButton";
+import BackLink from "../components/common/BackLink";
 import { connectSocket } from "../utils/socket";
 
 
@@ -634,17 +632,35 @@ const STATUS_META = {
 // Section wrapper
 // ─────────────────────────────────────────────────────────────────────────────
 
-function Section({ icon, title, children }) {
+// One part of the clinical report: label on the left, content on the right
+function ReportRow({ id, title, children }) {
     return (
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
+        <section
+            id={id}
+            aria-labelledby={`${id}-title`}
+            className="grid md:grid-cols-[11rem_minmax(0,1fr)] gap-x-8 gap-y-2 px-6 sm:px-8 py-6 border-t border-slate-100 first-of-type:border-t-0 scroll-mt-24"
+        >
+            <h3 id={`${id}-title`} className="text-sm font-semibold text-slate-500 md:pt-0.5">{title}</h3>
+            <div className="min-w-0 text-[15px] leading-relaxed text-slate-700">{children}</div>
+        </section>
+    );
+}
 
-            <div className="flex items-center gap-3 mb-6">
+function Section({ icon, title, id, children }) {
+    return (
+        <section
+            id={id}
+            aria-labelledby={id ? `${id}-title` : undefined}
+            className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 scroll-mt-24"
+        >
 
-                <div className="text-blue-600">
+            <div className="flex items-center gap-3 mb-4">
+
+                <div className="text-blue-600 shrink-0 [&>svg]:w-5 [&>svg]:h-5">
                     {icon}
                 </div>
 
-                <h2 className="text-xl font-bold text-slate-800">
+                <h2 id={id ? `${id}-title` : undefined} className="text-lg font-semibold text-slate-800">
                     {title}
                 </h2>
 
@@ -652,7 +668,7 @@ function Section({ icon, title, children }) {
 
             {children}
 
-        </div>
+        </section>
     );
 }
 
@@ -663,16 +679,9 @@ function Section({ icon, title, children }) {
 
 function InfoTile({ label, value }) {
     return (
-        <div>
-
-            <p className="text-xs text-gray-500 uppercase tracking-wider">
-                {label}
-            </p>
-
-            <p className="font-semibold text-slate-800 mt-1">
-                {value || "—"}
-            </p>
-
+        <div className="min-w-0">
+            <dt className="text-[13px] text-slate-500">{label}</dt>
+            <dd className="mt-0.5 font-semibold text-slate-800 break-words">{value || "—"}</dd>
         </div>
     );
 }
@@ -732,8 +741,6 @@ export default function CaseDiagnosis() {
 
     const location = useLocation();
 
-    const navigate = useNavigate();
-
     const token = useSelector(selectToken);
 
     const user = useSelector(selectUser);
@@ -777,6 +784,26 @@ export default function CaseDiagnosis() {
     const [showTranscript, setShowTranscript] = useState(false);
 
 
+    // Layout-only state: how many diagnoses to show, and whether the main
+    // actions have scrolled out of view (then a small action bar appears)
+
+    const [showAllDiagnoses, setShowAllDiagnoses] = useState(false);
+
+    const [actionsEl, setActionsEl] = useState(null);
+
+    const [actionsOut, setActionsOut] = useState(false);
+
+    useEffect(() => {
+        if (!actionsEl || typeof IntersectionObserver === "undefined") return;
+        const io = new IntersectionObserver(
+            ([entry]) => setActionsOut(!entry.isIntersecting && entry.boundingClientRect.top < 0),
+            { rootMargin: "-72px 0px 0px 0px" }
+        );
+        io.observe(actionsEl);
+        return () => io.disconnect();
+    }, [actionsEl]);
+
+
     // ─────────────────────────────────────────────────────────────────────────
     // Appointment status
     // ─────────────────────────────────────────────────────────────────────────
@@ -813,23 +840,37 @@ export default function CaseDiagnosis() {
 
     useEffect(() => {
 
-        if (appt || !token) return;
+        if (!token) return;
 
-        setLoading(true);
+        // A case opened from a list arrives with a lighter copy of the
+        // appointment (no allergies or medications). Always load the full
+        // record and merge it in; only show the error when there's nothing
+        // to fall back on.
+        const hadListCopy = !!location.state?.appointment;
+
+        let cancelled = false;
+
+        if (!hadListCopy) setLoading(true);
 
         api.get(
             `/api/appointments/${appointmentId}`,
             token
         )
             .then((data) => {
-                setAppt(data);
+                if (cancelled) return;
+                setAppt((prev) => (prev ? { ...prev, ...data } : data));
             })
             .catch((err) => {
+                if (cancelled || hadListCopy) return;
                 setError(err.message);
             })
             .finally(() => {
-                setLoading(false);
+                if (!cancelled) setLoading(false);
             });
+
+        return () => {
+            cancelled = true;
+        };
 
     }, [appointmentId, token]);
 
@@ -1158,14 +1199,7 @@ export default function CaseDiagnosis() {
         : null;
 
     // verified === false → written from AI clinical knowledge, no official drug label found
-    const medicationFlags = (report?.doctor_report?.medicationFlags || [])
-        .map((f) => `${f.drug}: ${f.flag}${f.verified === false ? " (not verified against an official drug label)" : ""}`)
-        .filter(Boolean);
-
-    const allFlags = [
-        ...(emergencyFlag ? [emergencyFlag] : []),
-        ...medicationFlags,
-    ];
+    const medFlagItems = (report?.doctor_report?.medicationFlags || []).filter((f) => f?.drug || f?.flag);
 
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -1189,6 +1223,130 @@ export default function CaseDiagnosis() {
 
 
     // ─────────────────────────────────────────────────────────────────────────
+    // Presentation helpers (no new data, only how it's shown)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    const capitalise = (text) =>
+        text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
+
+    const patientDetails = [
+        capitalise(patient?.gender),
+        patient?.dob ? `${calcAge(patient.dob)} years` : null,
+        patient?.contact?.phone || patient?.contact?.email,
+    ].filter(Boolean).join(", ");
+
+    // Medicine names for the doctor: from the report, plus the patient's
+    // profile list, without repeats
+    const profileMedications = Array.isArray(patient?.current_medications)
+        ? patient.current_medications.filter(Boolean)
+        : [];
+
+    const medicationNames = [];
+    for (const name of [
+        ...medications.map((m) => m.drug || m.name).filter(Boolean),
+        ...profileMedications,
+    ]) {
+        if (!medicationNames.some((n) => n.toLowerCase() === String(name).toLowerCase())) {
+            medicationNames.push(String(name));
+        }
+    }
+
+    const medicationAdvice = medications.filter((m) => m.note);
+
+    const hasMedicationWarning = (name) => {
+        const n = name.toLowerCase();
+        return medFlagItems.some((f) => {
+            const d = (f.drug || "").toLowerCase();
+            return d && (d.includes(n) || n.includes(d));
+        });
+    };
+
+    const warningCount = (emergencyFlag ? 1 : 0) + medFlagItems.length;
+
+    const DIAGNOSES_SHOWN = 3;
+    const visibleDiagnoses = showAllDiagnoses ? diagnoses : diagnoses.slice(0, DIAGNOSES_SHOWN);
+
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Main actions — rendered in the header, and again in the small bar that
+    // appears once the header has scrolled away. Same handlers in both.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    const canPrescribe = ["confirmed", "completed"].includes(appt.status);
+
+    const hasPrimaryActions = canPrescribe || canQuery || appt.queries?.length > 0;
+
+    const renderPrimaryActions = (compact) => {
+        // Compact (floating bar): one row on phones, so shorter words there
+        const size = compact
+            ? "flex-1 sm:flex-none justify-center whitespace-nowrap px-3 sm:px-4 py-2"
+            : "px-5 py-2.5";
+        const label = (full, short) =>
+            compact ? (
+                <>
+                    <span className="sm:hidden">{short}</span>
+                    <span className="hidden sm:inline">{full}</span>
+                </>
+            ) : full;
+        return (
+            <>
+                {canPrescribe && (
+                    <button
+                        type="button"
+                        onClick={() => setShowPrescription(true)}
+                        className={`flex items-center gap-2 ${size} rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition`}
+                    >
+                        <Pill size={16} />
+                        {prescription
+                            ? compact ? label("Update prescription", "Prescription") : `Update prescription (v${prescription.version})`
+                            : label("Write prescription", "Prescription")}
+                    </button>
+                )}
+
+                {canQuery && (
+                    <button
+                        type="button"
+                        onClick={() => setShowQuery(true)}
+                        className={`flex items-center gap-2 ${size} rounded-xl text-sm font-semibold transition ${
+                            hasUnread
+                                ? "bg-green-600 hover:bg-green-700 text-white"
+                                : "border border-slate-200 bg-white hover:border-blue-300 text-slate-700"
+                        }`}
+                    >
+                        <MessageCircle size={16} />
+                        {hasUnread ? label("View Unread Query", "Unread") : "Query"}
+                        {hasUnread && <span className="w-2 h-2 rounded-full bg-white" />}
+                    </button>
+                )}
+
+                {/* Closed case: read-only conversation history */}
+                {!canQuery && appt.queries?.length > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => setShowQuery(true)}
+                        className={`flex items-center gap-2 ${size} rounded-xl text-sm font-medium border border-slate-200 bg-white hover:border-blue-300 text-slate-700 transition`}
+                    >
+                        <MessageCircle size={16} />
+                        View Messages ({appt.queries.length})
+                    </button>
+                )}
+
+                {canQuery && (
+                    <button
+                        type="button"
+                        onClick={handleComplete}
+                        className={`flex items-center gap-2 ${size} rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-semibold transition`}
+                    >
+                        <CheckCircle2 size={16} />
+                        {label("Mark Complete", "Complete")}
+                    </button>
+                )}
+            </>
+        );
+    };
+
+
+    // ─────────────────────────────────────────────────────────────────────────
     // Render
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -1198,36 +1356,29 @@ export default function CaseDiagnosis() {
 
             {/* Back button */}
 
-            <button
-                type="button"
-                onClick={() => navigate(-1)}
-                className="flex items-center gap-2 text-blue-600 hover:underline text-sm font-medium"
-            >
-                <ArrowLeft size={16} />
-                Back
-            </button>
+            <div>
+                <BackLink history to="/" label="Back" fallbackLabel="Back to dashboard" />
+            </div>
 
 
             {/* Emergency warning banner — only when triggered */}
 
             {!!report?.emergency_warning?.triggered && (
 
-                <div className="flex items-start gap-4 bg-red-600 border border-red-500 rounded-2xl p-5 shadow-lg">
+                <div role="alert" className="flex items-start gap-4 rounded-2xl border border-red-200 bg-red-50 px-5 py-4">
 
-                    <div className="shrink-0 mt-0.5">
-                        <AlertTriangle size={22} className="text-white" />
+                    <div className="h-10 w-10 shrink-0 rounded-full bg-red-100 text-red-700 flex items-center justify-center">
+                        <AlertTriangle size={20} />
                     </div>
 
                     <div className="flex-1 min-w-0">
-
-                        <p className="text-white font-bold text-sm uppercase tracking-wider mb-1">
-                            Emergency Alert
+                        <p className="font-semibold text-red-800">
+                            Emergency warning signs
                         </p>
-
-                        <p className="text-red-100 text-sm leading-relaxed font-medium">
+                        <p className="mt-1 text-sm leading-relaxed text-slate-700">
+                            <span className="font-medium text-slate-800">The patient was told: </span>
                             {report.emergency_warning.message}
                         </p>
-
                     </div>
 
                 </div>
@@ -1235,238 +1386,146 @@ export default function CaseDiagnosis() {
             )}
 
 
-            {/* Patient Header */}
+            {/* Patient and case: who, when, and what to do next — one card.
+                Main decisions on the right; tools and downloads along the foot. */}
 
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
+            <section aria-labelledby="patient-name" className="bg-white rounded-2xl border border-slate-200 shadow-sm">
 
-                <div className="flex items-start justify-between flex-wrap gap-4">
+                <div className="flex flex-col lg:flex-row lg:items-center gap-5 px-6 sm:px-8 pt-6 pb-5">
 
-                    <div className="flex items-center gap-5">
+                    <div className="flex items-center gap-4 min-w-0 flex-1">
 
-                        <Avatar url={patient?.profile_photo_url} name={patient?.name} size="w-16 h-16 text-2xl" className="ring-4 ring-blue-100" />
+                        <Avatar url={patient?.profile_photo_url} name={patient?.name} size="w-14 h-14 text-xl" className="ring-4 ring-blue-50 shrink-0" />
 
-                        <div>
+                        <div className="min-w-0">
 
-                            <h1 className="text-2xl font-bold text-slate-800">
-                                {patient?.name || "Patient"}
-                            </h1>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
 
-                            <p className="text-gray-500 text-sm mt-1">
-                                {patient?.gender} ·{" "}
-                                {calcAge(patient?.dob)} yrs ·{" "}
-                                {patient?.contact?.phone ||
-                                    patient?.contact?.email ||
-                                    ""}
-                            </p>
+                                <h1 id="patient-name" className="text-2xl font-bold text-slate-800">
+                                    {patient?.name || "Patient"}
+                                </h1>
+
+                                <span className={`px-3 py-1 rounded-full text-xs font-semibold ${statusMeta.cls}`}>
+                                    {statusMeta.label}
+                                </span>
+
+                                {hasUnread && (
+                                    <span className="flex items-center gap-1.5 text-green-700 text-xs font-semibold bg-green-50 px-2.5 py-1 rounded-full">
+                                        <span className="w-2 h-2 rounded-full bg-green-500" />
+                                        Unread message
+                                    </span>
+                                )}
+
+                                {hasNewTestUpload && (
+                                    <span className="flex items-center gap-1.5 text-purple-700 text-xs font-semibold bg-purple-50 px-2.5 py-1 rounded-full">
+                                        <span className="w-2 h-2 rounded-full bg-purple-500" />
+                                        New test upload
+                                    </span>
+                                )}
+
+                            </div>
+
+                            {patientDetails && (
+                                <p className="mt-1 text-sm text-slate-500">{patientDetails}</p>
+                            )}
 
                         </div>
 
                     </div>
 
-
-                    <div className="flex items-center gap-3 flex-wrap">
-
-                        <span
-                            className={`px-4 py-2 rounded-full text-sm font-semibold ${statusMeta.cls}`}
-                        >
-                            {statusMeta.label}
-                        </span>
-
-
-                        {hasUnread && (
-
-                            <span className="flex items-center gap-1.5 text-green-600 text-xs font-semibold bg-green-50 px-3 py-1.5 rounded-full">
-
-                                <span className="w-2 h-2 rounded-full bg-green-500" />
-
-                                Unread message
-
-                            </span>
-
-                        )}
-
-
-                        {hasNewTestUpload && (
-
-                            <span className="flex items-center gap-1.5 text-purple-600 text-xs font-semibold bg-purple-50 px-3 py-1.5 rounded-full">
-
-                                <span className="w-2 h-2 rounded-full bg-purple-500" />
-
-                                New test upload
-
-                            </span>
-
-                        )}
-
-                    </div>
-
-                </div>
-
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6 pt-6 border-t border-slate-100">
-
-                    <InfoTile
-                        label="Appointment Date"
-                        value={fmtDate(slot?.date)}
-                    />
-
-                    <InfoTile
-                        label="Time Slot"
-                        value={
-                            slot
-                                ? `${slot.start_time} – ${slot.end_time}`
-                                : "—"
-                        }
-                    />
-
-                    <InfoTile
-                        label="Specialty"
-                        value={appt.doctor_id?.specialty}
-                    />
-
-                </div>
-
-            </div>
-
-
-            {/* Action buttons */}
-
-            <div className="flex flex-wrap gap-3">
-
-                <button
-                    type="button"
-                    onClick={() => setShowHistory(true)}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 bg-white hover:border-blue-300 text-slate-700 text-sm font-medium transition"
-                >
-                    <History size={16} />
-                    Visit History
-                </button>
-
-                {sessionId && (
-                    <button
-                        type="button"
-                        onClick={() => setShowTranscript(true)}
-                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 bg-white hover:border-blue-300 text-slate-700 text-sm font-medium transition"
-                    >
-                        <MessageCircle size={16} />
-                        View Transcript
-                    </button>
-                )}
-
-                {["confirmed", "completed"].includes(appt.status) && (
-                    <button
-                        type="button"
-                        onClick={() => setShowPrescription(true)}
-                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-blue-200 bg-blue-50 hover:border-blue-400 text-blue-700 text-sm font-semibold transition"
-                    >
-                        <Pill size={16} />
-                        {prescription ? `Update prescription (v${prescription.version})` : "Write prescription"}
-                    </button>
-                )}
-
-                {prescription?._id && (
-                    <PdfDownloadButton
-                        path={`/api/prescriptions/${prescription._id}/pdf`}
-                        token={token}
-                        label="Prescription (PDF)"
-                        title="The prescription as the patient receives it, with your letterhead and PMDC number"
-                    />
-                )}
-
-                {report?._id && (
-                    <>
-                        <PdfDownloadButton
-                            path={`/api/reports/${report._id}/pdf`}
-                            token={token}
-                            label="Clinical report (PDF)"
-                            title="Full clinical report for doctors: diagnoses with reasoning, medication safety, your assessment, test results, scans and the interview transcript"
-                        />
-                        <PdfDownloadButton
-                            path={`/api/reports/${report._id}/pdf?version=patient`}
-                            token={token}
-                            label="Patient summary (PDF)"
-                            title="Plain-language summary written for the patient — the same version they see in their app"
-                        />
-                    </>
-                )}
-
-
-                <button
-                    type="button"
-                    onClick={() => setShowFeedback(true)}
-                    className="flex items-center gap-2 px-5 py-2.5 rounded-xl border border-slate-200 bg-white hover:border-blue-300 text-slate-700 text-sm font-medium transition"
-                >
-                    <FileText size={16} />
-
-                    {appt.feedback
-                        ? "Update Feedback"
-                        : "Add Feedback"}
-
-                    {appt.feedback && (
-                        <span
-                            className="w-2 h-2 rounded-full bg-green-500"
-                            title="Feedback submitted"
-                        />
+                    {hasPrimaryActions && (
+                        <div ref={setActionsEl} className="cs-case-actions flex flex-wrap items-center gap-2.5 lg:justify-end">
+                            {renderPrimaryActions(false)}
+                        </div>
                     )}
 
-                </button>
+                </div>
 
+                <dl className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4 px-6 sm:px-8 py-4 border-t border-slate-100 bg-slate-50">
 
-                {canQuery && (
+                    <InfoTile label="Appointment date" value={fmtDate(slot?.date)} />
+
+                    <InfoTile
+                        label="Online hours"
+                        value={slot ? `${slot.start_time} – ${slot.end_time}` : "—"}
+                    />
+
+                    <InfoTile label="Referred to" value={ps?.referralSpecialty} />
+
+                    <InfoTile label="Booked on" value={fmtDate(appt.created_at)} />
+
+                </dl>
+
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-6 sm:px-8 py-3 border-t border-slate-100 text-sm">
 
                     <button
                         type="button"
-                        onClick={() => setShowQuery(true)}
-                        className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium transition ${
-                            hasUnread
-                                ? "bg-green-600 hover:bg-green-700 text-white"
-                                : "border border-slate-200 bg-white hover:border-blue-300 text-slate-700"
-                        }`}
+                        onClick={() => setShowHistory(true)}
+                        className="flex items-center gap-1.5 py-1 font-medium text-slate-600 hover:text-blue-700 transition"
                     >
-                        <MessageCircle size={16} />
+                        <History size={16} />
+                        Visit History
+                    </button>
 
-                        {hasUnread
-                            ? "View Unread Query"
-                            : "Query"}
+                    {sessionId && (
+                        <button
+                            type="button"
+                            onClick={() => setShowTranscript(true)}
+                            className="flex items-center gap-1.5 py-1 font-medium text-slate-600 hover:text-blue-700 transition"
+                        >
+                            <MessageCircle size={16} />
+                            View Transcript
+                        </button>
+                    )}
 
-                        {hasUnread && (
-                            <span className="w-2 h-2 rounded-full bg-white" />
+                    <button
+                        type="button"
+                        onClick={() => setShowFeedback(true)}
+                        className="flex items-center gap-1.5 py-1 font-medium text-slate-600 hover:text-blue-700 transition"
+                    >
+                        <FileText size={16} />
+                        {appt.feedback ? "Update Feedback" : "Add Feedback"}
+                        {appt.feedback && (
+                            <span className="w-2 h-2 rounded-full bg-green-500" title="Feedback submitted" />
                         )}
-
                     </button>
 
-                )}
+                    {(prescription?._id || report?._id) && (
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:ml-auto">
+                            <span className="text-slate-500">Downloads</span>
+                            {prescription?._id && (
+                                <PdfDownloadButton
+                                    path={`/api/prescriptions/${prescription._id}/pdf`}
+                                    token={token}
+                                    label="Prescription (PDF)"
+                                    title="The prescription as the patient receives it, with your letterhead and PMDC number"
+                                    className="flex items-center gap-1.5 py-1 font-medium text-blue-700 hover:text-blue-900 disabled:opacity-60"
+                                />
+                            )}
+                            {report?._id && (
+                                <>
+                                    <PdfDownloadButton
+                                        path={`/api/reports/${report._id}/pdf`}
+                                        token={token}
+                                        label="Clinical report (PDF)"
+                                        title="Full clinical report for doctors: diagnoses with reasoning, medication safety, your assessment, test results, scans and the interview transcript"
+                                        className="flex items-center gap-1.5 py-1 font-medium text-blue-700 hover:text-blue-900 disabled:opacity-60"
+                                    />
+                                    <PdfDownloadButton
+                                        path={`/api/reports/${report._id}/pdf?version=patient`}
+                                        token={token}
+                                        label="Patient summary (PDF)"
+                                        title="Plain-language summary written for the patient — the same version they see in their app"
+                                        className="flex items-center gap-1.5 py-1 font-medium text-blue-700 hover:text-blue-900 disabled:opacity-60"
+                                    />
+                                </>
+                            )}
+                        </div>
+                    )}
 
+                </div>
 
-                {/* Closed case: read-only conversation history */}
-                {!canQuery && appt.queries?.length > 0 && (
-
-                    <button
-                        type="button"
-                        onClick={() => setShowQuery(true)}
-                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-medium border border-slate-200 bg-white hover:border-blue-300 text-slate-700 transition"
-                    >
-                        <MessageCircle size={16} />
-                        View Messages ({appt.queries.length})
-                    </button>
-
-                )}
-
-
-                {canQuery && (
-
-                    <button
-                        type="button"
-                        onClick={handleComplete}
-                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-semibold transition ml-auto"
-                    >
-                        <CheckCircle2 size={16} />
-                        Mark Complete
-                    </button>
-
-                )}
-
-            </div>
+            </section>
 
 
             {/* ────────────────────────────────────────────────────────────────
@@ -1482,450 +1541,261 @@ export default function CaseDiagnosis() {
             )}
 
 
-            {/* ────────────────────────────────────────────────────────────────
-                Patient Symptoms
-            ──────────────────────────────────────────────────────────────── */}
+            {/* Clinical report: one document, read top to bottom. Labels on the
+                left, content on the right, thin rules between parts. */}
+            <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_17rem] xl:gap-6 xl:items-start">
 
-            <Section
-                icon={<Brain size={24} />}
-                title="Symptoms"
-            >
+            <article aria-labelledby="report-title" className="min-w-0 bg-white rounded-2xl border border-slate-200 shadow-sm">
 
-                {symptoms.length > 0 ? (
-                    <div className="flex flex-wrap gap-2">
+                <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-6 sm:px-8 pt-6 pb-5 border-b border-slate-200">
+                    <h2 id="report-title" className="text-lg font-semibold text-slate-800">Clinical report</h2>
+                    <p className="text-sm text-slate-500">Prepared by CureSense from the patient's consultation</p>
+                </header>
 
-                        {symptoms.map((symptom, index) => (
-
-                            <span
-                                key={index}
-                                className="bg-blue-50 text-blue-700 border border-blue-100 px-3 py-1.5 rounded-lg text-sm font-medium"
-                            >
-                                {symptom}
-                            </span>
-
-                        ))}
-
-                    </div>
-                ) : (
-                    <p className="text-gray-400 text-sm">No symptoms extracted from this session yet.</p>
-                )}
-
-            </Section>
-
-
-            {/* ────────────────────────────────────────────────────────────────
-                Body Parts
-            ──────────────────────────────────────────────────────────────── */}
-
-            {bodyParts.length > 0 && (
-            <Section
-                icon={<Activity size={24} />}
-                title="Body Parts"
-            >
-
-                <div className="grid md:grid-cols-2 gap-4">
-
-                    {bodyParts.map((item, index) => (
-
-                        <div
-                            key={index}
-                            className="bg-slate-50 border border-slate-100 rounded-xl p-4"
-                        >
-
-                            <p className="text-xs text-gray-500 uppercase tracking-wider">
-                                Body Part
-                            </p>
-
-                            <p className="font-semibold text-slate-800 mt-1">
-                                {item.bodyPart}
-                            </p>
-
-                            {item.symptom && (
-                                <p className="text-sm text-gray-600 mt-2">
-                                    <span className="font-medium">Symptom:</span>{" "}
-                                    {item.symptom}
-                                </p>
-                            )}
-
-                        </div>
-
-                    ))}
-
-                </div>
-
-            </Section>
-            )}
-
-
-            {/* ────────────────────────────────────────────────────────────────
-                Medications
-            ──────────────────────────────────────────────────────────────── */}
-
-            <Section
-                icon={<FileText size={24} />}
-                title="Medications"
-            >
-
-                {medications.length > 0 ? (
-                    <div className="space-y-3">
-
-                        {medications.map((medication, index) => (
-
-                            <div
-                                key={index}
-                                className="bg-slate-50 rounded-xl p-4 border border-slate-100"
-                            >
-
-                                <p className="font-semibold text-slate-800">
-                                    {medication.drug || medication.name || "Medication"}
-                                </p>
-
-                                {medication.note && (
-                                    <p className="text-sm text-slate-600 mt-1 leading-relaxed">
-                                        {medication.note}
-                                    </p>
-                                )}
-
-                            </div>
-
-                        ))}
-
-                    </div>
-                ) : (
-                    <p className="text-gray-400 text-sm">No medications mentioned in this session.</p>
-                )}
-
-            </Section>
-
-
-            {/* ────────────────────────────────────────────────────────────────
-                Allergies
-            ──────────────────────────────────────────────────────────────── */}
-
-            <Section
-                icon={<Flag size={24} />}
-                title="Allergies"
-            >
-                {allergies.length > 0 ? (
-                    <div className="flex flex-wrap gap-2">
-
-                        {allergies.map((allergy, index) => (
-
-                            <span
-                                key={index}
-                                className="bg-orange-50 text-orange-700 border border-orange-200 px-3 py-1.5 rounded-lg text-sm"
-                            >
-                                {allergy}
-                            </span>
-
-                        ))}
-
-                    </div>
-                ) : (
-                    <div className="bg-green-50 border border-green-100 rounded-xl p-4">
-                        <p className="text-sm text-green-700 font-medium">No known allergies on record.</p>
-                    </div>
-                )}
-
-            </Section>
-
-
-            {/* ────────────────────────────────────────────────────────────────
-                Patient Complaint
-            ──────────────────────────────────────────────────────────────── */}
-
-            <Section
-                icon={<FileText size={24} />}
-                title="Patient Complaint"
-            >
-
-                <div className="space-y-5">
-
-                    <p className="text-sm text-slate-700 leading-relaxed bg-slate-50 rounded-xl p-4">
-                        {complaintSummary}
-                    </p>
-
-
-                    {ps?.referralSpecialty && (
-
-                        <div className="flex items-center gap-3">
-
-                            <p className="text-xs text-gray-500 uppercase tracking-wider">
-                                Referred To
-                            </p>
-
-                            <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-sm font-medium">
-                                {ps.referralSpecialty}
-                            </span>
-
-                        </div>
-
-                    )}
-
-
+                <ReportRow id="complaint" title="Complaint">
+                    <p>{complaintSummary}</p>
                     {ps?.selfCareGuidance?.length > 0 && (
-
-                        <div>
-
-                            <p className="text-xs text-gray-500 uppercase tracking-wider mb-2">
-                                Self-Care Guidance
-                            </p>
-
-                            <ul className="space-y-1.5">
-
-                                {ps.selfCareGuidance.map(
-                                    (guidance, index) => (
-
-                                        <li
-                                            key={index}
-                                            className="flex items-start gap-2 text-sm text-slate-700"
-                                        >
-
-                                            <ChevronRight
-                                                size={14}
-                                                className="text-blue-500 mt-0.5 shrink-0"
-                                            />
-
-                                            {guidance.point || guidance}
-
-                                        </li>
-
-                                    )
-                                )}
-
+                        <details className="group mt-3">
+                            <summary className="cursor-pointer list-none inline-flex items-center gap-1.5 text-sm font-medium text-blue-700 hover:text-blue-900">
+                                <ChevronRight size={16} className="transition-transform group-open:rotate-90" />
+                                Self-care advice given to the patient ({ps.selfCareGuidance.length})
+                            </summary>
+                            <ul className="mt-2 ml-6 list-disc space-y-1 text-sm text-slate-600 marker:text-slate-400">
+                                {ps.selfCareGuidance.map((guidance, index) => (
+                                    <li key={index}>{guidance.point || guidance}</li>
+                                ))}
                             </ul>
-
-                        </div>
-
+                        </details>
                     )}
+                </ReportRow>
 
-                </div>
-
-            </Section>
-
-
-            {/* ────────────────────────────────────────────────────────────────
-                Clinical Summary
-            ──────────────────────────────────────────────────────────────── */}
-
-            <Section
-                icon={<Brain size={24} />}
-                title="Clinical Summary"
-            >
-
-                <div className="space-y-5">
-
-                    <div>
-
-                        <p className="text-xs text-gray-500 uppercase tracking-wider mb-2">
-                            Patient Complaint
-                        </p>
-
-                        <p className="text-sm text-slate-700 leading-relaxed bg-blue-50 rounded-xl p-4">
-                            {complaintSummary}
-                        </p>
-
-                    </div>
-
-
-                    {report?.doctor_report?.ragSummary && (
-
-                        <div>
-
-                            <p className="text-xs text-gray-500 uppercase tracking-wider mb-2">
-                                Reference Material Summary
-                            </p>
-
-                            <p className="text-sm text-slate-700 leading-relaxed bg-slate-50 rounded-xl p-4">
-                                {report.doctor_report.ragSummary}
-                            </p>
-
-                        </div>
-
+                <ReportRow id="safety" title="Warnings">
+                    {emergencyFlag || medFlagItems.length > 0 ? (
+                        <ul className="space-y-3">
+                            {emergencyFlag && (
+                                <li className="flex gap-3">
+                                    <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-red-600" aria-hidden="true" />
+                                    <span className="font-medium text-red-700">{emergencyFlag}</span>
+                                </li>
+                            )}
+                            {medFlagItems.map((f, index) => (
+                                <li key={index} className="flex gap-3">
+                                    <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
+                                    <span>
+                                        <span className="font-semibold text-slate-800">{f.drug}</span>{" "}
+                                        {f.flag}
+                                        {f.verified === false && (
+                                            <span className="ml-2 inline-block text-xs font-medium text-amber-800 bg-amber-50 rounded px-1.5 py-0.5 align-middle">
+                                                Not checked against a drug label
+                                            </span>
+                                        )}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="text-slate-500">No warnings for this case.</p>
                     )}
+                </ReportRow>
 
+                <ReportRow id="allergies" title="Allergies">
+                    {allergies.length > 0 ? (
+                        <p className="flex flex-wrap gap-2">
+                            {allergies.map((allergy, index) => (
+                                <span key={index} className="text-sm font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-2 py-0.5">
+                                    {allergy}
+                                </span>
+                            ))}
+                        </p>
+                    ) : (
+                        <p className="text-slate-500">None recorded.</p>
+                    )}
+                </ReportRow>
 
-                    {report?.doctor_report?.medicationFlags?.length > 0 && (
-
-                        <div>
-
-                            <p className="text-xs text-gray-500 uppercase tracking-wider mb-3">
-                                Medication Flags
-                            </p>
-
-                            <div className="flex flex-wrap gap-2">
-
-                                {report.doctor_report.medicationFlags.map(
-                                    (medication, index) => (
-
-                                        <span
-                                            key={index}
-                                            className="bg-orange-50 text-orange-700 border border-orange-200 px-3 py-1.5 rounded-lg text-xs"
-                                        >
-                                            {medication.drug}:{" "}
-                                            {medication.flag}
-                                            {medication.verified === false && (
-                                                <span className="block mt-1 text-[11px] font-semibold text-orange-500">
-                                                    Not verified against an official drug label
+                <ReportRow id="diagnoses" title="Possible diagnoses">
+                    {diagnoses.length > 0 ? (
+                        <ol className="-my-3 divide-y divide-slate-100">
+                            {visibleDiagnoses.map((diagnosis, index) => (
+                                <li key={index} className="flex gap-4 py-3">
+                                    <span className="w-5 shrink-0 pt-0.5 text-sm font-semibold text-slate-400 tabular-nums">{index + 1}</span>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                            <span className="font-semibold text-slate-800">{diagnosis.disease}</span>
+                                            {diagnosis.icdCode && (
+                                                <span className="text-xs font-medium text-slate-500 bg-slate-100 rounded px-1.5 py-0.5" title="ICD-10 code">
+                                                    {diagnosis.icdCode}
                                                 </span>
                                             )}
-                                        </span>
-
-                                    )
-                                )}
-
-                            </div>
-
-                        </div>
-
+                                        </div>
+                                        {diagnosis.clinicalReason && (
+                                            <p className="mt-1 text-sm text-slate-600">{diagnosis.clinicalReason}</p>
+                                        )}
+                                    </div>
+                                    <div className="shrink-0"><PlausibilityBadge value={diagnosis.plausibility} /></div>
+                                </li>
+                            ))}
+                        </ol>
+                    ) : (
+                        <p className="text-slate-500">No possible diagnoses yet.</p>
                     )}
+                    {diagnoses.length > DIAGNOSES_SHOWN && (
+                        <button
+                            type="button"
+                            onClick={() => setShowAllDiagnoses((v) => !v)}
+                            aria-expanded={showAllDiagnoses}
+                            className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-blue-700 hover:text-blue-900"
+                        >
+                            <ChevronRight size={16} className={`transition-transform ${showAllDiagnoses ? "-rotate-90" : "rotate-90"}`} />
+                            {showAllDiagnoses ? "Show fewer" : `Show ${diagnoses.length - DIAGNOSES_SHOWN} more`}
+                        </button>
+                    )}
+                </ReportRow>
+
+                <ReportRow id="history" title="Symptoms">
+                    {symptoms.length > 0 ? (
+                        <p className="flex flex-wrap gap-2">
+                            {symptoms.map((symptom, index) => (
+                                <span key={index} className="text-sm text-slate-700 bg-slate-100 rounded-md px-2 py-0.5">{symptom}</span>
+                            ))}
+                        </p>
+                    ) : (
+                        <p className="text-slate-500">None recorded in this consultation.</p>
+                    )}
+                    {bodyParts.length > 0 && (
+                        <p className="mt-3 text-sm text-slate-600">
+                            <span className="font-medium text-slate-700">Where: </span>
+                            {bodyParts.map((b) => b.bodyPart).join(", ")}
+                        </p>
+                    )}
+                </ReportRow>
+
+                <ReportRow id="medications" title="Current medications">
+                    {medicationNames.length > 0 ? (
+                        <ul className="flex flex-wrap gap-2">
+                            {medicationNames.map((name) => {
+                                const flagged = hasMedicationWarning(name);
+                                return (
+                                    <li
+                                        key={name}
+                                        className={`inline-flex items-center gap-1.5 text-sm font-medium rounded-md px-2 py-0.5 ${
+                                            flagged
+                                                ? "text-amber-900 bg-amber-50 border border-amber-200"
+                                                : "text-slate-700 bg-slate-100"
+                                        }`}
+                                    >
+                                        {flagged && <AlertTriangle size={14} aria-hidden="true" />}
+                                        {name}
+                                        {flagged && <span className="sr-only"> (has a warning)</span>}
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    ) : (
+                        <p className="text-slate-500">None mentioned.</p>
+                    )}
+                    {medicationNames.some(hasMedicationWarning) && (
+                        <p className="mt-2 text-sm text-slate-500">Marked medicines have a warning listed above.</p>
+                    )}
+                    {medicationAdvice.length > 0 && (
+                        <details className="group mt-3">
+                            <summary className="cursor-pointer list-none inline-flex items-center gap-1.5 text-sm font-medium text-blue-700 hover:text-blue-900">
+                                <ChevronRight size={16} className="transition-transform group-open:rotate-90" />
+                                Advice given to the patient about these medicines ({medicationAdvice.length})
+                            </summary>
+                            <ul className="mt-2 ml-6 list-disc space-y-1 text-sm text-slate-600 marker:text-slate-400">
+                                {medicationAdvice.map((m, index) => (
+                                    <li key={index}>
+                                        <span className="font-medium text-slate-700">{m.drug || m.name}: </span>
+                                        {m.note}
+                                    </li>
+                                ))}
+                            </ul>
+                        </details>
+                    )}
+                </ReportRow>
+
+                <ReportRow id="summary" title="References">
+                    {report?.doctor_report?.ragSummary ? (
+                        <details className="group">
+                            <summary className="cursor-pointer list-none inline-flex items-center gap-1.5 text-sm font-medium text-blue-700 hover:text-blue-900">
+                                <ChevronRight size={16} className="transition-transform group-open:rotate-90" />
+                                Show the medical references this report used
+                            </summary>
+                            <p className="mt-2 text-sm text-slate-600">{report.doctor_report.ragSummary}</p>
+                        </details>
+                    ) : (
+                        <p className="text-slate-500">{clinicalSummary}</p>
+                    )}
+                </ReportRow>
+
+            </article>
 
 
-                    {!report?.doctor_report?.patientComplaintSummary &&
-                        !report?.doctor_report?.ragSummary && (
+            {/* Safety at a glance — wide screens only, stays in view while
+                reading the report. Same facts as the report rows. */}
+            <div
+                role="complementary"
+                aria-labelledby="glance-title"
+                className="hidden xl:block sticky top-24 rounded-2xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100"
+            >
 
-                            <p className="text-gray-400 text-sm">
-                                {clinicalSummary}
-                            </p>
+                <h2 id="glance-title" className="px-5 pt-4 pb-3 text-base font-semibold text-slate-800">At a glance</h2>
 
-                        )}
-
+                <div className="px-5 py-4">
+                    <h3 className="text-[13px] text-slate-500">Allergies</h3>
+                    {allergies.length > 0 ? (
+                        <p className="mt-2 flex flex-wrap gap-1.5">
+                            {allergies.map((allergy, index) => (
+                                <span key={index} className="text-sm font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-2 py-0.5">
+                                    {allergy}
+                                </span>
+                            ))}
+                        </p>
+                    ) : (
+                        <p className="mt-1 text-sm text-slate-600">None recorded</p>
+                    )}
                 </div>
 
-            </Section>
+                <div className="px-5 py-4">
+                    <h3 className="text-[13px] text-slate-500">Warnings</h3>
+                    {warningCount > 0 ? (
+                        <a href="#safety" className={`mt-1 inline-flex items-center gap-1.5 text-sm font-semibold hover:underline ${emergencyFlag ? "text-red-700" : "text-amber-800"}`}>
+                            <AlertTriangle size={15} aria-hidden="true" />
+                            {warningCount === 1 ? "1 warning" : `${warningCount} warnings`}
+                        </a>
+                    ) : (
+                        <p className="mt-1 text-sm text-slate-600">None</p>
+                    )}
+                </div>
 
+                <div className="px-5 py-4">
+                    <h3 className="text-[13px] text-slate-500">Current medications</h3>
+                    {medicationNames.length > 0 ? (
+                        <ul className="mt-1 space-y-1 text-sm text-slate-700">
+                            {medicationNames.map((name) => (
+                                <li key={name} className="flex items-center gap-1.5">
+                                    {hasMedicationWarning(name) ? (
+                                        <AlertTriangle size={14} className="shrink-0 text-amber-600" aria-label="Has a warning" />
+                                    ) : (
+                                        <span className="h-1.5 w-1.5 mx-1 shrink-0 rounded-full bg-slate-300" aria-hidden="true" />
+                                    )}
+                                    <span className="min-w-0 break-words">{name}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="mt-1 text-sm text-slate-600">None mentioned</p>
+                    )}
+                </div>
 
-            {/* ────────────────────────────────────────────────────────────────
-                Ranked Diseases
-            ──────────────────────────────────────────────────────────────── */}
+                <div className="px-5 py-4">
+                    <h3 className="text-[13px] text-slate-500">Referred to</h3>
+                    <p className="mt-1 text-sm font-semibold text-slate-800">{ps?.referralSpecialty || "—"}</p>
+                </div>
 
-            <Section
-                icon={<Brain size={24} />}
-                title="Ranked Diseases"
-            >
+            </div>
 
-                {diagnoses.length > 0 ? (
-
-                    <div className="space-y-4">
-
-                        {diagnoses.map((diagnosis, index) => (
-
-                            <div
-                                key={index}
-                                className="bg-slate-50 rounded-xl p-5 border border-slate-100"
-                            >
-
-                                <div className="flex items-center justify-between gap-4 mb-2">
-
-                                    <div className="flex items-center gap-3">
-
-                                        <span className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold">
-                                            {index + 1}
-                                        </span>
-
-                                        <h3 className="font-bold text-slate-800">
-                                            {diagnosis.disease}
-                                        </h3>
-
-                                    </div>
-
-
-                                    <PlausibilityBadge
-                                        value={diagnosis.plausibility}
-                                    />
-
-                                </div>
-
-
-                                {diagnosis.icdCode && (
-
-                                    <div className="ml-10 mb-2 flex items-center gap-2">
-
-                                        <span className="text-xs text-gray-400 uppercase tracking-wider font-semibold">
-                                            ICD-10
-                                        </span>
-
-                                        <span className="bg-slate-200 text-slate-600 text-xs font-bold px-2 py-0.5 rounded">
-                                            {diagnosis.icdCode}
-                                        </span>
-
-                                    </div>
-
-                                )}
-
-
-                                {diagnosis.clinicalReason && (
-
-                                    <p className="text-sm text-slate-600 leading-relaxed ml-10">
-                                        {diagnosis.clinicalReason}
-                                    </p>
-
-                                )}
-
-                            </div>
-
-                        ))}
-
-                    </div>
-
-                ) : (
-
-                    <p className="text-gray-400 text-sm">
-                        No ranked diseases available yet.
-                    </p>
-
-                )}
-
-            </Section>
-
-
-            {/* ────────────────────────────────────────────────────────────────
-                Flags
-            ──────────────────────────────────────────────────────────────── */}
-
-            <Section
-                icon={
-                    <Flag
-                        size={24}
-                        className="text-red-500"
-                    />
-                }
-                title="Flags"
-            >
-
-                {allFlags.length > 0 ? (
-
-                    <div className="flex flex-wrap gap-2">
-
-                        {allFlags.map((flag, index) => (
-
-                            <span
-                                key={index}
-                                className="inline-flex items-center gap-1.5 bg-red-50 text-red-700 border border-red-200 px-3 py-1.5 rounded-lg text-sm font-medium"
-                            >
-
-                                <Flag size={13} />
-                                {flag}
-
-                            </span>
-
-                        ))}
-
-                    </div>
-
-                ) : (
-
-                    <div className="bg-green-50 border border-green-100 rounded-xl p-4">
-
-                        <p className="text-sm text-green-700 font-medium">
-                            No flags raised for this case.
-                        </p>
-
-                    </div>
-
-                )}
-
-            </Section>
+            </div>
 
 
             {/* ────────────────────────────────────────────────────────────────
@@ -1939,7 +1809,8 @@ export default function CaseDiagnosis() {
 
                 <Section
                     icon={<FileText size={24} />}
-                    title="Tests & Uploaded Results"
+                    title="Tests and uploaded results"
+                id="tests"
                 >
 
                     {appt?.feedback?.tests_requested?.length > 0 && (
@@ -2041,7 +1912,8 @@ export default function CaseDiagnosis() {
 
                 <Section
                     icon={<ImageIcon size={24} />}
-                    title="Medical Scan Analysis"
+                    title="Scan analysis"
+                id="scans"
                 >
 
                     <div className="grid md:grid-cols-2 gap-4">
@@ -2203,6 +2075,24 @@ export default function CaseDiagnosis() {
                 </div>
 
             )}
+
+
+            {/* Main actions stay one tap away once the header scrolls out of view */}
+
+            {hasPrimaryActions && actionsOut && (
+                <div
+                    role="region"
+                    aria-label="Case actions"
+                    className="fixed z-30 left-3 right-3 sm:left-auto sm:right-6 bottom-[calc(5rem+env(safe-area-inset-bottom))] sm:bottom-6 flex items-center justify-end gap-2 rounded-2xl border border-slate-200 bg-white px-3 py-2.5 shadow-lg"
+                >
+                    <span className="hidden md:block max-w-48 truncate px-2 text-sm font-semibold text-slate-700">
+                        {patient?.name || "Patient"}
+                    </span>
+                    {renderPrimaryActions(true)}
+                </div>
+            )}
+
+            {hasPrimaryActions && <div className="h-16" aria-hidden="true" />}
 
 
             {/* Query Panel */}

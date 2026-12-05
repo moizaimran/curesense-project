@@ -78,7 +78,7 @@ export default function AdminDashboard() {
                     id="doctor-filter"
                     value={doctorId}
                     onChange={(e) => setDoctorId(e.target.value)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-sm min-w-64 focus:outline-none focus:ring-2 focus:ring-[#264296]"
+                    className="px-4 py-2 rounded-xl border border-slate-200 text-sm w-full sm:w-auto sm:min-w-64 focus:outline-none focus:ring-2 focus:ring-[#264296]"
                 >
                     <option value="">All doctors (combined)</option>
                     {[...table.results].sort((a, b) => a.name.localeCompare(b.name)).map((d) => (
@@ -149,13 +149,16 @@ export default function AdminDashboard() {
                 />
             </div>
 
+            {/* Work waiting on the admin comes before the analytics */}
+            <PendingDoctorApproval />
+
             {/* Same charts as the doctor dashboard — combined, or one doctor.
                 key= remounts them so a filter change never shows the previous doctor's data. */}
             <PatientsTreatedChart
                 key={`treated-${doctorId}`}
                 token={token}
                 endpoint={`/api/stats/treated${qs}`}
-                title={selected ? `Patients Treated — ${selected.name}` : "Patients Treated — All Doctors"}
+                title={selected ? `Patients treated by ${selected.name}` : "Patients treated, all doctors"}
             />
             <CaseOverview key={`overview-${doctorId}`} token={token} endpoint={`/api/stats/overview${qs}`} />
 
@@ -165,8 +168,6 @@ export default function AdminDashboard() {
                 selectedId={doctorId}
                 onSelectDoctor={(id) => { setDoctorId(id); window.scrollTo({ top: 0, behavior: "smooth" }); }}
             />
-
-            <PendingDoctorApproval />
         </div>
     );
 }
