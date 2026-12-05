@@ -7,7 +7,7 @@ const router  = express.Router();
 const { getPaymentAccounts, safepayWebhook } = require("../controllers/paymentController");
 const { protect }                            = require("../middleware/auth");
 
-// Enabled methods + admin wallet accounts, shown on the checkout screen
+// What checkout offers (card only), shown on the payment screen
 router.get("/accounts", protect, getPaymentAccounts);
 
 // Safepay webhook — no user auth (called by Safepay's servers after payment)

@@ -176,37 +176,6 @@ function cardPaymentReceived(appt) {
   }, ctx(appt, "card_payment"));
 }
 
-function walletPaymentSubmitted(appt) {
-  notify.fireAndForget(async () => {
-    const p = appt.payment;
-    const method = p.method === "jazzcash" ? "JazzCash" : "EasyPaisa";
-    await notify.emailAdmins("payment_updates", {
-      subject: `Verify ${method} payment ${p.transaction_id}`,
-      heading: "Wallet payment to verify",
-      lines: [
-        `A patient submitted a ${method} payment of ${pkr(p.amount)}.`,
-        `Transaction ID: ${p.transaction_id} · from ${p.payer_number}`,
-        "Check it in the wallet statement, then approve or reject in Appointment Review.",
-      ],
-    });
-  }, ctx(appt, "wallet_payment"));
-}
-
-function paymentRejected(appt) {
-  notify.fireAndForget(async () => {
-    const p = appt.payment;
-    await notify.emailPatient(appt.patient_id, "payment_updates", {
-      subject: "We couldn't verify your payment",
-      heading: "Payment not verified",
-      lines: [
-        `We couldn't verify transaction ${p.transaction_id}.`,
-        p.rejection_reason ? `Reason: ${p.rejection_reason}` : "",
-        "Please open the CureSense app and submit your payment again.",
-      ].filter(Boolean),
-    });
-  }, ctx(appt, "payment_rejected"));
-}
-
 function paymentRefunded(appt) {
   notify.fireAndForget(async () => {
     await notify.emailPatient(appt.patient_id, "payment_updates", {
@@ -224,7 +193,5 @@ module.exports = {
   newMessage,
   testResultUploaded,
   cardPaymentReceived,
-  walletPaymentSubmitted,
-  paymentRejected,
   paymentRefunded,
 };

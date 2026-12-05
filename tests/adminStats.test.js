@@ -75,7 +75,7 @@ async function seed() {
   const a1 = await appt(heart, p1, { payment: paid(1500) });
   const a2 = await appt(heart, p2, { payment: paid(1500) });
   const a3 = await appt(brain, p3, { payment: paid(2000) });
-  await appt(brain, p1, { status: "pending_admin_review", payment: { required: true, amount: 2000, status: "submitted", method: "easypaisa" } });
+  await appt(brain, p1, { status: "pending_admin_review", payment: paid(2000, "paid") });
   await appt(heart, p3, { status: "pending_admin_review", payment: paid(1500, "paid") });
   await appt(heart, p3, { status: "pending_admin_review", payment: { required: true, amount: 1500, status: "unpaid" } });
   await appt(brain, p2, { status: "rejected", payment: paid(2000, "refund_due") });
@@ -96,9 +96,9 @@ describe("summary", () => {
     expect(s.doctors).toEqual({ total: 3, verified: 2, pending: 1 });
     expect(s.patients).toBe(3);
     expect(s.appointments).toEqual({ total: 8, pending_review: 3, confirmed: 1, completed: 3, cancelled: 1 });
-    // received = verified 1500+1500+2000 + card-paid-awaiting 1500
-    expect(s.revenue.received).toBe(6500);
-    expect(s.revenue.received_this_month).toBe(6500);
+    // received = verified 1500+1500+2000 + card-paid-awaiting 2000+1500
+    expect(s.revenue.received).toBe(8500);
+    expect(s.revenue.received_this_month).toBe(8500);
     expect(s.revenue.refund_due).toEqual({ count: 1, amount: 2000 });
     expect(s.payments.pending_verification).toEqual({ count: 2, amount: 3500 });
     expect(s.payments.awaiting_patient).toBe(1);
@@ -142,7 +142,7 @@ describe("doctor table", () => {
       completed_cases: 2, patients_treated: 2, revenue: 4500, consultation_fee: 1000,
     });
     const b = results.find((r) => String(r._id) === String(brain._id));
-    expect(b).toMatchObject({ completed_cases: 1, active_cases: 1, revenue: 2000 });
+    expect(b).toMatchObject({ completed_cases: 1, active_cases: 1, revenue: 4000 }); // 2000 verified + 2000 card-paid awaiting approval
 
     expect(top_performers).toEqual([String(heart._id), String(brain._id)]);
   });
