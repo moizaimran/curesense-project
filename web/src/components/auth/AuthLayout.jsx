@@ -1,4 +1,5 @@
-import { HeartPulse, ShieldCheck, Brain, Stethoscope } from "lucide-react";
+import { HeartPulse, ShieldCheck, Brain, Stethoscope, ArrowLeft } from "lucide-react";
+import { Link } from "react-router-dom";
 
 
 const AuthLayout = ({ children }) => {
@@ -207,6 +208,11 @@ const AuthLayout = ({ children }) => {
                     p-8
                 ">
 
+
+                    <Link to="/welcome" className="auth-home-link">
+                        <ArrowLeft size={15} aria-hidden="true" />
+                        CureSense home
+                    </Link>
 
                     {/* Mobile Logo */}
 
