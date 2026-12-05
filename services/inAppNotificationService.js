@@ -13,7 +13,7 @@ const DoctorProfile = require("../models/DoctorProfile");
 async function create(userId, { type, title, message = "", appointmentId = null, link }) {
   try {
     if (!userId) return null;
-    return await Notification.create({
+    const doc = await Notification.create({
       user_id: userId,
       type,
       title,
@@ -21,6 +21,11 @@ async function create(userId, { type, title, message = "", appointmentId = null,
       appointment_id: appointmentId || null,
       link: link ?? (appointmentId ? `/cases/${appointmentId}` : ""),
     });
+    // Tell the user's open dashboards right away so the bell updates instantly
+    require("./realtime").emitToUser(userId, "notification:new", {
+      id: String(doc._id), type: doc.type, title: doc.title, appointmentId: appointmentId ? String(appointmentId) : null,
+    });
+    return doc;
   } catch (err) {
     logger.warn({ err: err?.message, type }, "In-app notification failed (non-fatal)");
     return null;

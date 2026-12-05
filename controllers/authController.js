@@ -141,6 +141,11 @@ const registerPushToken = asyncHandler(async (req, res) => {
   res.json(result);
 });
 
+const clearPushToken = asyncHandler(async (req, res) => {
+  const result = await authService.clearPushToken(req.user._id, req.body?.expo_push_token);
+  res.json(result);
+});
+
 module.exports = {
   setMyPhoto, removeMyPhoto,
   register, login, refresh, logout,
@@ -152,4 +157,5 @@ module.exports = {
   getNotificationPrefs, updateNotificationPrefs,
   listStaff, getSettings, updateSettings,
   registerPushToken,
+  clearPushToken,
 };

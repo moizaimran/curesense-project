@@ -130,7 +130,14 @@ function tabFor(row) {
 }
 
 async function loadRows(patientId) {
-  const sessions = await Session.find({ patient_id: patientId, is_deleted: { $ne: true } })
+  // A session is created when the patient taps "Start"; until they answer the
+  // first question it's empty, so it isn't listed (or counted) as a consultation.
+  // The Consult tab still resumes it.
+  const sessions = await Session.find({
+    patient_id: patientId,
+    is_deleted: { $ne: true },
+    $or: [{ turn_count: { $gt: 0 } }, { status: "completed" }],
+  })
     .select("status session_name turn_count started_at completed_at last_activity_at transcript.voice_message_url")
     .lean();
   if (!sessions.length) return [];

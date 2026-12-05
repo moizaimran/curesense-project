@@ -13,12 +13,12 @@ const uploadForSession = asyncHandler(async (req, res) => {
 });
 
 const listImages = asyncHandler(async (req, res) => {
-  const records = await imageService.listImages(req.user._id);
+  const records = await imageService.listImages(req.user._id, req.query);
   res.json(records);
 });
 
 const listPatientImages = asyncHandler(async (req, res) => {
-  const records = await imageService.listPatientImages(req.params.patientId, req.user);
+  const records = await imageService.listPatientImages(req.params.patientId, req.user, req.query);
   res.json(records);
 });
 

@@ -580,8 +580,20 @@ async function registerPushToken(userId, token) {
   if (token.length > 500) throw new AppError("Invalid Expo push token", 400);
   if (!token.startsWith("ExponentPushToken[") && !token.startsWith("ExpoExpoPushToken["))
     throw new AppError("Invalid Expo push token format", 400);
+  // A phone belongs to whoever signed in on it last: take the token off any
+  // other account so that account's notifications stop reaching this phone.
+  await User.updateMany({ expo_push_token: token, _id: { $ne: userId } }, { $set: { expo_push_token: null } });
   await User.findByIdAndUpdate(userId, { expo_push_token: token });
   return { message: "Push token registered" };
+}
+
+// Sign-out on a phone: stop sending this account's notifications to it.
+// Only clears the token if it is still this phone's one.
+async function clearPushToken(userId, token) {
+  const filter = { _id: userId };
+  if (typeof token === "string" && token) filter.expo_push_token = token;
+  await User.updateOne(filter, { $set: { expo_push_token: null } });
+  return { message: "Push token removed" };
 }
 
 module.exports = {
@@ -608,4 +620,5 @@ module.exports = {
   getSettings,
   updateSettings,
   registerPushToken,
+  clearPushToken,
 };

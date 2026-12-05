@@ -14,6 +14,7 @@
 //   message:updated   { appointmentId, message }   (analysis finished, scan unshared…)
 //   messages:read     { appointmentId, reader: "patient" | "doctor" }
 //   conversation:activity { appointmentId, from }   (to the other party's user room)
+//   notification:new  { id, type, title, appointmentId }  (to the user's room — dashboard bell)
 // =============================================================================
 const { Server } = require("socket.io");
 const mongoose   = require("mongoose");
