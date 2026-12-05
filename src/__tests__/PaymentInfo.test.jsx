@@ -28,24 +28,11 @@ describe("PaymentInfo", () => {
         expect(screen.getByText("TEST MODE")).toBeInTheDocument();
     });
 
-    test("submitted wallet payment: shows TID and lets the admin reject it with a reason", async () => {
-        const user = userEvent.setup();
-        const onChange = vi.fn();
-        api.patch.mockResolvedValue({ payment: { ...base, status: "rejected", rejection_reason: "Not found" } });
-        render(<PaymentInfo appointmentId="a1" token="t" onChange={onChange} payment={{
-            ...base, status: "submitted", method: "easypaisa", transaction_id: "EP12345678", payer_number: "03001234567",
-        }} />);
-
-        expect(screen.getByText("EP12345678")).toBeInTheDocument();
-        expect(screen.getByText("Verify wallet payment")).toBeInTheDocument();
-        await user.click(screen.getByRole("button", { name: /reject payment/i }));
-        const submit = screen.getByRole("button", { name: "Reject payment" });
-        expect(submit).toBeDisabled();
-        await user.type(screen.getByPlaceholderText(/reason/i), "Not found");
-        await user.click(submit);
-
-        expect(api.patch).toHaveBeenCalledWith("/api/appointments/admin/a1/payment", { decision: "reject", reason: "Not found" }, "t");
-        expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ status: "rejected" }));
+    test("card only: no wallet transaction IDs and no 'reject payment' action", () => {
+        render(<PaymentInfo appointmentId="a1" token="t" payment={{ ...base, status: "unpaid", due_by: "2026-11-22T10:30:00Z" }} />);
+        expect(screen.getByText("Awaiting payment")).toBeInTheDocument();
+        expect(screen.queryByText(/TID|EasyPaisa|JazzCash/)).toBeNull();
+        expect(screen.queryByRole("button", { name: /reject payment/i })).toBeNull();
     });
 
     test("refund_due offers 'mark as refunded'", async () => {
@@ -61,8 +48,7 @@ describe("paymentReadyForApproval", () => {
     test.each([
         [{ required: false }, true],
         [{ required: true, status: "paid" }, true],
-        [{ required: true, status: "submitted" }, true],
-        [{ required: true, status: "rejected" }, false],
+        [{ required: true, status: "verified" }, false], // already approved
         [{ required: true, status: "unpaid" }, false],
         [undefined, true],
     ])("%o → %s", (payment, expected) => {

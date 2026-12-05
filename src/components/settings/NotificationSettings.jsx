@@ -12,7 +12,7 @@ const OPTIONS = {
     ],
     // Admins currently only receive payment emails — no dead toggles.
     admin: [
-        { key: "payment_updates",     label: "Payments to verify", hint: "When a patient pays by card or submits an EasyPaisa/JazzCash transaction." },
+        { key: "payment_updates",     label: "Payments to verify", hint: "When a patient pays a consultation fee by card." },
     ],
 };
 
