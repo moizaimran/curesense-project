@@ -1,5 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+
+import { color, font, layout, radius, space } from "@/constants/theme";
 
 // Always-visible search + the button that opens the advanced filter panel.
 export default function ReportSearchBar({
@@ -19,62 +21,87 @@ export default function ReportSearchBar({
   activeFilterCount: number;
   onToggleFilters: () => void;
 }) {
+  const on = filtersOpen || activeFilterCount > 0;
   return (
     <View style={s.row}>
       <View style={s.search}>
-        <Ionicons name="search-outline" size={17} color="rgba(255,255,255,0.45)" />
+        <Ionicons name="search" size={20} color={color.faint} />
         <TextInput
           style={s.input}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor="rgba(255,255,255,0.32)"
+          placeholderTextColor={color.faint}
           returnKeyType="search"
           autoCorrect={false}
           maxLength={100}
           accessibilityLabel={label}
         />
         {value ? (
-          <TouchableOpacity onPress={() => onChangeText("")} accessibilityLabel="Clear search" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Ionicons name="close-circle" size={17} color="rgba(255,255,255,0.4)" />
-          </TouchableOpacity>
+          <Pressable onPress={() => onChangeText("")} accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10}>
+            <Ionicons name="close-circle" size={20} color={color.muted} />
+          </Pressable>
         ) : null}
       </View>
 
-      <TouchableOpacity
-        style={[s.filterBtn, (filtersOpen || activeFilterCount > 0) && s.filterBtnActive]}
+      <Pressable
+        style={({ pressed }) => [s.filterBtn, on && s.filterBtnOn, pressed && { opacity: 0.85 }]}
         onPress={onToggleFilters}
-        activeOpacity={0.85}
         accessibilityRole="button"
         accessibilityState={{ expanded: filtersOpen }}
         accessibilityLabel={`Filters${activeFilterCount ? `, ${activeFilterCount} active` : ""}`}
       >
-        <Ionicons name="options-outline" size={19} color="#fff" />
+        <Ionicons name="options-outline" size={22} color={on ? color.onPrimary : color.navy} />
         {activeFilterCount > 0 && (
           <View style={s.badge}>
             <Text style={s.badgeText}>{activeFilterCount}</Text>
           </View>
         )}
-      </TouchableOpacity>
+      </Pressable>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: "row", gap: 10, alignItems: "center" },
+  row: { flexDirection: "row", gap: space.sm, alignItems: "center" },
   search: {
-    flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, height: 48,
-    borderRadius: 15, borderWidth: 1, borderColor: "rgba(96,165,250,0.18)", backgroundColor: "rgba(255,255,255,0.05)",
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    height: 48,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
   },
-  input: { flex: 1, color: "#fff", fontSize: 14, height: "100%" },
+  input: { flex: 1, height: "100%", fontFamily: font.regular, fontSize: 16, color: color.ink },
   filterBtn: {
-    width: 48, height: 48, borderRadius: 15, alignItems: "center", justifyContent: "center",
-    borderWidth: 1, borderColor: "rgba(96,165,250,0.25)", backgroundColor: "rgba(37,99,235,0.18)",
+    width: 48,
+    height: 48,
+    minWidth: layout.tapTarget,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
   },
-  filterBtnActive: { backgroundColor: "#2563EB", borderColor: "#3B82F6" },
+  filterBtnOn: { backgroundColor: color.navy, borderColor: color.navy },
   badge: {
-    position: "absolute", top: -5, right: -5, minWidth: 19, height: 19, borderRadius: 10, paddingHorizontal: 4,
-    backgroundColor: "#F59E0B", alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#0B1B4D",
+    position: "absolute",
+    top: -6,
+    right: -6,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    backgroundColor: color.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: color.bg,
   },
-  badgeText: { color: "#0B1437", fontSize: 10, fontWeight: "900" },
+  badgeText: { fontFamily: font.bold, fontSize: 12, color: color.onPrimary },
 });

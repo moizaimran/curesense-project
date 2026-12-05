@@ -1,4 +1,6 @@
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { color, font, radius, space } from '@/constants/theme';
 
 interface Props {
   onSubmit: (text: string) => void;
@@ -6,65 +8,42 @@ interface Props {
   disabled?: boolean;
 }
 
+// Two equal, neutral answers. No green "yes" / red "no": in a symptom
+// interview neither answer is good or bad, and colour would nudge the patient.
 export default function YesNoInput({ onSubmit, options, disabled }: Props) {
-  const labelA = options?.[0] ?? 'Yes';
-  const labelB = options?.[1] ?? 'No';
-
-  const isLiteralYesNo =
-    labelA.toLowerCase() === 'yes' && labelB.toLowerCase() === 'no';
-
+  const labels = [options?.[0] ?? 'Yes', options?.[1] ?? 'No'];
   return (
     <View style={s.row}>
-      <TouchableOpacity
-        style={[s.btn, isLiteralYesNo ? s.yes : s.optA, disabled && s.btnDisabled]}
-        onPress={() => onSubmit(labelA)}
-        disabled={disabled}
-        activeOpacity={0.8}
-      >
-        <Text style={s.btnText}>{labelA}</Text>
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={[s.btn, isLiteralYesNo ? s.no : s.optB, disabled && s.btnDisabled]}
-        onPress={() => onSubmit(labelB)}
-        disabled={disabled}
-        activeOpacity={0.8}
-      >
-        <Text style={s.btnText}>{labelB}</Text>
-      </TouchableOpacity>
+      {labels.map((label) => (
+        <Pressable
+          key={label}
+          style={({ pressed }) => [s.btn, pressed && !disabled && s.btnPressed, disabled && s.btnDisabled]}
+          onPress={() => onSubmit(label)}
+          disabled={disabled}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !!disabled }}
+        >
+          <Text style={s.btnText}>{label}</Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    gap: 12,
-    paddingHorizontal: 4,
-  },
+  row: { flexDirection: 'row', gap: space.md },
   btn: {
     flex: 1,
-    paddingVertical: 16,
-    borderRadius: 14,
-    alignItems: 'center',
+    minHeight: 64,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
     borderWidth: 1.5,
+    borderColor: color.primaryLine,
+    backgroundColor: color.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  yes: {
-    backgroundColor: 'rgba(34,197,94,0.15)',
-    borderColor: 'rgba(34,197,94,0.40)',
-  },
-  no: {
-    backgroundColor: 'rgba(239,68,68,0.12)',
-    borderColor: 'rgba(239,68,68,0.35)',
-  },
-  optA: {
-    backgroundColor: 'rgba(37,99,235,0.15)',
-    borderColor: 'rgba(96,165,250,0.40)',
-  },
-  optB: {
-    backgroundColor: 'rgba(37,99,235,0.08)',
-    borderColor: 'rgba(96,165,250,0.25)',
-  },
+  btnPressed: { backgroundColor: color.primarySoft, borderColor: color.primary },
   btnDisabled: { opacity: 0.4 },
-  btnText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  btnText: { fontFamily: font.bold, fontSize: 19, color: color.navy, textAlign: 'center' },
 });

@@ -2,13 +2,14 @@ import * as Storage from "@/utils/storage";
 import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
-import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
+  ActionSheetIOS,
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -22,9 +23,21 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { API_URL } from "@/constants/api";
+import { color, font, layout, radius, space, status as statusMeta, type as t } from "@/constants/theme";
 import RateDoctorCard from "@/components/RateDoctorCard";
 import ChatAttachment, { type ChatAttachmentMessage } from "@/components/ChatAttachment";
+import {
+  canUsePhotoPicker,
+  choosePhoto,
+  formatSize,
+  pickDocument,
+  readBase64,
+  takePhoto,
+  type ChatFile,
+} from "@/utils/chatAttachment";
+import { setActiveConversation } from "@/utils/pushNotifications";
 import { connectSocket, joinConversation } from "@/utils/socket";
+import { refreshUnreadReplies } from "@/utils/unreadReplies";
 import * as Crypto from "expo-crypto";
 import PrescriptionCard from "@/components/PrescriptionCard";
 import { formatPKR, PAYMENT_STATUS_LABEL } from "@/utils/payment";
@@ -53,8 +66,8 @@ interface DoctorProfile {
   _id: string;
   specialty: string;
   hospital_clinic: string;
-  location: { city: string };
-  contact: { phone: string; email: string };
+  location?: { city?: string };
+  profile_photo_url?: string;
   user_id?: { name: string };
 }
 
@@ -123,14 +136,14 @@ function fmtDate(iso: string) {
       Number(month) - 1,
       Number(day),
     ).toLocaleDateString("en-GB", {
-      day: "2-digit",
+      day: "numeric",
       month: "long",
       year: "numeric",
     });
   }
 
   return new Date(iso).toLocaleDateString("en-GB", {
-    day: "2-digit",
+    day: "numeric",
     month: "long",
     year: "numeric",
   });
@@ -176,93 +189,77 @@ function alertError(message: string) {
 
 // ── Status metadata ────────────────────────────────────────────────────────────
 
-const STATUS_META: Record<
-  string,
-  {
-    label: string;
-    color: string;
-    bg: string;
-    border: string;
+const STATUS_META: Record<string, { label: string; color: string; bg: string; border: string }> = Object.fromEntries(
+  Object.entries(statusMeta).map(([k, v]) => [k, { label: v.label, color: v.fg, bg: v.bg, border: v.bg }]),
+);
+
+// ── Chat pieces ────────────────────────────────────────────────────────────────
+
+function dayKey(iso: string) {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+function dayLabel(iso: string) {
+  const d = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (dayKey(iso) === dayKey(today.toISOString())) return "Today";
+  if (dayKey(iso) === dayKey(yesterday.toISOString())) return "Yesterday";
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function doctorDisplayName(name?: string) {
+  if (!name) return "Your doctor";
+  return /^dr\.?\s/i.test(name) ? name : `Dr. ${name}`;
+}
+
+function Avatar({ name, photo, size }: { name?: string; photo?: string; size: number }) {
+  const initial = (name || "D").replace(/^dr\.?\s*/i, "").charAt(0).toUpperCase() || "D";
+  const box = { width: size, height: size, borderRadius: size / 2 };
+  if (photo) return <Image source={{ uri: photo }} style={[box, ui.avatarImg]} />;
+  return (
+    <View style={[box, ui.avatarFallback]}>
+      <Text style={[ui.avatarText, { fontSize: size * 0.42 }]}>{initial}</Text>
+    </View>
+  );
+}
+
+function MessageBubble({ msg, doctorName }: { msg: QueryMessage; doctorName?: string }) {
+  const mine = msg.sender === "patient";
+
+  // A scan the patient stopped sharing becomes a small centred note, not a bubble
+  if (msg.kind === "shared_scan" && msg.revoked_at) {
+    return (
+      <View style={ui.systemRow}>
+        <View style={ui.systemPill}>
+          <Ionicons name="eye-off-outline" size={16} color={color.muted} />
+          <Text style={ui.systemText}>
+            {mine ? "You stopped sharing a scan" : "Scan no longer shared"}, {fmtTime(msg.created_at)}
+          </Text>
+        </View>
+      </View>
+    );
   }
-> = {
-  pending_admin_review: {
-    label: "Pending Review",
-    color: "#FBBF24",
-    bg: "rgba(251,191,36,0.12)",
-    border: "rgba(251,191,36,0.30)",
-  },
-
-  confirmed: {
-    label: "Ongoing",
-    color: "#22C55E",
-    bg: "rgba(34,197,94,0.10)",
-    border: "rgba(34,197,94,0.28)",
-  },
-
-  completed: {
-    label: "Completed",
-    color: "#60A5FA",
-    bg: "rgba(96,165,250,0.10)",
-    border: "rgba(96,165,250,0.28)",
-  },
-
-  cancelled: {
-    label: "Cancelled",
-    color: "#F87171",
-    bg: "rgba(248,113,113,0.10)",
-    border: "rgba(248,113,113,0.28)",
-  },
-
-  rejected: {
-    label: "Rejected",
-    color: "#F87171",
-    bg: "rgba(248,113,113,0.10)",
-    border: "rgba(248,113,113,0.28)",
-  },
-
-  no_show: {
-    label: "No Show",
-    color: "#94A3B8",
-    bg: "rgba(148,163,184,0.10)",
-    border: "rgba(148,163,184,0.25)",
-  },
-};
-
-// ── Message bubble ─────────────────────────────────────────────────────────────
-
-function MessageBubble({ msg }: { msg: QueryMessage }) {
-  const isPatient = msg.sender === "patient";
 
   return (
-    <View style={[bubble.row, isPatient ? bubble.rowRight : bubble.rowLeft]}>
-      <View
-        style={[
-          bubble.wrap,
-          isPatient ? bubble.wrapPatient : bubble.wrapDoctor,
-        ]}
-      >
-        {!!msg.message && (
-          <Text
-            style={[
-              bubble.text,
-              isPatient ? bubble.textPatient : bubble.textDoctor,
-            ]}
-          >
-            {msg.message}
-          </Text>
-        )}
-
-        <ChatAttachment msg={msg} mine={isPatient} />
-
-        <Text
-          style={[
-            bubble.time,
-            isPatient ? bubble.timePatient : bubble.timeDoctor,
-          ]}
-        >
-          {isPatient ? "You" : "Doctor"} · {fmtTime(msg.created_at)}
-          {isPatient && msg.read ? " · Seen" : ""}
-        </Text>
+    <View style={[ui.msgRow, mine ? ui.msgRowMine : ui.msgRowTheirs]}>
+      {!mine && <Avatar name={doctorName} size={26} />}
+      <View style={[ui.bubble, mine ? ui.bubbleMine : ui.bubbleTheirs]}>
+        {!!msg.message && <Text style={[ui.bubbleText, mine && ui.bubbleTextMine]}>{msg.message}</Text>}
+        <ChatAttachment msg={msg} mine={mine} />
+        <View style={ui.metaRow}>
+          <Text style={[ui.metaText, mine && ui.metaTextMine]}>{fmtTime(msg.created_at)}</Text>
+          {mine && (
+            <Ionicons
+              name={msg.read ? "checkmark-done" : "checkmark"}
+              size={14}
+              color={color.onPrimary}
+              accessibilityLabel={msg.read ? "Seen" : "Sent"}
+            />
+          )}
+        </View>
       </View>
     </View>
   );
@@ -284,6 +281,10 @@ export default function AppointmentDetailScreen() {
   const [sending, setSending] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [uploadingTest, setUploadingTest] = useState(false);
+  const [pendingFile, setPendingFile] = useState<ChatFile | null>(null);
+  // Chat for an ongoing consultation, details otherwise (feedback, prescription, payment)
+  const [tab, setTab] = useState<"chat" | "details">("chat");
+  const tabChosen = useRef(false);
 
   const scrollRef = useRef<ScrollView>(null);
 
@@ -312,7 +313,12 @@ export default function AppointmentDetailScreen() {
         throw new Error("Failed to load appointment");
       }
 
-      setAppt(await res.json());
+      const data: Appointment = await res.json();
+      setAppt(data);
+      if (!tabChosen.current) {
+        tabChosen.current = true;
+        setTab(data.status === "confirmed" ? "chat" : "details");
+      }
     } catch (e: any) {
       setError(e.message ?? "Could not load appointment");
     } finally {
@@ -330,6 +336,7 @@ export default function AppointmentDetailScreen() {
         method: "PATCH",
         headers: { Authorization: `Bearer ${token}` },
       });
+      void refreshUnreadReplies(); // update the Appointments tab badge
     } catch {
       // Not critical — retried next time the screen opens
     }
@@ -338,6 +345,7 @@ export default function AppointmentDetailScreen() {
   useEffect(() => {
     if (!appointment_id) return;
     markRead();
+    setActiveConversation(String(appointment_id)); // no push banners for this chat while it's open
 
     const socket = connectSocket();
     const mine = (p: any) => String(p?.appointmentId) === String(appointment_id);
@@ -364,20 +372,60 @@ export default function AppointmentDetailScreen() {
       socket.off("message:updated", onUpdated);
       socket.off("messages:read", onRead);
       leave();
+      setActiveConversation(null);
     };
   }, [appointment_id]);
 
   // ── Send message ─────────────────────────────────────────────────────────────
 
+  // Attach: camera, photo library or a document (PDF / image file)
+  function openAttachMenu() {
+    const pick = async (picker: () => Promise<ChatFile | null>) => {
+      try {
+        const file = await picker();
+        if (file) setPendingFile(file);
+      } catch (e: any) {
+        alertError(e.message ?? "Could not attach the file");
+      }
+    };
+    const usePhotos = canUsePhotoPicker();
+    const choices: { label: string; run: () => void }[] = [
+      ...(usePhotos
+        ? [
+            { label: "Take photo", run: () => pick(takePhoto) },
+            { label: "Photo library", run: () => pick(choosePhoto) },
+          ]
+        : []),
+      { label: "Document (PDF or image)", run: () => pick(pickDocument) },
+    ];
+
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { title: "Send to your doctor", options: [...choices.map((c) => c.label), "Cancel"], cancelButtonIndex: choices.length },
+        (i) => choices[i]?.run(),
+      );
+    } else if (Platform.OS === "web" || choices.length === 1) {
+      choices[choices.length - 1].run();
+    } else {
+      Alert.alert("Send to your doctor", "JPG or PNG photos and PDF documents, up to 15 MB.", [
+        ...choices.map((c) => ({ text: c.label, onPress: c.run })),
+      ], { cancelable: true });
+    }
+  }
+
   async function sendMessage() {
     const msg = messageText.trim();
+    const file = pendingFile;
 
-    if (!msg || !appt) return;
+    if ((!msg && !file) || !appt) return;
 
     setSending(true);
 
     try {
       const token = await Storage.getAuthToken();
+      const attachment = file
+        ? { file_base64: await readBase64(file), mime_type: file.mimeType, original_filename: file.name }
+        : {};
 
       const res = await fetch(
         `${API_URL}/api/appointments/${appointment_id}/queries`,
@@ -390,6 +438,7 @@ export default function AppointmentDetailScreen() {
           // client_id lets the server drop a duplicate if this request is retried
           body: JSON.stringify({
             message: msg,
+            ...attachment,
             client_id: Crypto.randomUUID(),
           }),
         },
@@ -413,6 +462,7 @@ export default function AppointmentDetailScreen() {
       );
 
       setMessageText("");
+      setPendingFile(null);
 
       setTimeout(() => {
         scrollRef.current?.scrollToEnd({
@@ -640,21 +690,23 @@ export default function AppointmentDetailScreen() {
 
   if (loading) {
     return (
-      <LinearGradient colors={["#0B1437", "#0F2060"]} style={s.center}>
-        <ActivityIndicator color="#2563EB" size="large" />
-      </LinearGradient>
+      <View style={s.center}>
+        <StatusBar style="dark" />
+        <ActivityIndicator color={color.primary} size="large" accessibilityLabel="Loading appointment" />
+      </View>
     );
   }
 
   if (error || !appt) {
     return (
-      <LinearGradient colors={["#0B1437", "#0F2060"]} style={s.center}>
+      <View style={s.center}>
+        <StatusBar style="dark" />
         <Text style={s.errorText}>{error || "Appointment not found"}</Text>
 
         <TouchableOpacity onPress={() => router.back()} style={s.retryBtn}>
           <Text style={s.retryText}>Go back</Text>
         </TouchableOpacity>
-      </LinearGradient>
+      </View>
     );
   }
 
@@ -662,6 +714,7 @@ export default function AppointmentDetailScreen() {
 
   const slot = appt.requested_slot;
   const doctor = appt.doctor_id;
+  const doctorName = doctorDisplayName(doctor?.user_id?.name);
 
   const isOngoing = appt.status === "confirmed";
 
@@ -678,154 +731,245 @@ export default function AppointmentDetailScreen() {
   const canUploadTests =
     (isOngoing || isCompleted) && testsRequested.length > 0;
 
+  let chatClosedNote = "Chat is closed for this appointment.";
+  if (isPending) chatClosedNote = "You can message your doctor once the appointment is confirmed.";
+  else if (isCompleted) chatClosedNote = "This consultation has ended — messages are read-only.";
+
+  const canSend = (!!messageText.trim() || !!pendingFile) && !sending;
+
   return (
-    <LinearGradient
-      colors={["#0B1437", "#0F2060", "#0B1437"]}
-      style={{ flex: 1 }}
-    >
-      <StatusBar style="light" />
+    <View style={s.screen}>
+      <StatusBar style="dark" />
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         keyboardVerticalOffset={0}
       >
-        {/* Header */}
+        {/* Header — who the conversation is with */}
 
-        <View
-          style={[
-            s.header,
-            {
-              paddingTop: insets.top + 12,
-            },
-          ]}
-        >
+        <View style={[ui.header, { paddingTop: insets.top + 8 }]}>
           <TouchableOpacity
             onPress={() => router.back()}
-            style={s.backBtn}
-            hitSlop={{
-              top: 8,
-              bottom: 8,
-              left: 8,
-              right: 8,
-            }}
+            style={ui.backBtn}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityLabel="Back"
           >
-            <Ionicons name="chevron-back" size={22} color="#fff" />
+            <Ionicons name="chevron-back" size={26} color={color.navy} />
           </TouchableOpacity>
 
-          <View
-            style={{
-              flex: 1,
-              minWidth: 0,
-            }}
-          >
-            <Text style={s.headerTitle}>Appointment</Text>
+          <Avatar name={doctor?.user_id?.name} photo={doctor?.profile_photo_url} size={42} />
 
-            {slot && (
-              <Text style={s.headerSub}>
-                {fmtDate(slot.date)} · {slot.start_time}–{slot.end_time}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={ui.headerName} numberOfLines={1}>
+              {doctorName}
+            </Text>
+
+            {!!doctor?.specialty && (
+              <Text style={ui.headerSub} numberOfLines={1}>
+                {[doctor.specialty, doctor.hospital_clinic].filter(Boolean).join(", ")}
               </Text>
             )}
           </View>
 
-          <View
-            style={[
-              s.statusBadge,
-              {
-                backgroundColor: meta.bg,
-                borderColor: meta.border,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                s.statusBadgeText,
-                {
-                  color: meta.color,
-                },
-              ]}
-            >
-              {meta.label}
-            </Text>
+          {/* Status sits on its own, right-aligned: a dot and one word */}
+          <View style={ui.headerSubRow} accessibilityLabel={`Status: ${meta.label}`}>
+            <View style={[ui.statusDot, { backgroundColor: meta.color }]} />
+            <Text style={[ui.headerStatus, { color: meta.color }]}>{meta.label}</Text>
           </View>
         </View>
 
-        <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={[
-            s.container,
-            {
-              paddingBottom: insets.bottom + 20,
-            },
-          ]}
-          showsVerticalScrollIndicator={false}
-          onContentSizeChange={() =>
-            scrollRef.current?.scrollToEnd({
-              animated: false,
-            })
-          }
-        >
-          {/* Doctor info card */}
+        {/* Chat / Details switch */}
 
-          {doctor && (
+        <View style={ui.tabs} accessibilityRole="tablist">
+          {(["chat", "details"] as const).map((key) => {
+            const active = tab === key;
+            return (
+              <TouchableOpacity
+                key={key}
+                style={[ui.tab, active && ui.tabActive]}
+                onPress={() => setTab(key)}
+                activeOpacity={0.85}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Ionicons
+                  name={key === "chat" ? "chatbubbles-outline" : "document-text-outline"}
+                  size={16}
+                  color={active ? color.navy : color.muted}
+                />
+                <Text style={[ui.tabText, active && ui.tabTextActive]}>
+                  {key === "chat" ? "Chat" : "Details"}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {tab === "chat" ? (
+          <>
+            <ScrollView
+              ref={scrollRef}
+              style={{ flex: 1 }}
+              contentContainerStyle={ui.chatBody}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+            >
+              {slot && (
+                <View style={ui.systemRow}>
+                  <View style={ui.slotPill}>
+                    <Ionicons name="calendar-outline" size={12} color={color.primary} />
+                    <Text style={ui.slotText}>
+                      {fmtDate(slot.date)}, {slot.start_time} to {slot.end_time}
+                    </Text>
+                  </View>
+                </View>
+              )}
+
+              {appt.queries.length === 0 ? (
+                <View style={ui.emptyChat}>
+                  <View style={ui.emptyIcon}>
+                    <Ionicons name="chatbubbles-outline" size={26} color={color.primary} />
+                  </View>
+                  <Text style={ui.emptyTitle}>No messages yet</Text>
+                  <Text style={ui.emptyText}>
+                    {canMessage
+                      ? `Ask ${doctorName} a question or share an update about how you feel.`
+                      : chatClosedNote}
+                  </Text>
+                </View>
+              ) : (
+                appt.queries.map((msg, i) => {
+                  const prev = appt.queries[i - 1];
+                  const newDay = !prev || dayKey(prev.created_at) !== dayKey(msg.created_at);
+                  return (
+                    <Fragment key={msg._id}>
+                      {newDay && (
+                        <View style={ui.dayRow}>
+                          <View style={ui.dayLine} />
+                          <Text style={ui.dayText}>{dayLabel(msg.created_at)}</Text>
+                          <View style={ui.dayLine} />
+                        </View>
+                      )}
+                      <MessageBubble msg={msg} doctorName={doctor?.user_id?.name} />
+                    </Fragment>
+                  );
+                })
+              )}
+            </ScrollView>
+
+            {canMessage && pendingFile && (
+              <View style={ui.attachPreview}>
+                {pendingFile.isImage ? (
+                  <Image source={{ uri: pendingFile.uri }} style={ui.attachThumb} />
+                ) : (
+                  <View style={[ui.attachThumb, ui.attachDocIcon]}>
+                    <Ionicons name="document-text" size={22} color={color.primary} />
+                  </View>
+                )}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={ui.attachName} numberOfLines={1}>{pendingFile.name}</Text>
+                  <Text style={ui.attachMeta}>
+                    {pendingFile.isImage ? "Photo" : "Document"}
+                    {pendingFile.size ? `, ${formatSize(pendingFile.size)}` : ""}
+                    {sending ? ". Sending…" : ". Add a message or tap send."}
+                  </Text>
+                </View>
+                {!sending && (
+                  <TouchableOpacity
+                    onPress={() => setPendingFile(null)}
+                    style={ui.attachRemove}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityLabel="Remove attachment"
+                  >
+                    <Ionicons name="close" size={18} color={color.inkSoft} />
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
+            {canMessage ? (
+              <View style={[ui.composer, { paddingBottom: insets.bottom + 8 }]}>
+                <TouchableOpacity
+                  style={ui.attachBtn}
+                  onPress={openAttachMenu}
+                  disabled={sending}
+                  activeOpacity={0.8}
+                  accessibilityLabel="Attach a photo or document"
+                >
+                  <Ionicons name="add" size={26} color={color.primary} />
+                </TouchableOpacity>
+
+                <TextInput
+                  style={ui.composerInput}
+                  value={messageText}
+                  onChangeText={setMessageText}
+                  placeholder={`Message ${doctorName}…`}
+                  placeholderTextColor={color.faint}
+                  multiline
+                  maxLength={1000}
+                />
+
+                <TouchableOpacity
+                  style={[ui.sendBtn, !canSend && ui.sendBtnDisabled]}
+                  onPress={sendMessage}
+                  disabled={!canSend}
+                  activeOpacity={0.8}
+                  accessibilityLabel="Send message"
+                >
+                  {sending ? (
+                    <ActivityIndicator color="#fff" size="small" />
+                  ) : (
+                    <Ionicons name="send" size={17} color="#fff" />
+                  )}
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={[ui.closedBar, { paddingBottom: insets.bottom + 12 }]}>
+                <Ionicons name="lock-closed-outline" size={18} color={color.muted} />
+                <Text style={ui.closedText}>{chatClosedNote}</Text>
+              </View>
+            )}
+          </>
+        ) : (
+          <ScrollView
+            contentContainerStyle={[s.container, { paddingBottom: insets.bottom + 24 }]}
+            showsVerticalScrollIndicator={false}
+          >
+            {/* Doctor */}
+
             <View style={s.card}>
               <View style={s.cardHeaderRow}>
-                <LinearGradient
-                  colors={["#1E40AF", "#2563EB"]}
-                  style={s.docAvatar}
-                >
-                  <Text style={s.docAvatarText}>
-                    {(doctor.user_id?.name ?? "D").charAt(0).toUpperCase()}
-                  </Text>
-                </LinearGradient>
+                <Avatar name={doctor?.user_id?.name} photo={doctor?.profile_photo_url} size={52} />
 
-                <View
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                  }}
-                >
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={s.docName} numberOfLines={1}>
-                    {doctor.user_id?.name
-                      ? `Dr. ${doctor.user_id.name}`
-                      : "Your Doctor"}
+                    {doctorName}
                   </Text>
 
                   <Text style={s.docSpecialty} numberOfLines={1}>
-                    {doctor.specialty}
-
-                    {doctor.hospital_clinic
-                      ? ` · ${doctor.hospital_clinic}`
-                      : ""}
+                    {doctor?.specialty ?? "Doctor"}
+                    {doctor?.hospital_clinic ? `, ${doctor.hospital_clinic}` : ""}
                   </Text>
                 </View>
               </View>
 
-              {doctor.location?.city && (
+              {!!doctor?.location?.city && (
                 <View style={s.infoRow}>
-                  <Ionicons
-                    name="location-outline"
-                    size={13}
-                    color="rgba(255,255,255,0.35)"
-                  />
-
+                  <Ionicons name="location-outline" size={16} color={color.faint} />
                   <Text style={s.infoText}>{doctor.location.city}</Text>
                 </View>
               )}
-
-              {doctor.contact?.phone && (
-                <View style={s.infoRow}>
-                  <Ionicons
-                    name="call-outline"
-                    size={13}
-                    color="rgba(255,255,255,0.35)"
-                  />
-
-                  <Text style={s.infoText}>{doctor.contact.phone}</Text>
-                </View>
-              )}
             </View>
-          )}
+
+            {/* Appointment */}
+
+            <View style={s.card}>
+              <DetailRow icon="calendar-outline" label="Date" value={slot ? fmtDate(slot.date) : "Not set"} />
+              <DetailRow icon="time-outline" label="Time" value={slot ? `${slot.start_time} to ${slot.end_time}` : "Not set"} />
+              <DetailRow icon="pulse-outline" label="Status" value={meta.label} valueColor={meta.color} last />
+            </View>
 
           {/* Doctor feedback */}
 
@@ -835,10 +979,10 @@ export default function AppointmentDetailScreen() {
                 <Ionicons
                   name="document-text-outline"
                   size={16}
-                  color="#60A5FA"
+                  color={color.navy}
                 />
 
-                <Text style={s.feedbackTitle}>Doctor's Feedback</Text>
+                <Text style={s.feedbackTitle}>Doctor's notes</Text>
               </View>
 
               {appt.feedback ? (
@@ -860,8 +1004,8 @@ export default function AppointmentDetailScreen() {
               ) : (
                 <Text style={s.feedbackPending}>
                   {isOngoing
-                    ? "Not yet submitted — your doctor will add feedback when the appointment is complete."
-                    : "No feedback was provided for this appointment."}
+                    ? "Your doctor will add notes here when the appointment is complete."
+                    : "Your doctor didn't add notes for this appointment."}
                 </Text>
               )}
             </View>
@@ -878,18 +1022,9 @@ export default function AppointmentDetailScreen() {
           {canUploadTests && (
             <View style={s.testsCard}>
               <View style={s.feedbackHeader}>
-                <Ionicons name="flask-outline" size={16} color="#C4B5FD" />
+                <Ionicons name="flask-outline" size={18} color={color.navy} />
 
-                <Text
-                  style={[
-                    s.feedbackTitle,
-                    {
-                      color: "#C4B5FD",
-                    },
-                  ]}
-                >
-                  Tests Requested
-                </Text>
+                <Text style={s.feedbackTitle}>Tests your doctor asked for</Text>
               </View>
 
               <View
@@ -925,7 +1060,7 @@ export default function AppointmentDetailScreen() {
                       color="#fff"
                     />
 
-                    <Text style={s.uploadBtnText}>Upload Test Results</Text>
+                    <Text style={s.uploadBtnText}>Upload test results</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -939,7 +1074,7 @@ export default function AppointmentDetailScreen() {
                     gap: 8,
                   }}
                 >
-                  <Text style={s.uploadedLabel}>UPLOADED</Text>
+                  <Text style={s.uploadedLabel}>Uploaded</Text>
 
                   {appt.test_uploads.map((u) => (
                     <TouchableOpacity
@@ -954,8 +1089,8 @@ export default function AppointmentDetailScreen() {
                             ? "image-outline"
                             : "document-text-outline"
                         }
-                        size={16}
-                        color="#93C5FD"
+                        size={18}
+                        color={color.primary}
                       />
 
                       <Text style={s.uploadedFilename} numberOfLines={1}>
@@ -964,8 +1099,8 @@ export default function AppointmentDetailScreen() {
 
                       <Ionicons
                         name="open-outline"
-                        size={14}
-                        color="rgba(255,255,255,0.35)"
+                        size={18}
+                        color={color.faint}
                       />
                     </TouchableOpacity>
                   ))}
@@ -985,19 +1120,19 @@ export default function AppointmentDetailScreen() {
               <Text
                 style={[
                   s.paymentStatus,
-                  ["unpaid", "rejected"].includes(appt.payment.status) && { color: "#FCD34D" },
-                  ["paid", "verified"].includes(appt.payment.status) && { color: "#34D399" },
+                  ["unpaid", "rejected"].includes(appt.payment.status) && { color: color.warningText },
+                  ["paid", "verified"].includes(appt.payment.status) && { color: color.successText },
                 ]}
               >
                 {PAYMENT_STATUS_LABEL[appt.payment.status] ?? appt.payment.status}
                 {appt.payment.method === "card" && appt.payment.card_last4
-                  ? ` · ${appt.payment.card_brand} •••• ${appt.payment.card_last4}`
+                  ? `, ${appt.payment.card_brand} ending ${appt.payment.card_last4}`
                   : appt.payment.transaction_id
-                    ? ` · TID ${appt.payment.transaction_id}`
+                    ? `, transaction ${appt.payment.transaction_id}`
                     : ""}
               </Text>
               {appt.payment.status === "rejected" && appt.payment.rejection_reason ? (
-                <Text style={[s.paymentStatus, { color: "#FCA5A5" }]}>{appt.payment.rejection_reason}</Text>
+                <Text style={[s.paymentStatus, { color: color.dangerText }]}>{appt.payment.rejection_reason}</Text>
               ) : null}
               {appt.payment.status === "refund_due" && (
                 <Text style={s.paymentStatus}>Your payment will be refunded by CureSense.</Text>
@@ -1026,8 +1161,8 @@ export default function AppointmentDetailScreen() {
             <View style={s.infoNote}>
               <Ionicons
                 name="information-circle-outline"
-                size={16}
-                color="#FBBF24"
+                size={20}
+                color={color.warning}
               />
 
               <Text style={s.infoNoteText}>
@@ -1043,20 +1178,15 @@ export default function AppointmentDetailScreen() {
             <View
               style={[
                 s.infoNote,
-                {
-                  borderColor: "rgba(248,113,113,0.30)",
-                  backgroundColor: "rgba(248,113,113,0.07)",
-                },
+                { borderColor: color.dangerLine, backgroundColor: color.dangerSoft },
               ]}
             >
-              <Ionicons name="close-circle-outline" size={16} color="#F87171" />
+              <Ionicons name="close-circle-outline" size={20} color={color.danger} />
 
               <Text
                 style={[
                   s.infoNoteText,
-                  {
-                    color: "#FCA5A5",
-                  },
+                  { color: color.dangerText },
                 ]}
               >
                 This appointment has been cancelled.
@@ -1070,34 +1200,6 @@ export default function AppointmentDetailScreen() {
             <RateDoctorCard appointmentId={appt._id} doctorName={doctor?.user_id?.name} />
           )}
 
-          {/* Query / message thread */}
-
-          {appt.queries.length > 0 && (
-            <View style={s.threadSection}>
-              <Text style={s.threadLabel}>MESSAGES</Text>
-
-              {appt.queries.map((msg) => (
-                <MessageBubble key={msg._id} msg={msg} />
-              ))}
-            </View>
-          )}
-
-          {/* No messages yet */}
-
-          {isOngoing && appt.queries.length === 0 && (
-            <View style={s.noMessages}>
-              <Ionicons
-                name="chatbubble-outline"
-                size={28}
-                color="rgba(255,255,255,0.15)"
-              />
-
-              <Text style={s.noMessagesText}>
-                No messages yet. Send a message to your doctor below.
-              </Text>
-            </View>
-          )}
-
           {/* Cancel button */}
 
           {canCancel && (
@@ -1108,74 +1210,47 @@ export default function AppointmentDetailScreen() {
               activeOpacity={0.78}
             >
               {cancelling ? (
-                <ActivityIndicator color="#F87171" size="small" />
+                <ActivityIndicator color={color.danger} size="small" />
               ) : (
                 <>
                   <Ionicons
                     name="close-circle-outline"
                     size={16}
-                    color="#F87171"
+                    color={color.dangerText}
                   />
 
-                  <Text style={s.cancelBtnText}>Cancel Appointment</Text>
+                  <Text style={s.cancelBtnText}>Cancel appointment</Text>
                 </>
               )}
             </TouchableOpacity>
           )}
-        </ScrollView>
-
-        {/* Message compose bar */}
-
-        {canMessage && (
-          <View
-            style={[
-              s.compose,
-              {
-                paddingBottom: insets.bottom + 8,
-              },
-            ]}
-          >
-            <TextInput
-              style={s.composeInput}
-              value={messageText}
-              onChangeText={setMessageText}
-              placeholder="Message your doctor…"
-              placeholderTextColor="rgba(255,255,255,0.30)"
-              multiline
-              maxLength={1000}
-              returnKeyType="default"
-            />
-
-            <TouchableOpacity
-              style={[
-                s.sendBtn,
-                (!messageText.trim() || sending) && s.sendBtnDisabled,
-              ]}
-              onPress={sendMessage}
-              disabled={!messageText.trim() || sending}
-              activeOpacity={0.8}
-            >
-              {sending ? (
-                <ActivityIndicator color="#fff" size="small" />
-              ) : (
-                <Ionicons name="send" size={16} color="#fff" />
-              )}
-            </TouchableOpacity>
-          </View>
+          </ScrollView>
         )}
       </KeyboardAvoidingView>
-    </LinearGradient>
+    </View>
   );
 }
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
 
-function SummaryRow({ label, value }: { label: string; value: string }) {
+function DetailRow({
+  icon,
+  label,
+  value,
+  valueColor,
+  last,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  label: string;
+  value: string;
+  valueColor?: string;
+  last?: boolean;
+}) {
   return (
-    <View style={s.summaryRow}>
-      <Text style={s.summaryLabel}>{label}</Text>
-
-      <Text style={s.summaryValue} numberOfLines={2}>
+    <View style={[ui.detailRow, !last && ui.detailRowDivider]}>
+      <Ionicons name={icon} size={18} color={color.faint} />
+      <Text style={ui.detailLabel}>{label}</Text>
+      <Text style={[ui.detailValue, valueColor ? { color: valueColor } : null]} numberOfLines={1}>
         {value}
       </Text>
     </View>
@@ -1185,441 +1260,166 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
 // ── Styles ─────────────────────────────────────────────────────────────────────
 
 const s = StyleSheet.create({
-  center: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-    padding: 32,
-  },
-
-  summaryRow: {
-    width: "100%",
-    marginBottom: 12,
-  },
-
-  summaryLabel: {
-    fontSize: 13,
-    fontWeight: "600",
-    marginBottom: 4,
-  },
-
-  summaryValue: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-
-  errorText: {
-    color: "#F87171",
-    fontSize: 14,
-    textAlign: "center",
-  },
-
+  screen: { flex: 1, backgroundColor: color.bg },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: space.md, padding: space.xl, backgroundColor: color.bg },
+  errorText: { ...t.body, color: color.dangerText, textAlign: "center" },
   retryBtn: {
-    backgroundColor: "rgba(248,113,113,0.15)",
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 20,
+    minHeight: layout.tapTarget, paddingHorizontal: space.lg, borderRadius: radius.md, borderWidth: 1,
+    borderColor: color.primaryLine, backgroundColor: color.surface, alignItems: "center", justifyContent: "center",
   },
+  retryText: { ...t.bodyStrong, color: color.primary },
 
-  retryText: {
-    color: "#F87171",
-    fontWeight: "700",
-    fontSize: 13,
-  },
+  container: { width: "100%", maxWidth: layout.maxWidth, alignSelf: "center", padding: layout.gutter, gap: space.lg },
 
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    gap: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.06)",
-  },
+  card: { backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.sm },
+  cardHeaderRow: { flexDirection: "row", alignItems: "center", gap: space.md },
+  docName: { ...t.heading },
+  docSpecialty: { ...t.body, color: color.muted },
+  infoRow: { flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.xs },
+  infoText: { ...t.caption },
 
-  backBtn: {
-    width: 36,
-    height: 36,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  headerTitle: {
-    color: "#fff",
-    fontSize: 17,
-    fontWeight: "800",
-  },
-
-  headerSub: {
-    color: "rgba(255,255,255,0.40)",
-    fontSize: 12,
-    marginTop: 1,
-  },
-
-  statusBadge: {
-    borderRadius: 8,
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    flexShrink: 0,
-  },
-
-  statusBadgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
-
-  container: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    gap: 12,
-  },
-
-  paymentLabel: { color: "rgba(255,255,255,0.55)", fontSize: 13, fontWeight: "600" },
-  paymentAmount: { color: "#fff", fontSize: 18, fontWeight: "800" },
-  paymentStatus: { color: "rgba(255,255,255,0.7)", fontSize: 13 },
+  paymentLabel: { ...t.body, color: color.muted },
+  paymentAmount: { fontFamily: font.bold, fontSize: 20, color: color.navy },
+  paymentStatus: { ...t.label },
   payBtn: {
-    flexDirection: "row",
-    gap: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#2563EB",
-    borderRadius: 12,
-    paddingVertical: 12,
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, marginTop: space.sm,
+    minHeight: 48, borderRadius: radius.md, backgroundColor: color.primary,
   },
-  payBtnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
+  payBtnText: { ...t.bodyStrong, color: color.onPrimary },
 
-  card: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    gap: 10,
-  },
+  feedbackCard: { backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.sm },
+  feedbackHeader: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  feedbackTitle: { ...t.heading, color: color.navy },
+  feedbackLabel: { ...t.label, marginTop: space.sm },
+  feedbackText: { ...t.body },
+  feedbackPending: { ...t.body, color: color.muted },
 
-  cardHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-
-  docAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-
-  docAvatarText: {
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "800",
-  },
-
-  docName: {
-    color: "#fff",
-    fontSize: 15,
-    fontWeight: "700",
-  },
-
-  docSpecialty: {
-    color: "#93C5FD",
-    fontSize: 12,
-    marginTop: 2,
-  },
-
-  infoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-
-  infoText: {
-    color: "rgba(255,255,255,0.45)",
-    fontSize: 13,
-  },
-
-  feedbackCard: {
-    backgroundColor: "rgba(96,165,250,0.07)",
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "rgba(96,165,250,0.22)",
-    gap: 8,
-  },
-
-  feedbackHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-
-  feedbackTitle: {
-    color: "#60A5FA",
-    fontSize: 14,
-    fontWeight: "700",
-  },
-
-  feedbackLabel: {
-    color: "rgba(255,255,255,0.40)",
-    fontSize: 11,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-  },
-
-  feedbackText: {
-    color: "rgba(255,255,255,0.78)",
-    fontSize: 13,
-    lineHeight: 20,
-  },
-
-  feedbackPending: {
-    color: "rgba(255,255,255,0.35)",
-    fontSize: 13,
-    lineHeight: 19,
-    fontStyle: "italic",
-  },
-
-  // ── Tests ───────────────────────────────────────────────────────────────────
-
-  testsCard: {
-    backgroundColor: "rgba(196,181,253,0.06)",
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "rgba(196,181,253,0.22)",
-    gap: 4,
-  },
-
-  testChip: {
-    backgroundColor: "rgba(196,181,253,0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(196,181,253,0.30)",
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-
-  testChipText: {
-    color: "#DDD6FE",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-
+  testsCard: { backgroundColor: color.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.sm },
+  testChip: { paddingVertical: 6, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: color.primaryTint },
+  testChipText: { fontFamily: font.semibold, fontSize: 14, color: color.navy },
   uploadBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: "#7C3AED",
-    borderRadius: 12,
-    paddingVertical: 12,
-    marginTop: 12,
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, marginTop: space.sm,
+    minHeight: 48, borderRadius: radius.md, backgroundColor: color.primary,
   },
-
-  uploadBtnText: {
-    color: "#fff",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-
-  uploadedLabel: {
-    color: "rgba(255,255,255,0.30)",
-    fontSize: 10,
-    fontWeight: "700",
-    letterSpacing: 1,
-  },
-
+  uploadBtnText: { ...t.bodyStrong, color: color.onPrimary },
+  uploadedLabel: { ...t.label },
   uploadedRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 48, paddingHorizontal: space.md,
+    borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.surfaceAlt,
   },
-
-  uploadedFilename: {
-    flex: 1,
-    color: "rgba(255,255,255,0.70)",
-    fontSize: 12,
-  },
-
-  // ── Notes ───────────────────────────────────────────────────────────────────
+  uploadedFilename: { ...t.body, flex: 1 },
 
   infoNote: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    backgroundColor: "rgba(251,191,36,0.07)",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "rgba(251,191,36,0.25)",
-    padding: 14,
+    flexDirection: "row", alignItems: "flex-start", gap: space.sm, padding: space.md, borderRadius: radius.md,
+    borderWidth: 1, borderColor: color.warning, backgroundColor: color.warningSoft,
   },
-
-  infoNoteText: {
-    color: "rgba(255,255,255,0.65)",
-    fontSize: 13,
-    flex: 1,
-    lineHeight: 20,
-  },
-
-  // ── Messages ────────────────────────────────────────────────────────────────
-
-  threadSection: {
-    gap: 8,
-  },
-
-  threadLabel: {
-    color: "rgba(255,255,255,0.30)",
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 1,
-    textTransform: "uppercase",
-    marginBottom: 4,
-  },
-
-  noMessages: {
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 32,
-  },
-
-  noMessagesText: {
-    color: "rgba(255,255,255,0.28)",
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 20,
-  },
-
-  // ── Cancel ──────────────────────────────────────────────────────────────────
+  infoNoteText: { ...t.body, flex: 1, color: color.warningText },
 
   cancelBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: "rgba(248,113,113,0.08)",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "rgba(248,113,113,0.28)",
-    paddingVertical: 13,
-    marginTop: 8,
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, minHeight: 48,
+    borderRadius: radius.md, borderWidth: 1, borderColor: color.dangerLine, backgroundColor: color.surface,
   },
-
-  cancelBtnText: {
-    color: "#F87171",
-    fontSize: 14,
-    fontWeight: "700",
-  },
-
-  btnDisabled: {
-    opacity: 0.5,
-  },
-
-  // ── Message compose ─────────────────────────────────────────────────────────
-
-  compose: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.08)",
-    backgroundColor: "rgba(11,20,55,0.95)",
-  },
-
-  composeInput: {
-    flex: 1,
-    color: "#fff",
-    fontSize: 14,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.14)",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: "rgba(255,255,255,0.06)",
-    maxHeight: 100,
-  },
-
-  sendBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: "#2563EB",
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-
-  sendBtnDisabled: {
-    opacity: 0.4,
-  },
+  cancelBtnText: { ...t.bodyStrong, color: color.dangerText },
+  btnDisabled: { opacity: 0.5 },
 });
 
-// ── Message bubble styles ──────────────────────────────────────────────────────
+// ── Chat layout styles ─────────────────────────────────────────────────────────
 
-const bubble = StyleSheet.create({
-  row: {
-    flexDirection: "row",
+const ui = StyleSheet.create({
+  header: {
+    flexDirection: "row", alignItems: "center", gap: space.md, paddingLeft: space.sm, paddingRight: space.lg, paddingBottom: space.md,
+    backgroundColor: color.surface,
   },
+  backBtn: { width: layout.tapTarget, height: layout.tapTarget, alignItems: "center", justifyContent: "center" },
+  headerName: { ...t.heading, color: color.navy },
+  headerSubRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  headerStatus: { ...t.label },
+  headerSub: { ...t.caption, color: color.muted, marginTop: 2 },
 
-  rowRight: {
-    justifyContent: "flex-end",
-  },
+  avatarImg: { backgroundColor: color.surfaceAlt },
+  avatarFallback: { alignItems: "center", justifyContent: "center", backgroundColor: color.primaryTint },
+  avatarText: { fontFamily: font.bold, color: color.navy },
 
-  rowLeft: {
-    justifyContent: "flex-start",
+  tabs: {
+    flexDirection: "row", backgroundColor: color.surface, paddingHorizontal: layout.gutter,
+    borderBottomWidth: 1, borderBottomColor: color.line,
   },
+  tab: {
+    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 48,
+    borderBottomWidth: 3, borderBottomColor: "transparent",
+  },
+  tabActive: { borderBottomColor: color.navy },
+  tabText: { ...t.bodyStrong, color: color.muted },
+  tabTextActive: { color: color.navy },
 
-  wrap: {
-    maxWidth: "78%",
-    borderRadius: 16,
-    padding: 12,
+  chatBody: { width: "100%", maxWidth: layout.maxWidth, alignSelf: "center", padding: layout.gutter, gap: space.sm },
+  systemRow: { alignItems: "center", marginVertical: space.xs },
+  slotPill: {
+    flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6, paddingHorizontal: space.md,
+    borderRadius: radius.pill, backgroundColor: color.primarySoft, borderWidth: 1, borderColor: color.primaryLine,
   },
+  slotText: { ...t.label, color: color.navy },
+  systemPill: {
+    flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6, paddingHorizontal: space.md,
+    borderRadius: radius.pill, backgroundColor: color.surfaceAlt,
+  },
+  systemText: { ...t.caption, color: color.muted },
+  dayRow: { flexDirection: "row", alignItems: "center", gap: space.sm, marginVertical: space.sm },
+  dayLine: { flex: 1, height: 1, backgroundColor: color.line },
+  dayText: { ...t.label },
 
-  wrapPatient: {
-    backgroundColor: "#2563EB",
-    borderBottomRightRadius: 4,
-  },
+  msgRow: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
+  msgRowMine: { justifyContent: "flex-end", paddingLeft: space.xxl },
+  msgRowTheirs: { justifyContent: "flex-start", paddingRight: space.xxl },
+  bubble: { maxWidth: "100%", flexShrink: 1, paddingVertical: space.sm, paddingHorizontal: space.md, borderRadius: radius.lg, gap: space.xs },
+  bubbleMine: { backgroundColor: color.primary, borderBottomRightRadius: space.xs },
+  bubbleTheirs: { backgroundColor: color.surface, borderWidth: 1, borderColor: color.line, borderBottomLeftRadius: space.xs },
+  bubbleText: { ...t.body },
+  bubbleTextMine: { color: color.onPrimary },
+  metaRow: { flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4 },
+  metaText: { ...t.caption },
+  metaTextMine: { color: "rgba(255,255,255,0.85)" },
 
-  wrapDoctor: {
-    backgroundColor: "rgba(255,255,255,0.09)",
-    borderBottomLeftRadius: 4,
-  },
+  emptyChat: { alignItems: "center", gap: space.sm, paddingVertical: space.xxl, paddingHorizontal: space.xl },
+  emptyIcon: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: color.primarySoft },
+  emptyTitle: { ...t.heading, textAlign: "center" },
+  emptyText: { ...t.body, color: color.muted, textAlign: "center" },
 
-  text: {
-    fontSize: 14,
-    lineHeight: 21,
+  composer: {
+    flexDirection: "row", alignItems: "flex-end", gap: space.sm, paddingHorizontal: space.md, paddingTop: space.sm,
+    backgroundColor: color.surface, borderTopWidth: 1, borderTopColor: color.line,
   },
+  composerInput: {
+    flex: 1, minHeight: 44, maxHeight: 120, paddingHorizontal: space.md, paddingTop: 11, paddingBottom: 11,
+    borderRadius: 22, borderWidth: 1, borderColor: color.lineStrong, backgroundColor: color.bg,
+    fontFamily: font.regular, fontSize: 16, color: color.ink,
+  },
+  attachBtn: {
+    width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center",
+    backgroundColor: color.primarySoft,
+  },
+  sendBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: color.primary },
+  sendBtnDisabled: { backgroundColor: color.disabled },
 
-  textPatient: {
-    color: "#fff",
+  attachPreview: {
+    flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, marginHorizontal: space.md, marginBottom: space.sm,
+    borderRadius: radius.md, backgroundColor: color.surface, borderWidth: 1, borderColor: color.line,
   },
+  attachThumb: { width: 48, height: 48, borderRadius: radius.sm },
+  attachDocIcon: { alignItems: "center", justifyContent: "center", backgroundColor: color.primarySoft },
+  attachName: { ...t.bodyStrong },
+  attachMeta: { ...t.caption },
+  attachRemove: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: color.surfaceAlt },
 
-  textDoctor: {
-    color: "rgba(255,255,255,0.85)",
+  closedBar: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, paddingTop: space.md, paddingHorizontal: space.lg,
+    backgroundColor: color.surface, borderTopWidth: 1, borderTopColor: color.line,
   },
+  closedText: { ...t.body, color: color.muted, flexShrink: 1, textAlign: "center" },
 
-  time: {
-    fontSize: 10,
-    marginTop: 4,
-  },
-
-  timePatient: {
-    color: "rgba(255,255,255,0.50)",
-    textAlign: "right",
-  },
-
-  timeDoctor: {
-    color: "rgba(255,255,255,0.35)",
-  },
+  detailRow: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 48 },
+  detailRowDivider: { borderBottomWidth: 1, borderBottomColor: color.line },
+  detailLabel: { ...t.body, color: color.muted, flex: 1 },
+  detailValue: { ...t.bodyStrong, flexShrink: 1, textAlign: "right" },
 });

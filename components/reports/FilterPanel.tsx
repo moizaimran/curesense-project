@@ -1,10 +1,7 @@
 // Collapsible filters for the Health Reports page — plain, patient-friendly
 // choices: when (presets or a calendar), time of day, who they were referred
 // to, appointment, and order.
-import { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-
-import { Group, Pill } from "@/components/filters/FilterBits";
+import { Group, PanelShell, Pill } from "@/components/filters/FilterBits";
 
 import DateRangeCalendar from "@/components/reports/DateRangeCalendar";
 import { todayPk } from "@/utils/calendar";
@@ -25,7 +22,7 @@ export default function FilterPanel({
 }) {
   const toggleReferred = (v: string) => set({ referred_to: filters.referred_to === v ? "" : v });
   return (
-    <View style={s.panel}>
+    <PanelShell onReset={onReset}>
       <Group
         icon="calendar-outline"
         title="When"
@@ -74,37 +71,6 @@ export default function FilterPanel({
         ))}
       </Group>
 
-      <TouchableOpacity style={s.reset} onPress={onReset} accessibilityRole="button">
-        <Ionicons name="refresh-outline" size={15} color="#FCA5A5" />
-        <Text style={s.resetText}>Reset all filters</Text>
-      </TouchableOpacity>
-    </View>
+    </PanelShell>
   );
 }
-
-const s = StyleSheet.create({
-  panel: {
-    marginTop: 12, padding: 16, gap: 16, borderRadius: 20, borderWidth: 1,
-    borderColor: "rgba(96,165,250,0.16)", backgroundColor: "rgba(9,20,56,0.85)",
-  },
-  group: { gap: 10 },
-  groupHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-  groupIcon: {
-    width: 26, height: 26, borderRadius: 8, alignItems: "center", justifyContent: "center",
-    backgroundColor: "rgba(37,99,235,0.15)", borderWidth: 1, borderColor: "rgba(96,165,250,0.22)",
-  },
-  groupTitle: { color: "#fff", fontSize: 14, fontWeight: "800" },
-  pillWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  pill: {
-    flexDirection: "row", alignItems: "center", gap: 5,
-    paddingVertical: 9, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)", backgroundColor: "rgba(255,255,255,0.04)",
-  },
-  pillActive: { backgroundColor: "#2563EB", borderColor: "#3B82F6" },
-  pillText: { color: "rgba(255,255,255,0.75)", fontSize: 13, fontWeight: "700" },
-  pillTextActive: { color: "#fff" },
-  pillHint: { color: "rgba(255,255,255,0.4)", fontSize: 10.5, marginTop: 1 },
-  pillHintActive: { color: "#DBEAFE" },
-  reset: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 8 },
-  resetText: { color: "#FCA5A5", fontWeight: "800", fontSize: 13 },
-});

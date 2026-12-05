@@ -1,6 +1,5 @@
 import * as Storage from "@/utils/storage";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
@@ -8,15 +7,18 @@ import {
   ActivityIndicator,
   FlatList,
   Image,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Group, PanelShell, Pill } from "@/components/filters/FilterBits";
+import { Button, EmptyState, ScreenHeader } from "@/components/ui";
 import { API_URL } from "@/constants/api";
+import { color, font, layout, radius, space, type as t } from "@/constants/theme";
 import { formatPKR } from "@/utils/payment";
 import { cleanFee, customFeeProblem, FeePreset, feeIsActive, feeParams } from "@/utils/feeFilter";
 
@@ -59,122 +61,68 @@ function DoctorCard({
   doc: DoctorProfile;
   onPress: () => void;
 }) {
+  const name = `Dr. ${doctorName(doc)}`;
+  const rating = doc.rating?.count ? `${doc.rating.average.toFixed(1)} (${doc.rating.count})` : "New";
+  const fee = doc.consultation_fee ? formatPKR(doc.consultation_fee) : "Free";
+  const degree = topDegree(doc.education);
   return (
-    <TouchableOpacity style={s.card} onPress={onPress} activeOpacity={0.78}>
-      {/* Avatar initial + name */}
+    <Pressable
+      style={({ pressed }) => [s.card, pressed && { borderColor: color.primaryLine, backgroundColor: color.primarySoft }]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${name}, ${doc.specialty}. Fee ${fee}. Rating ${rating}.`}
+      accessibilityHint="Opens booking"
+    >
       <View style={s.cardHeader}>
         {doc.profile_photo_url ? (
-          <Image
-            source={{ uri: doc.profile_photo_url }}
-            style={s.avatar}
-            accessibilityLabel={`Photo of Dr. ${doctorName(doc)}`}
-          />
+          <Image source={{ uri: doc.profile_photo_url }} style={s.avatar} accessibilityLabel={`Photo of Dr. ${doctorName(doc)}`} />
         ) : (
-          <LinearGradient colors={["#1E40AF", "#2563EB"]} style={s.avatar}>
-            <Text style={s.avatarText}>
-              {doctorName(doc).charAt(0).toUpperCase()}
-            </Text>
-          </LinearGradient>
+          <View style={[s.avatar, s.avatarEmpty]}>
+            <Text style={s.avatarText}>{doctorName(doc).charAt(0).toUpperCase()}</Text>
+          </View>
         )}
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={s.name} numberOfLines={1}>
-            Dr. {doctorName(doc)}
-          </Text>
-          <Text style={s.specialty} numberOfLines={1}>
+          <Text style={t.heading} numberOfLines={1}>{name}</Text>
+          <Text style={[t.body, { color: color.muted }]} numberOfLines={1}>
             {doc.specialty}
-            {doc.sub_specialty ? ` · ${doc.sub_specialty}` : ""}
+            {doc.sub_specialty ? `, ${doc.sub_specialty}` : ""}
           </Text>
         </View>
-        <Ionicons
-          name="chevron-forward"
-          size={16}
-          color="rgba(255,255,255,0.25)"
-        />
+        <Ionicons name="chevron-forward" size={20} color={color.disabled} />
       </View>
 
-      {/* Meta row */}
-      <View style={s.metaRow}>
-        <MetaChip
-          icon="cash-outline"
-          label={doc.consultation_fee ? formatPKR(doc.consultation_fee) : "Free"}
-          color="#34D399"
-        />
-        <MetaChip
-          icon={doc.rating?.count ? "star" : "star-outline"}
-          label={
-            doc.rating?.count
-              ? `${doc.rating.average.toFixed(1)} (${doc.rating.count})`
-              : "New"
-          }
-          color="#FBBF24"
-        />
-        {doc.experience_years > 0 && (
-          <MetaChip
-            icon="time-outline"
-            label={`${doc.experience_years}y exp`}
-            color="#60A5FA"
-          />
-        )}
-        {doc.location?.city ? (
-          <MetaChip
-            icon="location-outline"
-            label={doc.location.city}
-            color="#A78BFA"
-          />
-        ) : null}
-        {doc.gender ? (
-          <MetaChip
-            icon={doc.gender === "female" ? "person-outline" : "person-outline"}
-            label={doc.gender.charAt(0).toUpperCase() + doc.gender.slice(1)}
-            color="#94A3B8"
-          />
-        ) : null}
+      <View style={s.facts}>
+        <Fact label="Fee" value={fee} />
+        <Fact label="Rating" value={rating} icon={doc.rating?.count ? "star" : undefined} />
+        {doc.experience_years > 0 && <Fact label="Experience" value={`${doc.experience_years} yrs`} />}
       </View>
 
-      {/* Hospital */}
-      {doc.hospital_clinic ? (
-        <View style={s.hospitalRow}>
-          <Ionicons
-            name="business-outline"
-            size={12}
-            color="rgba(255,255,255,0.35)"
-          />
-          <Text style={s.hospitalText} numberOfLines={1}>
-            {doc.hospital_clinic}
+      {(doc.hospital_clinic || doc.location?.city) ? (
+        <View style={s.line}>
+          <Ionicons name="business-outline" size={16} color={color.faint} />
+          <Text style={[t.caption, { flex: 1 }]} numberOfLines={1}>
+            {[doc.hospital_clinic, doc.location?.city].filter(Boolean).join(", ")}
           </Text>
         </View>
       ) : null}
-
-      {/* Top education */}
-      {topDegree(doc.education) ? (
-        <View style={s.hospitalRow}>
-          <Ionicons
-            name="school-outline"
-            size={12}
-            color="rgba(255,255,255,0.35)"
-          />
-          <Text style={s.hospitalText} numberOfLines={1}>
-            {topDegree(doc.education)}
-          </Text>
+      {degree ? (
+        <View style={s.line}>
+          <Ionicons name="school-outline" size={16} color={color.faint} />
+          <Text style={[t.caption, { flex: 1 }]} numberOfLines={1}>{degree}</Text>
         </View>
       ) : null}
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
-function MetaChip({
-  icon,
-  label,
-  color,
-}: {
-  icon: React.ComponentProps<typeof Ionicons>["name"];
-  label: string;
-  color: string;
-}) {
+function Fact({ label, value, icon }: { label: string; value: string; icon?: React.ComponentProps<typeof Ionicons>["name"] }) {
   return (
-    <View style={[s.chip, { borderColor: `${color}30` }]}>
-      <Ionicons name={icon} size={11} color={color} />
-      <Text style={[s.chipText, { color }]}>{label}</Text>
+    <View style={s.fact}>
+      <Text style={t.caption}>{label}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        {icon && <Ionicons name={icon} size={14} color={color.warning} />}
+        <Text style={t.bodyStrong}>{value}</Text>
+      </View>
     </View>
   );
 }
@@ -240,20 +188,11 @@ function PillRow<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <View style={s.genderRow}>
+    <>
       {options.map((o) => (
-        <TouchableOpacity
-          key={o.value || "any"}
-          style={[s.genderPill, value === o.value && s.genderPillActive]}
-          onPress={() => onChange(o.value)}
-          activeOpacity={0.75}
-        >
-          <Text style={[s.genderPillText, value === o.value && s.genderPillTextActive]}>
-            {o.label}
-          </Text>
-        </TouchableOpacity>
+        <Pill key={o.value || "any"} label={o.label} active={value === o.value} onPress={() => onChange(o.value)} />
       ))}
-    </View>
+    </>
   );
 }
 
@@ -372,414 +311,307 @@ export default function FindDoctorScreen() {
     } as any);
   }
 
-  return (
-    <LinearGradient
-      colors={["#0B1437", "#0F2060", "#0B1437"]}
-      style={{ flex: 1 }}
-    >
-      <StatusBar style="light" />
+  const panelCount = extraFilterCount + (genderFilter ? 1 : 0);
+  const filtersActive = showMoreFilters || panelCount > 0;
 
-      {/* Header */}
-      <View
-        style={[s.header, { paddingTop: insets.top + 12, paddingBottom: 12 }]}
-      >
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={s.backBtn}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Ionicons name="chevron-back" size={22} color="#fff" />
-        </TouchableOpacity>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={s.headerTitle}>Find a Doctor</Text>
-          {specialty ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Text style={s.headerSub} numberOfLines={1}>
-                Recommended: {specialty}
-              </Text>
-              {search === specialty ? (
-                <TouchableOpacity onPress={() => setSearch("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <Text style={[s.headerSub, { color: "#60A5FA", fontWeight: "700" }]}>Show all</Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-      </View>
+  function resetFilters() {
+    setGenderFilter("");
+    setMinExperience("");
+    setAvailability("");
+    setMinRating("");
+    setFeePreset("");
+    setFeeMin("");
+    setFeeMax("");
+    setSort("experience");
+  }
 
-      {/* Search + filters */}
-      <View style={s.filterWrap}>
-        {/* Specialty search */}
-        <View style={s.searchRow}>
-          <Ionicons
-            name="search-outline"
-            size={16}
-            color="rgba(255,255,255,0.40)"
-          />
-          <TextInput
-            style={s.searchInput}
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search doctor, specialty or hospital…"
-            placeholderTextColor="rgba(255,255,255,0.30)"
-            returnKeyType="search"
-            autoCorrect={false}
-          />
-          {search ? (
-            <TouchableOpacity onPress={() => setSearch("")}>
-              <Ionicons
-                name="close-circle"
-                size={16}
-                color="rgba(255,255,255,0.35)"
-              />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-
-        {/* City filter */}
-        <View style={[s.searchRow, { marginTop: 8 }]}>
-          <Ionicons
-            name="location-outline"
-            size={16}
-            color="rgba(255,255,255,0.40)"
-          />
-          <TextInput
-            style={s.searchInput}
-            value={cityFilter}
-            onChangeText={setCityFilter}
-            placeholder="Filter by city…"
-            placeholderTextColor="rgba(255,255,255,0.30)"
-            returnKeyType="search"
-            autoCorrect={false}
-          />
-          {cityFilter ? (
-            <TouchableOpacity onPress={() => setCityFilter("")}>
-              <Ionicons
-                name="close-circle"
-                size={16}
-                color="rgba(255,255,255,0.35)"
-              />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-
-        {/* Gender filter pills */}
-        <View style={s.genderRow}>
-          {(["", "male", "female"] as const).map((g) => (
-            <TouchableOpacity
-              key={g || "any"}
-              style={[s.genderPill, genderFilter === g && s.genderPillActive]}
-              onPress={() => setGenderFilter(g)}
-              activeOpacity={0.75}
-            >
-              <Text
-                style={[
-                  s.genderPillText,
-                  genderFilter === g && s.genderPillTextActive,
-                ]}
-              >
-                {g === ""
-                  ? "Any gender"
-                  : g.charAt(0).toUpperCase() + g.slice(1)}
-              </Text>
-            </TouchableOpacity>
-          ))}
-          <TouchableOpacity
-            style={[s.genderPill, s.moreFiltersPill, (showMoreFilters || extraFilterCount > 0) && s.genderPillActive]}
-            onPress={() => setShowMoreFilters((v) => !v)}
-            activeOpacity={0.75}
-            accessibilityLabel="More filters"
-          >
-            <Ionicons
-              name="options-outline"
-              size={13}
-              color={showMoreFilters || extraFilterCount > 0 ? "#93C5FD" : "rgba(255,255,255,0.5)"}
-            />
-            <Text style={[s.genderPillText, (showMoreFilters || extraFilterCount > 0) && s.genderPillTextActive]}>
-              Filters{extraFilterCount ? ` (${extraFilterCount})` : ""}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {showMoreFilters && (
-          <View style={s.moreFilters}>
-            <Text style={s.filterLabel}>Experience</Text>
-            <PillRow options={EXPERIENCE_OPTIONS} value={minExperience} onChange={setMinExperience} />
-            <Text style={s.filterLabel}>Availability</Text>
-            <PillRow options={AVAILABILITY_OPTIONS} value={availability} onChange={setAvailability} />
-            <Text style={s.filterLabel}>Rating</Text>
-            <PillRow options={RATING_OPTIONS} value={minRating} onChange={setMinRating} />
-            <Text style={s.filterLabel}>Fee</Text>
-            <PillRow options={FEE_OPTIONS} value={feePreset} onChange={setFeePreset} />
-            {feePreset === "custom" && (
-              <View style={s.feeRow}>
-                <View style={s.feeField}>
-                  <Text style={s.feeLabel}>Min (Rs)</Text>
-                  <TextInput
-                    style={s.feeInput}
-                    value={feeMin}
-                    onChangeText={(v) => setFeeMin(cleanFee(v))}
-                    placeholder="0"
-                    placeholderTextColor="rgba(255,255,255,0.3)"
-                    keyboardType="number-pad"
-                    accessibilityLabel="Minimum fee in rupees"
-                  />
-                </View>
-                <Text style={s.feeDash}>–</Text>
-                <View style={s.feeField}>
-                  <Text style={s.feeLabel}>Max (Rs)</Text>
-                  <TextInput
-                    style={s.feeInput}
-                    value={feeMax}
-                    onChangeText={(v) => setFeeMax(cleanFee(v))}
-                    placeholder="Any"
-                    placeholderTextColor="rgba(255,255,255,0.3)"
-                    keyboardType="number-pad"
-                    accessibilityLabel="Maximum fee in rupees"
-                  />
-                </View>
-              </View>
-            )}
-            {feeProblem ? <Text style={s.feeProblem}>{feeProblem}</Text> : null}
-            <Text style={s.filterLabel}>Sort by</Text>
-            <PillRow options={SORT_OPTIONS} value={sort} onChange={setSort} />
-            {extraFilterCount > 0 && (
-              <TouchableOpacity
-                onPress={() => {
-                  setMinExperience("");
-                  setAvailability("");
-                  setMinRating("");
-                  setFeePreset("");
-                  setFeeMin("");
-                  setFeeMax("");
-                  setSort("experience");
-                }}
-                style={{ marginTop: 10 }}
-              >
-                <Text style={s.clearFiltersText}>Clear filters</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        )}
-      </View>
-
-      {/* Result count */}
-      {!loading && (
-        <View style={s.resultCount}>
-          <Text style={s.resultCountText}>
-            {total} doctor{total !== 1 ? "s" : ""} found
+  const header = (
+    <View style={{ gap: space.md, paddingBottom: space.md }}>
+      {specialty ? (
+        <View style={s.recommend}>
+          <Ionicons name="medkit-outline" size={20} color={color.navy} />
+          <Text style={[t.body, { flex: 1, color: color.inkSoft }]}>
+            Your report suggests seeing a <Text style={{ fontFamily: font.semibold, color: color.navy }}>{specialty}</Text> specialist.
           </Text>
+          {search === specialty ? (
+            <Button compact variant="ghost" label="Show all" onPress={() => setSearch("")} />
+          ) : null}
         </View>
+      ) : null}
+
+      <SearchField
+        icon="search"
+        value={search}
+        onChangeText={setSearch}
+        placeholder="Doctor, specialty or hospital"
+        label="Search doctors"
+      />
+      <View style={{ flexDirection: "row", gap: space.sm }}>
+        <View style={{ flex: 1 }}>
+          <SearchField icon="location-outline" value={cityFilter} onChangeText={setCityFilter} placeholder="City" label="Filter by city" />
+        </View>
+        <Pressable
+          style={[s.filterBtn, filtersActive && s.filterBtnOn]}
+          onPress={() => setShowMoreFilters((v) => !v)}
+          accessibilityRole="button"
+          accessibilityLabel={panelCount ? `Filters, ${panelCount} active` : "Filters"}
+          accessibilityState={{ expanded: showMoreFilters }}
+        >
+          <Ionicons name="options-outline" size={20} color={filtersActive ? color.onPrimary : color.navy} />
+          <Text style={[t.bodyStrong, { color: filtersActive ? color.onPrimary : color.navy }]}>Filters</Text>
+          {panelCount > 0 && (
+            <View style={s.countBadge}>
+              <Text style={s.countText}>{panelCount}</Text>
+            </View>
+          )}
+        </Pressable>
+      </View>
+
+      {showMoreFilters && (
+        <PanelShell onReset={resetFilters}>
+          <Group icon="person-outline" title="Doctor's gender">
+            <PillRow
+              options={[{ value: "", label: "Any" }, { value: "female", label: "Female" }, { value: "male", label: "Male" }] as Option<"" | "male" | "female">[]}
+              value={genderFilter}
+              onChange={setGenderFilter}
+            />
+          </Group>
+          <Group icon="calendar-outline" title="Availability">
+            <PillRow options={AVAILABILITY_OPTIONS} value={availability} onChange={setAvailability} />
+          </Group>
+          <Group icon="ribbon-outline" title="Experience">
+            <PillRow options={EXPERIENCE_OPTIONS} value={minExperience} onChange={setMinExperience} />
+          </Group>
+          <Group icon="star-outline" title="Rating">
+            <PillRow options={RATING_OPTIONS} value={minRating} onChange={setMinRating} />
+          </Group>
+          <Group
+            icon="cash-outline"
+            title="Fee"
+            below={
+              <>
+                {feePreset === "custom" && (
+                  <View style={s.feeRow}>
+                    <View style={{ flex: 1, gap: 6 }}>
+                      <Text style={t.label}>Minimum (Rs)</Text>
+                      <TextInput
+                        style={s.feeInput}
+                        value={feeMin}
+                        onChangeText={(v) => setFeeMin(cleanFee(v))}
+                        placeholder="0"
+                        placeholderTextColor={color.faint}
+                        keyboardType="number-pad"
+                        accessibilityLabel="Minimum fee in rupees"
+                      />
+                    </View>
+                    <View style={{ flex: 1, gap: 6 }}>
+                      <Text style={t.label}>Maximum (Rs)</Text>
+                      <TextInput
+                        style={s.feeInput}
+                        value={feeMax}
+                        onChangeText={(v) => setFeeMax(cleanFee(v))}
+                        placeholder="Any"
+                        placeholderTextColor={color.faint}
+                        keyboardType="number-pad"
+                        accessibilityLabel="Maximum fee in rupees"
+                      />
+                    </View>
+                  </View>
+                )}
+                {feeProblem ? <Text style={[t.caption, { color: color.dangerText }]}>{feeProblem}</Text> : null}
+              </>
+            }
+          >
+            <PillRow options={FEE_OPTIONS} value={feePreset} onChange={setFeePreset} />
+          </Group>
+          <Group icon="swap-vertical" title="Sort by">
+            <PillRow options={SORT_OPTIONS} value={sort} onChange={setSort} />
+          </Group>
+        </PanelShell>
       )}
 
-      {/* List */}
-      {loading ? (
-        <View style={s.center}>
-          <ActivityIndicator color="#2563EB" size="large" />
-        </View>
-      ) : error ? (
-        <View style={s.center}>
-          <Ionicons name="alert-circle-outline" size={32} color="#F87171" />
-          <Text style={s.errorText}>{error}</Text>
-          <TouchableOpacity
-            onPress={() => fetchDoctors(1, true)}
-            style={s.retryBtn}
-          >
-            <Text style={s.retryText}>Retry</Text>
-          </TouchableOpacity>
-        </View>
-      ) : doctors.length === 0 ? (
-        <View style={s.center}>
-          <Ionicons
-            name="person-remove-outline"
-            size={40}
-            color="rgba(255,255,255,0.15)"
-          />
-          <Text style={s.emptyTitle}>No doctors found</Text>
-          <Text style={s.emptySub}>Try adjusting your filters</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={doctors}
-          keyExtractor={(d) => d._id}
-          renderItem={({ item }) => (
-            <DoctorCard doc={item} onPress={() => selectDoctor(item)} />
-          )}
-          contentContainerStyle={[
-            s.list,
-            { paddingBottom: insets.bottom + 32 },
-          ]}
-          showsVerticalScrollIndicator={false}
-          onEndReached={loadMore}
-          onEndReachedThreshold={0.3}
-          ListFooterComponent={
-            loadingMore ? (
-              <ActivityIndicator
-                color="#2563EB"
-                style={{ marginVertical: 16 }}
-              />
-            ) : null
-          }
-        />
+      {!loading && !error && (
+        <Text style={t.label} accessibilityLiveRegion="polite">
+          {total} doctor{total !== 1 ? "s" : ""} found
+        </Text>
       )}
-    </LinearGradient>
+    </View>
+  );
+
+  return (
+    <View style={[s.screen, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" />
+      <View style={s.column}>
+        <ScreenHeader title="Find a doctor" onBack={() => router.back()} />
+      </View>
+
+      <FlatList
+        data={loading || error ? [] : doctors}
+        keyExtractor={(d) => d._id}
+        extraData={{ showMoreFilters, genderFilter, minExperience, availability, minRating, feePreset, feeMin, feeMax, sort, search, cityFilter, total, loading, error }}
+        ListHeaderComponent={header}
+        renderItem={({ item }) => <DoctorCard doc={item} onPress={() => selectDoctor(item)} />}
+        ItemSeparatorComponent={() => <View style={{ height: space.md }} />}
+        ListEmptyComponent={
+          loading ? (
+            <ActivityIndicator color={color.primary} size="large" style={{ marginTop: space.xxl }} accessibilityLabel="Loading doctors" />
+          ) : error ? (
+            <EmptyState
+              icon="cloud-offline-outline"
+              title="Couldn't load doctors"
+              message={error}
+              action={<Button label="Try again" icon="refresh" variant="secondary" onPress={() => fetchDoctors(1, true)} />}
+            />
+          ) : (
+            <EmptyState
+              icon="search-outline"
+              title="No doctors match"
+              message="Try a different search, or remove some filters."
+              action={panelCount > 0 || search || cityFilter ? (
+                <Button
+                  label="Clear search and filters"
+                  variant="secondary"
+                  onPress={() => {
+                    resetFilters();
+                    setSearch("");
+                    setCityFilter("");
+                  }}
+                />
+              ) : undefined}
+            />
+          )
+        }
+        contentContainerStyle={[s.list, { paddingBottom: insets.bottom + space.xxl }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.3}
+        initialNumToRender={8}
+        windowSize={7}
+        ListFooterComponent={loadingMore ? <ActivityIndicator color={color.primary} style={{ marginVertical: space.lg }} /> : null}
+      />
+    </View>
+  );
+}
+
+function SearchField({
+  icon,
+  value,
+  onChangeText,
+  placeholder,
+  label,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"];
+  value: string;
+  onChangeText: (v: string) => void;
+  placeholder: string;
+  label: string;
+}) {
+  return (
+    <View style={s.search}>
+      <Ionicons name={icon} size={20} color={color.faint} />
+      <TextInput
+        style={s.searchInput}
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={color.faint}
+        returnKeyType="search"
+        autoCorrect={false}
+        accessibilityLabel={label}
+      />
+      {value ? (
+        <Pressable onPress={() => onChangeText("")} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Clear ${label.toLowerCase()}`}>
+          <Ionicons name="close-circle" size={20} color={color.faint} />
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
 // ── Styles ─────────────────────────────────────────────────────────────────────
 
 const s = StyleSheet.create({
-  header: {
+  screen: { flex: 1, backgroundColor: color.bg },
+  column: { width: "100%", maxWidth: layout.maxWidth, alignSelf: "center" },
+  list: { width: "100%", maxWidth: layout.maxWidth, alignSelf: "center", paddingHorizontal: layout.gutter },
+
+  recommend: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
-    gap: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.06)",
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: color.primarySoft,
+    borderWidth: 1,
+    borderColor: color.primaryLine,
   },
-  backBtn: {
-    width: 36,
-    height: 36,
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    minHeight: 48,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
+  },
+  searchInput: { flex: 1, minWidth: 0, fontFamily: font.regular, fontSize: 16, color: color.ink, paddingVertical: 10 },
+  filterBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.xs,
+    minHeight: 48,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
+  },
+  filterBtnOn: { backgroundColor: color.navy, borderColor: color.navy },
+  countBadge: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    paddingHorizontal: 6,
+    backgroundColor: color.surface,
     alignItems: "center",
     justifyContent: "center",
   },
-  headerTitle: { color: "#fff", fontSize: 18, fontWeight: "800" },
-  headerSub: { color: "rgba(255,255,255,0.45)", fontSize: 12, marginTop: 1 },
-
-  filterWrap: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.06)",
-  },
-  searchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "rgba(255,255,255,0.07)",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
-  },
-  searchInput: {
-    flex: 1,
-    color: "#fff",
-    fontSize: 14,
-    padding: 0,
-  },
-
-  genderRow: {
-    flexDirection: "row",
-    gap: 8,
-    flexWrap: "wrap",
-    marginTop: 10,
-  },
-  genderPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.15)",
-    backgroundColor: "rgba(255,255,255,0.05)",
-  },
-  genderPillActive: {
-    backgroundColor: "rgba(37,99,235,0.30)",
-    borderColor: "rgba(37,99,235,0.60)",
-  },
-  genderPillText: {
-    color: "rgba(255,255,255,0.50)",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  genderPillTextActive: { color: "#93C5FD" },
-  moreFiltersPill: { flexDirection: "row", alignItems: "center", gap: 4 },
-  moreFilters: { marginTop: 4 },
-  filterLabel: {
-    color: "rgba(255,255,255,0.40)",
-    fontSize: 11,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginTop: 12,
-  },
-  feeRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 10 },
-  feeField: { flex: 1, gap: 4 },
-  feeLabel: { color: "rgba(255,255,255,0.5)", fontSize: 11, fontWeight: "700" },
+  countText: { fontFamily: font.bold, fontSize: 13, color: color.navy },
+  feeRow: { flexDirection: "row", gap: space.md },
   feeInput: {
-    height: 40, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.15)",
-    backgroundColor: "rgba(255,255,255,0.05)", color: "#fff", paddingHorizontal: 12, fontSize: 14,
+    minHeight: 48,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
+    fontFamily: font.regular,
+    fontSize: 16,
+    color: color.ink,
   },
-  feeDash: { color: "rgba(255,255,255,0.4)", paddingBottom: 10 },
-  feeProblem: { color: "#FCD34D", fontSize: 12, marginTop: 6 },
-  clearFiltersText: { color: "#F87171", fontSize: 12, fontWeight: "700" },
-
-  resultCount: { paddingHorizontal: 16, paddingVertical: 8 },
-  resultCountText: {
-    color: "rgba(255,255,255,0.35)",
-    fontSize: 12,
-    fontWeight: "600",
-  },
-
-  center: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-    padding: 32,
-  },
-  errorText: { color: "#F87171", fontSize: 14, textAlign: "center" },
-  retryBtn: {
-    backgroundColor: "rgba(248,113,113,0.15)",
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 20,
-  },
-  retryText: { color: "#F87171", fontWeight: "700", fontSize: 13 },
-  emptyTitle: {
-    color: "rgba(255,255,255,0.40)",
-    fontSize: 17,
-    fontWeight: "700",
-  },
-  emptySub: { color: "rgba(255,255,255,0.25)", fontSize: 13 },
-
-  list: { paddingHorizontal: 16, paddingTop: 8, gap: 12 },
 
   card: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderRadius: 18,
-    padding: 16,
+    backgroundColor: color.surface,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.09)",
-    gap: 10,
+    borderColor: color.line,
+    padding: space.lg,
+    gap: space.md,
   },
-  cardHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  avatarText: { color: "#fff", fontSize: 18, fontWeight: "800" },
-  name: { color: "#fff", fontSize: 15, fontWeight: "700" },
-  specialty: { color: "#93C5FD", fontSize: 12, marginTop: 2 },
-
-  metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  chip: {
+  cardHeader: { flexDirection: "row", alignItems: "center", gap: space.md },
+  avatar: { width: 52, height: 52, borderRadius: 26 },
+  avatarEmpty: { backgroundColor: color.primaryTint, alignItems: "center", justifyContent: "center" },
+  avatarText: { fontFamily: font.bold, fontSize: 20, color: color.navy },
+  facts: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-    backgroundColor: "rgba(255,255,255,0.04)",
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: color.line,
+    paddingVertical: space.sm,
   },
-  chipText: { fontSize: 11, fontWeight: "600" },
-
-  hospitalRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  hospitalText: { color: "rgba(255,255,255,0.40)", fontSize: 12, flex: 1 },
+  fact: { flex: 1, gap: 2 },
+  line: { flexDirection: "row", alignItems: "center", gap: space.sm },
 });

@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
+import { color, font, layout, radius, space, type } from "@/constants/theme";
 import { addMonths, monthGrid, monthTitle, prettyDate } from "@/utils/calendar";
 
 const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
@@ -42,17 +43,18 @@ export default function DateRangeCalendar({
   return (
     <View style={s.box}>
       <View style={s.head}>
-        <TouchableOpacity onPress={() => setMonth(addMonths(month, -1))} style={s.nav} accessibilityLabel="Previous month">
-          <Ionicons name="chevron-back" size={18} color="#93C5FD" />
+        <TouchableOpacity onPress={() => setMonth(addMonths(month, -1))} style={s.nav} accessibilityRole="button" accessibilityLabel="Previous month">
+          <Ionicons name="chevron-back" size={18} color={color.navy} />
         </TouchableOpacity>
         <Text style={s.title}>{monthTitle(month)}</Text>
         <TouchableOpacity
           onPress={() => canGoNext && setMonth(addMonths(month, 1))}
           style={[s.nav, !canGoNext && { opacity: 0.3 }]}
           disabled={!canGoNext}
+          accessibilityRole="button"
           accessibilityLabel="Next month"
         >
-          <Ionicons name="chevron-forward" size={18} color="#93C5FD" />
+          <Ionicons name="chevron-forward" size={18} color={color.navy} />
         </TouchableOpacity>
       </View>
 
@@ -93,26 +95,20 @@ export default function DateRangeCalendar({
 }
 
 const s = StyleSheet.create({
-  box: {
-    marginTop: 10, padding: 12, borderRadius: 16, borderWidth: 1,
-    borderColor: "rgba(96,165,250,0.18)", backgroundColor: "rgba(255,255,255,0.035)",
-  },
-  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
-  nav: {
-    width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center",
-    backgroundColor: "rgba(37,99,235,0.15)",
-  },
-  title: { color: "#fff", fontSize: 14, fontWeight: "800" },
+  box: { marginTop: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.surface },
+  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: space.sm },
+  nav: { width: layout.tapTarget, height: layout.tapTarget, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: color.surfaceAlt },
+  title: { ...type.bodyStrong, color: color.navy },
   week: { flexDirection: "row" },
-  weekday: { width: `${100 / 7}%`, textAlign: "center", color: "rgba(255,255,255,0.4)", fontSize: 11, fontWeight: "700", paddingVertical: 4 },
+  weekday: { width: `${100 / 7}%`, textAlign: "center", ...type.caption, fontFamily: font.semibold, color: color.muted, paddingVertical: 4 },
   grid: { flexDirection: "row", flexWrap: "wrap" },
   cell: { width: `${100 / 7}%`, aspectRatio: 1, padding: 2 },
-  day: { flex: 1, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  dayInRange: { backgroundColor: "rgba(37,99,235,0.25)" },
-  dayEdge: { backgroundColor: "#2563EB" },
-  dayText: { color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: "600" },
-  dayTextEdge: { color: "#fff", fontWeight: "800" },
-  dayFuture: { color: "rgba(255,255,255,0.18)" },
-  dayToday: { color: "#60A5FA", fontWeight: "900" },
-  hint: { color: "rgba(255,255,255,0.55)", fontSize: 12, textAlign: "center", marginTop: 8 },
+  day: { flex: 1, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
+  dayInRange: { backgroundColor: color.primaryTint },
+  dayEdge: { backgroundColor: color.navy },
+  dayText: { ...type.body, color: color.ink },
+  dayTextEdge: { color: color.onPrimary, fontFamily: font.bold },
+  dayFuture: { color: color.disabled },
+  dayToday: { color: color.primary, fontFamily: font.bold, textDecorationLine: "underline" },
+  hint: { ...type.caption, color: color.muted, textAlign: "center", marginTop: space.sm },
 });

@@ -1,26 +1,27 @@
 // Shared building blocks for the patient filter panels (Reports, Appointments, Scans).
 import { Ionicons } from "@expo/vector-icons";
 import { ReactNode } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+
+import { color, font, layout, radius, space, type } from "@/constants/theme";
 
 export function Pill({ label, hint, icon, active, onPress }: {
   label: string; hint?: string; icon?: string; active: boolean; onPress: () => void;
 }) {
   return (
-    <TouchableOpacity
-      style={[s.pill, active && s.pillActive]}
+    <Pressable
+      style={({ pressed }) => [s.pill, active && s.pillActive, pressed && !active && { backgroundColor: color.surfaceAlt }]}
       onPress={onPress}
-      activeOpacity={0.8}
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
     >
-      {active ? <Ionicons name="checkmark" size={14} color="#fff" />
-        : icon ? <Ionicons name={icon as any} size={14} color="rgba(255,255,255,0.6)" /> : null}
+      {active ? <Ionicons name="checkmark" size={18} color={color.onPrimary} />
+        : icon ? <Ionicons name={icon as any} size={18} color={color.muted} /> : null}
       <View>
         <Text style={[s.pillText, active && s.pillTextActive]}>{label}</Text>
         {hint ? <Text style={[s.pillHint, active && s.pillHintActive]}>{hint}</Text> : null}
       </View>
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
@@ -30,10 +31,8 @@ export function Group({ icon, title, children, below }: {
   return (
     <View style={s.group}>
       <View style={s.groupHead}>
-        <View style={s.groupIcon}>
-          <Ionicons name={icon as any} size={14} color="#60A5FA" />
-        </View>
-        <Text style={s.groupTitle}>{title}</Text>
+        <Ionicons name={icon as any} size={18} color={color.muted} />
+        <Text style={type.bodyStrong} accessibilityRole="header">{title}</Text>
       </View>
       <View style={s.pillWrap}>{children}</View>
       {below}
@@ -45,37 +44,43 @@ export function PanelShell({ children, onReset }: { children: ReactNode; onReset
   return (
     <View style={s.panel}>
       {children}
-      <TouchableOpacity style={s.reset} onPress={onReset} accessibilityRole="button">
-        <Ionicons name="refresh-outline" size={15} color="#FCA5A5" />
-        <Text style={s.resetText}>Reset all filters</Text>
-      </TouchableOpacity>
+      <Pressable style={s.reset} onPress={onReset} accessibilityRole="button">
+        <Ionicons name="refresh" size={18} color={color.primary} />
+        <Text style={[type.bodyStrong, { color: color.primary }]}>Reset all filters</Text>
+      </Pressable>
     </View>
   );
 }
 
 const s = StyleSheet.create({
   panel: {
-    marginTop: 12, padding: 16, gap: 16, borderRadius: 20, borderWidth: 1,
-    borderColor: "rgba(96,165,250,0.16)", backgroundColor: "rgba(9,20,56,0.85)",
+    marginTop: space.md,
+    padding: space.lg,
+    gap: space.lg,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.line,
+    backgroundColor: color.surface,
   },
-  group: { gap: 10 },
-  groupHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-  groupIcon: {
-    width: 26, height: 26, borderRadius: 8, alignItems: "center", justifyContent: "center",
-    backgroundColor: "rgba(37,99,235,0.15)", borderWidth: 1, borderColor: "rgba(96,165,250,0.22)",
-  },
-  groupTitle: { color: "#fff", fontSize: 14, fontWeight: "800" },
-  pillWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  group: { gap: space.sm },
+  groupHead: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  pillWrap: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   pill: {
-    flexDirection: "row", alignItems: "center", gap: 5,
-    paddingVertical: 9, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)", backgroundColor: "rgba(255,255,255,0.04)",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: layout.tapTarget,
+    paddingVertical: 6,
+    paddingHorizontal: space.md,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
   },
-  pillActive: { backgroundColor: "#2563EB", borderColor: "#3B82F6" },
-  pillText: { color: "rgba(255,255,255,0.75)", fontSize: 13, fontWeight: "700" },
-  pillTextActive: { color: "#fff" },
-  pillHint: { color: "rgba(255,255,255,0.4)", fontSize: 10.5, marginTop: 1 },
-  pillHintActive: { color: "#DBEAFE" },
-  reset: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 8 },
-  resetText: { color: "#FCA5A5", fontWeight: "800", fontSize: 13 },
+  pillActive: { backgroundColor: color.navy, borderColor: color.navy },
+  pillText: { ...type.body, fontFamily: font.medium, color: color.inkSoft },
+  pillTextActive: { color: color.onPrimary, fontFamily: font.semibold },
+  pillHint: { ...type.caption },
+  pillHintActive: { color: color.primaryTint },
+  reset: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: layout.tapTarget, borderTopWidth: 1, borderTopColor: color.line, paddingTop: space.sm },
 });

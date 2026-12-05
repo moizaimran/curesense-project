@@ -9,7 +9,7 @@
       "mobile",
       "com.googleusercontent.apps.404929302395-ul8nq13macaht9u6bp8egheh0vb50ftg"
     ],
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.curesense.patient"
@@ -22,7 +22,13 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.curesense.patient"
+      "package": "com.curesense.patient",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -42,6 +48,14 @@
       "expo-secure-store",
       "expo-audio",
       "expo-web-browser",
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "CureSense lets you send photos of your reports and scans to your doctor.",
+          "cameraPermission": "CureSense lets you take a photo of a report or scan to send to your doctor."
+        }
+      ],
       [
         "@react-native-google-signin/google-signin",
         {
@@ -51,6 +65,13 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "3a4a6c55-2512-4701-a47e-c17d60e8d095"
+      }
+    },
+    "owner": "curesense"
   }
 }

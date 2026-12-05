@@ -1,21 +1,23 @@
 import * as Storage from "@/utils/storage";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
+  Image,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
+  Pressable,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Avatar, Button, EmptyState, StatusText } from "@/components/ui";
 import { API_URL } from "@/constants/api";
+import { color, font, layout, radius, shadow, space, type } from "@/constants/theme";
 import AppointmentFilterPanel from "@/components/appointments/AppointmentFilterPanel";
 import FilterChips from "@/components/reports/FilterChips";
 import NoResults from "@/components/reports/NoResults";
@@ -27,15 +29,24 @@ import {
   DEFAULT_APPT_FILTERS,
   specialtiesIn,
 } from "@/utils/appointmentFilters";
+import { connectSocket } from "@/utils/socket";
+import { setUnreadFromList } from "@/utils/unreadReplies";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
 interface Appointment {
   _id: string;
   status: "pending_admin_review" | "confirmed" | "completed" | "cancelled" | "rejected" | "no_show";
-  has_unread_patient_query: boolean;
+  has_unread_patient_query: boolean; // patient's message the doctor hasn't read
+  has_unread_doctor_reply?: boolean; // doctor's reply the patient hasn't read
   requested_slot: { date: string; start_time: string; end_time: string } | null;
-  doctor_id: { _id: string; specialty: string; hospital_clinic: string; user_id?: { name?: string } | null } | null;
+  doctor_id: {
+    _id: string;
+    specialty: string;
+    hospital_clinic: string;
+    profile_photo_url?: string;
+    user_id?: { name?: string } | null;
+  } | null;
   report_id: { _id: string } | string | null;
   feedback: { notes?: string } | null;
   queries: unknown[];
@@ -45,111 +56,113 @@ type TabKey = "ongoing" | "pending" | "completed" | "cancelled";
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
-function fmtSlotDate(slot: Appointment["requested_slot"]) {
-  if (!slot) return "—";
-  return new Date(slot.date).toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+function slotDay(slot: Appointment["requested_slot"]) {
+  if (!slot) return null;
+  const d = new Date(slot.date);
+  return {
+    weekday: d.toLocaleDateString("en-GB", { weekday: "short" }),
+    day: d.toLocaleDateString("en-GB", { day: "numeric" }),
+    month: d.toLocaleDateString("en-GB", { month: "short" }),
+  };
 }
 
-const STATUS_META: Record<string, { label: string; color: string; bg: string; border: string }> = {
-  pending_admin_review: { label: "Pending",   color: "#FBBF24", bg: "rgba(251,191,36,0.12)",  border: "rgba(251,191,36,0.30)"  },
-  confirmed:            { label: "Ongoing",   color: "#22C55E", bg: "rgba(34,197,94,0.10)",   border: "rgba(34,197,94,0.28)"   },
-  completed:            { label: "Completed", color: "#60A5FA", bg: "rgba(96,165,250,0.10)",  border: "rgba(96,165,250,0.28)"  },
-  cancelled:            { label: "Cancelled", color: "#F87171", bg: "rgba(248,113,113,0.10)", border: "rgba(248,113,113,0.28)" },
-  rejected:             { label: "Rejected",  color: "#F87171", bg: "rgba(248,113,113,0.10)", border: "rgba(248,113,113,0.28)" },
-  no_show:              { label: "No Show",   color: "#94A3B8", bg: "rgba(148,163,184,0.10)", border: "rgba(148,163,184,0.25)" },
-};
+function doctorDisplayName(name?: string) {
+  if (!name) return "Your doctor";
+  return /^dr\.?\s/i.test(name) ? name : `Dr. ${name}`;
+}
+
+function DoctorAvatar({ name, photo }: { name?: string; photo?: string }) {
+  if (photo) return <Image source={{ uri: photo }} style={s.avatar} />;
+  return <Avatar name={name} size={44} />;
+}
 
 // ── Appointment card ───────────────────────────────────────────────────────────
+// Date first, like a paper diary: when is the thing a patient scans for.
 
-function ApptCard({
-  appt,
-  onPress,
-}: {
-  appt: Appointment;
-  onPress: () => void;
-}) {
-  const meta = STATUS_META[appt.status] ?? STATUS_META.no_show;
+function ApptCard({ appt, onPress }: { appt: Appointment; onPress: () => void }) {
   const slot = appt.requested_slot;
+  const day = slotDay(slot);
+  const name = doctorDisplayName(appt.doctor_id?.user_id?.name);
 
   return (
-    <TouchableOpacity style={s.card} onPress={onPress} activeOpacity={0.78}>
-      {/* Status row */}
-      <View style={s.cardTop}>
-        <View style={[s.badge, { backgroundColor: meta.bg, borderColor: meta.border }]}>
-          <View style={[s.badgeDot, { backgroundColor: meta.color }]} />
-          <Text style={[s.badgeText, { color: meta.color }]}>{meta.label}</Text>
+    <Pressable
+      style={({ pressed }) => [s.card, pressed && { backgroundColor: color.surfaceAlt }]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${name}${day ? `, ${day.weekday} ${day.day} ${day.month}` : ""}`}
+    >
+      <View style={s.dateCol}>
+        {day ? (
+          <>
+            <Text style={s.dateWeekday}>{day.weekday}</Text>
+            <Text style={s.dateDay}>{day.day}</Text>
+            <Text style={s.dateMonth}>{day.month}</Text>
+          </>
+        ) : (
+          <Ionicons name="calendar-outline" size={24} color={color.faint} />
+        )}
+      </View>
+
+      <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+        <View style={s.doctorRow}>
+          <DoctorAvatar name={appt.doctor_id?.user_id?.name} photo={appt.doctor_id?.profile_photo_url} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={type.heading} numberOfLines={1}>{name}</Text>
+            <Text style={[type.caption, { color: color.muted }]} numberOfLines={1}>
+              {[appt.doctor_id?.specialty ?? "Doctor", appt.doctor_id?.hospital_clinic].filter(Boolean).join(", ")}
+            </Text>
+          </View>
         </View>
-        {appt.has_unread_patient_query && (
-          <View style={s.unreadBadge}>
+
+        <View style={s.metaRow}>
+          <StatusText value={appt.status} />
+          {slot && <Text style={type.caption}>{slot.start_time} to {slot.end_time}</Text>}
+        </View>
+
+        {appt.has_unread_doctor_reply && (
+          <View style={s.unread}>
             <View style={s.unreadDot} />
-            <Text style={s.unreadText}>Unread reply</Text>
+            <Text style={[type.label, { color: color.primary }]}>New reply from your doctor</Text>
           </View>
         )}
-        <View style={{ flex: 1 }} />
-        <Ionicons name="chevron-forward" size={15} color="rgba(255,255,255,0.25)" />
-      </View>
 
-      {/* Doctor info */}
-      <View style={s.doctorRow}>
-        <Ionicons name="person-circle-outline" size={18} color="#60A5FA" />
-        <Text style={s.doctorText} numberOfLines={1}>
-          {appt.doctor_id?.specialty ?? "Doctor"}
-          {appt.doctor_id?.hospital_clinic ? ` · ${appt.doctor_id.hospital_clinic}` : ""}
-        </Text>
-      </View>
-
-      {/* Slot */}
-      {slot && (
-        <View style={s.slotRow}>
-          <Ionicons name="calendar-outline" size={14} color="rgba(255,255,255,0.35)" />
-          <Text style={s.slotText}>
-            {fmtSlotDate(slot)} · {slot.start_time}–{slot.end_time}
+        {appt.status === "completed" && !!appt.feedback?.notes && (
+          <Text style={[type.caption, { color: color.inkSoft }]} numberOfLines={2}>
+            Doctor's note: {appt.feedback.notes}
           </Text>
-        </View>
-      )}
+        )}
+      </View>
 
-      {/* Feedback preview for completed */}
-      {appt.status === "completed" && appt.feedback?.notes && (
-        <Text style={s.feedbackPreview} numberOfLines={1}>
-          "{appt.feedback.notes}"
-        </Text>
-      )}
-    </TouchableOpacity>
+      <Ionicons name="chevron-forward" size={20} color={color.disabled} style={{ alignSelf: "center" }} />
+    </Pressable>
   );
 }
 
-// ── Tab pill ───────────────────────────────────────────────────────────────────
+const ListGap = () => <View style={{ height: space.md }} />;
 
-function TabPill({
-  label,
-  active,
-  count,
-  onPress,
-}: {
-  label: string;
-  active: boolean;
-  count?: number;
-  onPress: () => void;
-}) {
+// ── Status tabs ────────────────────────────────────────────────────────────────
+
+function TabPill({ label, active, count, onPress }: { label: string; active: boolean; count?: number; onPress: () => void }) {
   return (
-    <TouchableOpacity
-      style={[s.tabPill, active && s.tabPillActive]}
+    <Pressable
+      style={[s.tab, active && s.tabActive]}
       onPress={onPress}
-      activeOpacity={0.75}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={count ? `${label}, ${count}` : label}
     >
-      <Text style={[s.tabPillText, active && s.tabPillTextActive]}>{label}</Text>
-      {count !== undefined && count > 0 && (
-        <View style={[s.tabCount, active && s.tabCountActive]}>
-          <Text style={[s.tabCountText, active && s.tabCountTextActive]}>
-            {count}
-          </Text>
-        </View>
-      )}
-    </TouchableOpacity>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 }}>
+        <Text
+          style={[s.tabText, active && s.tabTextActive]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
+        >
+          {label}
+        </Text>
+        {!!count && <Text style={[s.tabCount, active && s.tabCountActive]}>{count}</Text>}
+      </View>
+    </Pressable>
   );
 }
 
@@ -192,9 +205,10 @@ export default function AppointmentsScreen() {
       );
       if (!res.ok) throw new Error("Failed to load appointments");
       const data: Appointment[] = await res.json();
-      // Sort unread to top within each group
-      data.sort((a, b) => (b.has_unread_patient_query ? 1 : 0) - (a.has_unread_patient_query ? 1 : 0));
+      // Sort unread doctor replies to the top within each group
+      data.sort((a, b) => (b.has_unread_doctor_reply ? 1 : 0) - (a.has_unread_doctor_reply ? 1 : 0));
       setAll(data);
+      setUnreadFromList(data);
     } catch (e: any) {
       setError(e.message ?? "Could not load appointments");
     } finally {
@@ -206,6 +220,14 @@ export default function AppointmentsScreen() {
   // Re-fetch every time this tab comes into focus — handles the case where the
   // patient just booked an appointment and was router.replace-d here from another screen.
   useFocusEffect(useCallback(() => { fetchData(); }, [fetchData]));
+
+  // While this screen is open, a doctor reply shows its "Unread reply" badge straight away
+  useFocusEffect(useCallback(() => {
+    const socket = connectSocket();
+    const onActivity = (p: any) => { if (p?.from === "doctor") void fetchData(true); };
+    socket.on("conversation:activity", onActivity);
+    return () => { socket.off("conversation:activity", onActivity); };
+  }, [fetchData]));
 
   const TAB_FILTER: Record<TabKey, (a: Appointment) => boolean> = {
     ongoing:   (a) => a.status === "confirmed",
@@ -234,24 +256,13 @@ export default function AppointmentsScreen() {
   }
 
   return (
-    <LinearGradient
-      colors={["#0B1437", "#0F2060", "#0B1437"]}
-      style={{ flex: 1 }}
-    >
-      <StatusBar style="light" />
+    <View style={{ flex: 1, backgroundColor: color.bg }}>
+      <StatusBar style="dark" />
 
-      {/* Header */}
-      <View style={[s.header, { paddingTop: insets.top + 20 }]}>
-        <Text style={s.pageTitle}>Appointments</Text>
-        {all.some((a) => a.has_unread_patient_query) && (
-          <View style={s.globalUnread}>
-            <View style={s.unreadDot} />
-            <Text style={s.unreadText}>New replies</Text>
-          </View>
-        )}
+      <View style={[s.header, { paddingTop: insets.top + space.lg }]}>
+        <Text style={[type.display, { flex: 1 }]} accessibilityRole="header">Appointments</Text>
       </View>
 
-      {/* Search + filters */}
       {all.length > 0 && (
         <View style={s.filterArea}>
           <ReportSearchBar
@@ -268,233 +279,143 @@ export default function AppointmentsScreen() {
           )}
           <FilterChips chips={chips} onRemove={(c) => set(c.reset)} onClearAll={resetFilters} />
           {filtering && (
-            <Text style={s.resultCount} accessibilityLiveRegion="polite">
+            <Text style={[type.label, { marginTop: space.sm }]} accessibilityLiveRegion="polite">
               {base.length} of {all.length} appointment{all.length === 1 ? "" : "s"} match
             </Text>
           )}
         </View>
       )}
 
-      {/* Tabs */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={s.tabScroll}
-        contentContainerStyle={s.tabContent}
-      >
-        {(["ongoing", "pending", "completed", "cancelled"] as TabKey[]).map((key) => (
-          <TabPill
-            key={key}
-            label={key.charAt(0).toUpperCase() + key.slice(1)}
-            active={activeTab === key}
-            count={counts[key]}
-            onPress={() => setActiveTab(key)}
-          />
-        ))}
-      </ScrollView>
+      <View style={s.tabBar}>
+        <View style={s.tabContent} accessibilityRole="tablist">
+          {(["ongoing", "pending", "completed", "cancelled"] as TabKey[]).map((key) => (
+            <TabPill
+              key={key}
+              label={key.charAt(0).toUpperCase() + key.slice(1)}
+              active={activeTab === key}
+              count={counts[key]}
+              onPress={() => setActiveTab(key)}
+            />
+          ))}
+        </View>
+      </View>
 
-      {/* Content */}
       {loading ? (
         <View style={s.center}>
-          <ActivityIndicator color="#2563EB" size="large" />
+          <ActivityIndicator color={color.primary} size="large" />
         </View>
       ) : error ? (
         <View style={s.center}>
-          <Ionicons name="alert-circle-outline" size={28} color="#F87171" />
-          <Text style={s.errorText}>{error}</Text>
-          <TouchableOpacity onPress={() => fetchData()} style={s.retryBtn}>
-            <Text style={s.retryText}>Retry</Text>
-          </TouchableOpacity>
+          <EmptyState
+            icon="cloud-offline-outline"
+            title="Your appointments didn't load"
+            message="Check your connection, then try again."
+            action={<Button label="Try again" icon="refresh" onPress={() => fetchData()} style={{ marginTop: space.md }} />}
+          />
         </View>
       ) : (
-        <ScrollView
-          contentContainerStyle={[
-            s.list,
-            { paddingBottom: insets.bottom + 40 },
-          ]}
+        <FlatList
+          data={visible}
+          keyExtractor={(appt) => appt._id}
+          renderItem={({ item }) => <ApptCard appt={item} onPress={() => openAppointment(item)} />}
+          ItemSeparatorComponent={ListGap}
+          initialNumToRender={8}
+          windowSize={7}
+          contentContainerStyle={[s.list, { paddingBottom: space.xxl }]}
           showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => fetchData(true)}
-              tintColor="#2563EB"
-            />
-          }
-        >
-          {visible.length === 0 && filtering ? (
-            <NoResults onReset={resetFilters} />
-          ) : visible.length === 0 ? (
-            <View style={s.emptyState}>
-              <Ionicons
-                name="calendar-outline"
-                size={44}
-                color="rgba(255,255,255,0.12)"
-              />
-              <Text style={s.emptyTitle}>
-                {activeTab === "ongoing"   ? "No ongoing appointments"     :
-                 activeTab === "pending"   ? "No pending requests"         :
-                 activeTab === "completed" ? "No completed appointments"   :
-                                            "No cancelled appointments"}
-              </Text>
-              {activeTab === "ongoing" || activeTab === "pending" ? (
-                <Text style={s.emptySub}>
-                  Complete an AI consultation and book a doctor to get started.
-                </Text>
-              ) : null}
-            </View>
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => fetchData(true)} tintColor={color.primary} />}
+          ListEmptyComponent={
+          filtering ? (
+            <NoResults onReset={resetFilters} noun="appointments" />
           ) : (
-            visible.map((appt) => (
-              <ApptCard
-                key={appt._id}
-                appt={appt}
-                onPress={() => openAppointment(appt)}
-              />
-            ))
-          )}
-        </ScrollView>
+            <EmptyState
+              icon="calendar-outline"
+              title={
+                activeTab === "ongoing" ? "No upcoming appointments" :
+                activeTab === "pending" ? "No requests waiting" :
+                activeTab === "completed" ? "No past appointments yet" :
+                "Nothing cancelled"
+              }
+              message={
+                activeTab === "ongoing" || activeTab === "pending"
+                  ? "Book a doctor from your consultation report. Start a consultation to get one."
+                  : undefined
+              }
+              action={
+                activeTab === "ongoing" || activeTab === "pending" ? (
+                  <Button label="Start a consultation" icon="mic" onPress={() => router.navigate("/(patient)/(tabs)/interview" as any)} style={{ marginTop: space.md }} />
+                ) : undefined
+              }
+            />
+          )
+          }
+        />
       )}
-    </LinearGradient>
+    </View>
   );
 }
 
 // ── Styles ─────────────────────────────────────────────────────────────────────
 
 const s = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingBottom: 12,
-    gap: 12,
-  },
-  pageTitle: { color: "#fff", fontSize: 24, fontWeight: "800", flex: 1 },
+  header: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: layout.gutter, paddingBottom: space.md },
+  filterArea: { paddingHorizontal: layout.gutter, paddingBottom: space.md },
 
-  filterArea: { paddingHorizontal: 20, paddingBottom: 12 },
-  resultCount: { color: "rgba(255,255,255,0.45)", fontSize: 12, fontWeight: "700", marginTop: 10 },
-
-  globalUnread: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "rgba(34,197,94,0.12)",
-    borderRadius: 20,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderWidth: 1,
-    borderColor: "rgba(34,197,94,0.30)",
+  tabBar: { borderBottomWidth: 1, borderBottomColor: color.line },
+  // Four equal tabs that always fit the width (no sideways scrolling)
+  tabContent: { flexDirection: "row", paddingHorizontal: space.sm, width: "100%", maxWidth: layout.maxWidth, alignSelf: "center" },
+  tab: {
+    flex: 1,
+    minHeight: layout.tapTarget,
+    paddingHorizontal: 2,
+    justifyContent: "center",
+    borderBottomWidth: 3,
+    borderBottomColor: "transparent",
+    marginBottom: -1,
   },
-
-  tabScroll: { flexGrow: 0 },
-  tabContent: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    gap: 8,
-    flexDirection: "row",
-  },
-  tabPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.14)",
-    backgroundColor: "rgba(255,255,255,0.05)",
-  },
-  tabPillActive: {
-    backgroundColor: "rgba(37,99,235,0.28)",
-    borderColor: "rgba(37,99,235,0.55)",
-  },
-  tabPillText: { color: "rgba(255,255,255,0.50)", fontSize: 13, fontWeight: "600" },
-  tabPillTextActive: { color: "#93C5FD" },
+  tabActive: { borderBottomColor: color.navy },
+  tabText: { ...type.body, color: color.muted, flexShrink: 1 },
+  tabTextActive: { fontFamily: font.bold, color: color.navy },
   tabCount: {
-    backgroundColor: "rgba(255,255,255,0.10)",
-    borderRadius: 10,
+    ...type.caption,
+    color: color.muted,
+    backgroundColor: color.surfaceAlt,
+    borderRadius: radius.pill,
+    minWidth: 22,
     paddingHorizontal: 6,
-    paddingVertical: 1,
-    minWidth: 20,
-    alignItems: "center",
-  },
-  tabCountActive: { backgroundColor: "rgba(37,99,235,0.40)" },
-  tabCountText: { color: "rgba(255,255,255,0.50)", fontSize: 11, fontWeight: "700" },
-  tabCountTextActive: { color: "#93C5FD" },
-
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 32 },
-  errorText: { color: "#F87171", fontSize: 14, textAlign: "center" },
-  retryBtn: {
-    backgroundColor: "rgba(248,113,113,0.15)",
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 20,
-  },
-  retryText: { color: "#F87171", fontWeight: "700", fontSize: 13 },
-
-  list: { paddingHorizontal: 16, paddingTop: 8, gap: 12 },
-
-  emptyState: { alignItems: "center", paddingVertical: 64, gap: 12 },
-  emptyTitle: {
-    color: "rgba(255,255,255,0.40)",
-    fontSize: 16,
-    fontWeight: "700",
     textAlign: "center",
+    overflow: "hidden",
   },
-  emptySub: {
-    color: "rgba(255,255,255,0.25)",
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 20,
-  },
+  tabCountActive: { color: color.onPrimary, backgroundColor: color.navy },
+
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl },
+  list: { paddingHorizontal: layout.gutter, paddingTop: space.lg, width: "100%", maxWidth: layout.maxWidth, alignSelf: "center" },
 
   card: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.09)",
-    gap: 8,
-  },
-  cardTop: { flexDirection: "row", alignItems: "center", gap: 8 },
-  badge: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    borderRadius: 8,
+    gap: space.md,
+    padding: space.lg,
+    backgroundColor: color.surface,
+    borderRadius: radius.md,
     borderWidth: 1,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
+    borderColor: color.line,
+    ...shadow,
   },
-  badgeDot: { width: 6, height: 6, borderRadius: 3 },
-  badgeText: { fontSize: 11, fontWeight: "700" },
-
-  unreadBadge: {
-    flexDirection: "row",
+  dateCol: {
+    width: 56,
     alignItems: "center",
-    gap: 5,
-    backgroundColor: "rgba(34,197,94,0.12)",
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderWidth: 1,
-    borderColor: "rgba(34,197,94,0.30)",
+    paddingVertical: space.sm,
+    borderRadius: radius.sm,
+    backgroundColor: color.primarySoft,
+    alignSelf: "flex-start",
   },
-  unreadDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#22C55E",
-  },
-  unreadText: { color: "#22C55E", fontSize: 10, fontWeight: "700" },
+  dateWeekday: { ...type.caption, color: color.primary, fontFamily: font.semibold },
+  dateDay: { fontFamily: font.bold, fontSize: 24, lineHeight: 28, color: color.navy },
+  dateMonth: { ...type.caption, color: color.navy },
 
-  doctorRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  doctorText: { color: "rgba(255,255,255,0.70)", fontSize: 13, flex: 1 },
-
-  slotRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  slotText: { color: "rgba(255,255,255,0.40)", fontSize: 12 },
-
-  feedbackPreview: {
-    color: "rgba(255,255,255,0.30)",
-    fontSize: 12,
-    fontStyle: "italic",
-  },
+  doctorRow: { flexDirection: "row", alignItems: "center", gap: space.md },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: color.surfaceAlt },
+  metaRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.md },
+  unread: { flexDirection: "row", alignItems: "center", gap: 6 },
+  unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.primary },
 });

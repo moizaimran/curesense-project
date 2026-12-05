@@ -2,6 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
 import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
+import { color, font, radius, type } from "@/constants/theme";
+
 export type ChatAttachmentMessage = {
   kind?: "text" | "image" | "shared_scan";
   image_upload_id?: string | null;
@@ -14,11 +16,12 @@ export type ChatAttachmentMessage = {
 // Image or shared scan inside a chat message. Links are short-lived signed URLs.
 export default function ChatAttachment({ msg, mine }: { msg: ChatAttachmentMessage; mine: boolean }) {
   const muted = mine ? s.mutedMine : s.mutedTheirs;
+  const fg = mine ? color.onPrimary : color.primary; // icons and links on this bubble
 
   if (msg.revoked_at) {
     return (
       <View style={s.row}>
-        <Ionicons name="eye-off-outline" size={13} color="rgba(255,255,255,0.55)" />
+        <Ionicons name="eye-off-outline" size={13} color={mine ? color.onPrimary : color.muted} />
         <Text style={[s.note, muted]}>{mine ? "You stopped sharing this scan." : "This scan is no longer shared."}</Text>
       </View>
     );
@@ -33,40 +36,46 @@ export default function ChatAttachment({ msg, mine }: { msg: ChatAttachmentMessa
     <View style={s.wrap}>
       {msg.kind === "shared_scan" && (
         <View style={s.row}>
-          <Ionicons name="share-social-outline" size={12} color="#C4B5FD" />
-          <Text style={s.sharedLabel}>Shared scan</Text>
+          <Ionicons name="share-social-outline" size={14} color={fg} />
+          <Text style={[s.sharedLabel, { color: fg }]}>Shared scan</Text>
         </View>
       )}
 
       {url ? (
-        <TouchableOpacity activeOpacity={0.85} onPress={() => WebBrowser.openBrowserAsync(url)}>
+        <TouchableOpacity activeOpacity={0.85} onPress={() => WebBrowser.openBrowserAsync(url)} accessibilityRole="button" accessibilityLabel={isPdf ? "Open document" : "Open image"}>
           {isPdf ? (
-            <View style={s.pdf}>
-              <Ionicons name="document-text-outline" size={18} color="#BFDBFE" />
-              <Text style={s.pdfText}>Open document (PDF)</Text>
+            <View style={[s.pdf, mine && s.pdfMine]}>
+              <Ionicons name="document-text-outline" size={18} color={fg} />
+              <Text style={[s.pdfText, { color: fg }]}>Open document (PDF)</Text>
             </View>
           ) : (
             <Image source={{ uri: url }} style={s.image} resizeMode="contain" accessibilityLabel="Attachment" />
           )}
         </TouchableOpacity>
+      ) : msg.attachment_status === "analyzing" ? (
+        // Just sent: the file is stored a moment after the message is created
+        <View style={s.row}>
+          <ActivityIndicator size="small" color={fg} />
+          <Text style={[s.note, muted]}>Uploading…</Text>
+        </View>
       ) : (
         <View style={s.row}>
-          <ActivityIndicator size="small" color="#93C5FD" />
-          <Text style={[s.note, muted]}>Uploading image…</Text>
+          <Ionicons name="image-outline" size={13} color={mine ? color.onPrimary : color.muted} />
+          <Text style={[s.note, muted]}>File not available</Text>
         </View>
       )}
 
       {msg.attachment_status === "analyzing" && (
         <View style={s.row}>
-          <ActivityIndicator size="small" color="#93C5FD" />
+          <ActivityIndicator size="small" color={fg} />
           <Text style={[s.note, muted]}>AI analysis in progress…</Text>
         </View>
       )}
       {msg.attachment_status === "failed" && <Text style={[s.note, muted]}>AI analysis unavailable for this file.</Text>}
       {msg.attachment_status === "analyzed" && a && (a.impression || a.summary) ? (
-        <View style={s.analysis}>
-          <Text style={s.analysisTitle}>AI analysis{a.flagged_abnormal ? " · ⚠ abnormal finding flagged" : ""}</Text>
-          <Text style={s.analysisText}>{a.impression || a.summary}</Text>
+        <View style={[s.analysis, mine && s.analysisMine]}>
+          <Text style={[s.analysisTitle, mine && { color: color.onPrimary }]}>AI analysis{a.flagged_abnormal ? ": something to discuss with your doctor" : ""}</Text>
+          <Text style={[s.analysisText, mine && { color: color.onPrimary }]}>{a.impression || a.summary}</Text>
         </View>
       ) : null}
     </View>
@@ -76,17 +85,19 @@ export default function ChatAttachment({ msg, mine }: { msg: ChatAttachmentMessa
 const s = StyleSheet.create({
   wrap: { marginTop: 6, gap: 6 },
   row: { flexDirection: "row", alignItems: "center", gap: 6 },
-  sharedLabel: { color: "#C4B5FD", fontSize: 11, fontWeight: "700" },
-  image: { width: 220, height: 180, borderRadius: 10, backgroundColor: "#0B1437" },
+  sharedLabel: { fontFamily: font.semibold, fontSize: 13 },
+  image: { width: 220, maxWidth: "100%", height: 180, borderRadius: radius.sm, backgroundColor: color.surfaceAlt },
   pdf: {
-    flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, paddingHorizontal: 10,
-    borderRadius: 10, backgroundColor: "rgba(59,130,246,0.18)",
+    flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, paddingHorizontal: 12,
+    borderRadius: radius.sm, backgroundColor: color.primarySoft,
   },
-  pdfText: { color: "#BFDBFE", fontSize: 12.5, fontWeight: "700" },
-  note: { fontSize: 12 },
-  mutedMine: { color: "rgba(255,255,255,0.75)" },
-  mutedTheirs: { color: "rgba(255,255,255,0.55)" },
-  analysis: { backgroundColor: "rgba(255,255,255,0.08)", borderRadius: 8, padding: 8 },
-  analysisTitle: { color: "#fff", fontSize: 11.5, fontWeight: "700", marginBottom: 2 },
-  analysisText: { color: "rgba(255,255,255,0.80)", fontSize: 12, lineHeight: 17 },
+  pdfMine: { backgroundColor: "rgba(255,255,255,0.18)" },
+  pdfText: { fontFamily: font.semibold, fontSize: 14 },
+  note: { ...type.caption },
+  mutedMine: { color: "rgba(255,255,255,0.85)" },
+  mutedTheirs: { color: color.muted },
+  analysis: { backgroundColor: color.surfaceAlt, borderRadius: radius.sm, padding: 10, gap: 2 },
+  analysisMine: { backgroundColor: "rgba(255,255,255,0.18)" },
+  analysisTitle: { fontFamily: font.semibold, fontSize: 13, color: color.navy },
+  analysisText: { ...type.body, fontSize: 14, lineHeight: 20 },
 });

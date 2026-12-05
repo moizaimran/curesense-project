@@ -2,8 +2,6 @@
 // Patient settings — profile edit, change password, email notifications.
 // =============================================================================
 import * as Storage from "@/utils/storage";
-import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
@@ -15,12 +13,12 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Button, Notice, ScreenHeader, TextField } from "@/components/ui";
+import { color, layout, radius, space, type as t } from "@/constants/theme";
 import ProfilePhotoPicker from "@/components/settings/ProfilePhotoPicker";
 import { API_URL } from "@/constants/api";
 import { passwordProblem, phoneProblem } from "@/utils/settingsRules";
@@ -155,126 +153,100 @@ export default function SettingsScreen() {
   }
 
   return (
-    <LinearGradient colors={["#050816", "#08112A", "#101B45"]} style={{ flex: 1 }}>
-      <StatusBar style="light" />
+    <View style={[s.screen, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <View style={[s.header, { paddingTop: insets.top + 12 }]}>
-          <TouchableOpacity onPress={() => router.back()} style={s.backBtn} accessibilityLabel="Back"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Ionicons name="chevron-back" size={22} color="#fff" />
-          </TouchableOpacity>
-          <Text style={s.headerTitle}>Settings</Text>
+        <View style={s.column}>
+          <ScreenHeader title="Settings" onBack={() => router.back()} />
         </View>
 
-        <ScrollView contentContainerStyle={[s.container, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          contentContainerStyle={[s.container, { paddingBottom: insets.bottom + space.xxl }]}
+          keyboardShouldPersistTaps="handled"
+        >
           {loading ? (
-            <ActivityIndicator color="#3B82F6" style={{ marginTop: 40 }} />
+            <ActivityIndicator color={color.primary} style={{ marginTop: 40 }} accessibilityLabel="Loading settings" />
           ) : loadError ? (
-            <Text style={s.error}>{loadError}</Text>
+            <Notice tone="danger">{loadError}</Notice>
           ) : (
             <>
-              {/* Profile */}
-              <View style={s.card}>
-                <Text style={s.cardTitle}>Profile</Text>
+              <Section title="Profile">
                 <ProfilePhotoPicker photoUrl={photoUrl} name={name} onChange={setPhotoUrl} />
-                <Field label="Full name">
-                  <TextInput style={s.input} value={name} onChangeText={setName} placeholder="Your name"
-                    placeholderTextColor="rgba(255,255,255,0.3)" maxLength={100} autoCapitalize="words" />
-                </Field>
-                <Field label="Phone">
-                  <TextInput style={s.input} value={phone} onChangeText={setPhone} placeholder="03001234567"
-                    placeholderTextColor="rgba(255,255,255,0.3)" keyboardType="phone-pad" maxLength={14} />
-                </Field>
-                <Field label="Email">
-                  <TextInput style={[s.input, s.inputDisabled]} value={email} editable={false} />
-                </Field>
-                {profileMsg && <Text style={profileMsg.ok ? s.ok : s.error}>{profileMsg.text}</Text>}
-                <TouchableOpacity style={[s.btn, savingProfile && s.btnBusy]} onPress={saveProfile} disabled={savingProfile}>
-                  {savingProfile ? <ActivityIndicator color="#fff" /> : <Text style={s.btnText}>Save profile</Text>}
-                </TouchableOpacity>
-              </View>
+                <TextField label="Full name" value={name} onChangeText={setName} placeholder="Your name"
+                  maxLength={100} autoCapitalize="words" autoComplete="name" textContentType="name" />
+                <TextField label="Phone" value={phone} onChangeText={setPhone} placeholder="03001234567"
+                  keyboardType="phone-pad" maxLength={14} autoComplete="tel" textContentType="telephoneNumber" />
+                <TextField label="Email" value={email} editable={false} hint="Your email can't be changed here." />
+                {profileMsg && <Notice tone={profileMsg.ok ? "success" : "danger"}>{profileMsg.text}</Notice>}
+                <Button label="Save profile" onPress={saveProfile} loading={savingProfile} />
+              </Section>
 
-              {/* Password */}
-              <View style={s.card}>
-                <Text style={s.cardTitle}>Change password</Text>
+              <Section title="Password">
                 {!hasPassword ? (
-                  <Text style={s.hint}>
+                  <Text style={[t.body, { color: color.muted }]}>
                     You sign in with Google, so there's no CureSense password to change. Manage your password in your Google account.
                   </Text>
                 ) : (
                   <>
-                    <Field label="Current password">
-                      <TextInput style={s.input} value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
-                    </Field>
-                    <Field label="New password">
-                      <TextInput style={s.input} value={next} onChangeText={setNext} secureTextEntry autoComplete="new-password" />
-                    </Field>
-                    <Field label="Confirm new password">
-                      <TextInput style={s.input} value={confirm} onChangeText={setConfirm} secureTextEntry autoComplete="new-password" />
-                    </Field>
-                    <Text style={s.hint}>At least 8 characters, including a letter and a number.</Text>
-                    {pwMsg && <Text style={pwMsg.ok ? s.ok : s.error}>{pwMsg.text}</Text>}
-                    <TouchableOpacity style={[s.btn, savingPw && s.btnBusy]} onPress={changePassword} disabled={savingPw}>
-                      {savingPw ? <ActivityIndicator color="#fff" /> : <Text style={s.btnText}>Update password</Text>}
-                    </TouchableOpacity>
+                    <TextField label="Current password" value={current} onChangeText={setCurrent} secure autoComplete="current-password" textContentType="password" />
+                    <TextField label="New password" value={next} onChangeText={setNext} secure autoComplete="new-password" textContentType="newPassword"
+                      hint="At least 8 characters, including a letter and a number." />
+                    <TextField label="Confirm new password" value={confirm} onChangeText={setConfirm} secure autoComplete="new-password" textContentType="newPassword" />
+                    {pwMsg && <Notice tone={pwMsg.ok ? "success" : "danger"}>{pwMsg.text}</Notice>}
+                    <Button label="Change password" onPress={changePassword} loading={savingPw} />
                   </>
                 )}
-              </View>
+              </Section>
 
-              {/* Notifications */}
-              <View style={s.card}>
-                <Text style={s.cardTitle}>Email notifications</Text>
-                <Text style={s.hint}>Security emails (verification, password reset) are always sent.</Text>
+              <Section title="Email notifications" note="Security emails, such as verification and password reset, are always sent.">
                 {prefs &&
-                  NOTIFICATION_OPTIONS.map((o) => (
-                    <View key={o.key} style={s.prefRow}>
+                  NOTIFICATION_OPTIONS.map((o, i) => (
+                    <View key={o.key} style={[s.prefRow, i > 0 && s.prefDivider]}>
                       <View style={{ flex: 1 }}>
-                        <Text style={s.prefLabel}>{o.label}</Text>
-                        <Text style={s.hint}>{o.hint}</Text>
+                        <Text style={t.bodyStrong}>{o.label}</Text>
+                        <Text style={t.caption}>{o.hint}</Text>
                       </View>
                       <Switch
                         value={prefs[o.key]}
                         onValueChange={(v) => togglePref(o.key, v)}
                         accessibilityLabel={o.label}
-                        trackColor={{ true: "#2563EB", false: "rgba(255,255,255,0.2)" }}
-                        thumbColor="#fff"
+                        trackColor={{ true: color.primary, false: color.lineStrong }}
+                        thumbColor={color.onPrimary}
+                        ios_backgroundColor={color.lineStrong}
                       />
                     </View>
                   ))}
-              </View>
+              </Section>
             </>
           )}
         </ScrollView>
       </KeyboardAvoidingView>
-    </LinearGradient>
+    </View>
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
-    <View style={{ gap: 6 }}>
-      <Text style={s.fieldLabel}>{label}</Text>
-      {children}
+    <View style={{ gap: space.sm }}>
+      <Text style={[t.heading, { color: color.navy }]} accessibilityRole="header">{title}</Text>
+      {!!note && <Text style={t.caption}>{note}</Text>}
+      <View style={s.card}>{children}</View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingBottom: 12 },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.08)", alignItems: "center", justifyContent: "center" },
-  headerTitle: { color: "#fff", fontSize: 18, fontWeight: "800" },
-  container: { padding: 16, gap: 14 },
-  card: { backgroundColor: "rgba(255,255,255,0.06)", borderRadius: 16, padding: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", gap: 12 },
-  cardTitle: { color: "#fff", fontSize: 16, fontWeight: "800" },
-  fieldLabel: { color: "rgba(255,255,255,0.6)", fontSize: 12, fontWeight: "700" },
-  input: { borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.05)", color: "#fff", paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
-  inputDisabled: { color: "rgba(255,255,255,0.45)" },
-  hint: { color: "rgba(255,255,255,0.5)", fontSize: 12, lineHeight: 17 },
-  ok: { color: "#34D399", fontSize: 13 },
-  error: { color: "#F87171", fontSize: 13 },
-  btn: { backgroundColor: "#2563EB", borderRadius: 12, paddingVertical: 12, alignItems: "center" },
-  btnBusy: { opacity: 0.6 },
-  btnText: { color: "#fff", fontWeight: "800", fontSize: 14 },
-  prefRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 },
-  prefLabel: { color: "#fff", fontSize: 14, fontWeight: "700" },
+  screen: { flex: 1, backgroundColor: color.bg },
+  column: { width: "100%", maxWidth: layout.maxWidth, alignSelf: "center" },
+  container: { width: "100%", maxWidth: layout.maxWidth, alignSelf: "center", paddingHorizontal: layout.gutter, gap: space.xl },
+  card: {
+    backgroundColor: color.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: color.line,
+    padding: space.lg,
+    gap: space.lg,
+  },
+  prefRow: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 56 },
+  prefDivider: { borderTopWidth: 1, borderTopColor: color.line, paddingTop: space.md },
 });

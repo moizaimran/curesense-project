@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { color, radius, space, type } from "@/constants/theme";
 import PdfButton from "@/components/PdfButton";
 import { API_URL } from "@/constants/api";
 import * as Storage from "@/utils/storage";
@@ -21,7 +22,7 @@ const TIMING: Record<string, string> = {
 };
 
 function fmtDate(iso?: string | null) {
-  return iso ? new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "";
+  return iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
 }
 
 // The doctor's current prescription for an appointment, with a PDF download.
@@ -51,9 +52,9 @@ export default function PrescriptionCard({ appointmentId }: { appointmentId: str
   return (
     <View style={s.card}>
       <View style={s.header}>
-        <Ionicons name="medkit-outline" size={16} color="#34D399" />
+        <Ionicons name="medkit-outline" size={20} color={color.navy} />
         <Text style={s.title}>Prescription</Text>
-        <Text style={s.meta}>{rx.rx_number}{rx.version > 1 ? ` · v${rx.version}` : ""} · {fmtDate(rx.issued_at)}</Text>
+        <Text style={s.meta}>{rx.rx_number}{rx.version > 1 ? `, version ${rx.version}` : ""}, issued {fmtDate(rx.issued_at)}</Text>
       </View>
 
       {!!rx.diagnosis && (
@@ -70,7 +71,7 @@ export default function PrescriptionCard({ appointmentId }: { appointmentId: str
             {i + 1}. {item.medicine}{item.strength ? ` ${item.strength}` : ""}{item.form ? `  (${item.form})` : ""}
           </Text>
           <Text style={s.text}>
-            {[item.dose, item.timing ? TIMING[item.timing] : "", item.duration ? `for ${item.duration}` : ""].filter(Boolean).join(" · ")}
+            {[item.dose, item.timing ? TIMING[item.timing] : "", item.duration ? `for ${item.duration}` : ""].filter(Boolean).join(", ")}
           </Text>
           {!!item.instructions && <Text style={s.note}>{item.instructions}</Text>}
         </View>
@@ -99,22 +100,19 @@ export default function PrescriptionCard({ appointmentId }: { appointmentId: str
 
 const s = StyleSheet.create({
   card: {
-    backgroundColor: "rgba(52,211,153,0.07)",
-    borderRadius: 14,
-    padding: 16,
+    backgroundColor: color.surface,
+    borderRadius: radius.lg,
+    padding: space.lg,
     borderWidth: 1,
-    borderColor: "rgba(52,211,153,0.25)",
-    gap: 6,
+    borderColor: color.line,
+    gap: space.xs,
   },
-  header: { flexDirection: "row", alignItems: "center", gap: 7, flexWrap: "wrap" },
-  title: { color: "#34D399", fontSize: 14, fontWeight: "800" },
-  meta: { color: "rgba(255,255,255,0.40)", fontSize: 11, marginLeft: "auto" },
-  label: {
-    color: "rgba(255,255,255,0.40)", fontSize: 11, fontWeight: "700",
-    textTransform: "uppercase", letterSpacing: 0.8, marginTop: 6,
-  },
-  text: { color: "rgba(255,255,255,0.78)", fontSize: 13, lineHeight: 20 },
-  item: { paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.06)" },
-  medicine: { color: "#fff", fontSize: 14, fontWeight: "700" },
-  note: { color: "rgba(255,255,255,0.50)", fontSize: 12, lineHeight: 18 },
+  header: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
+  title: { ...type.heading, color: color.navy },
+  meta: { ...type.caption, flexBasis: "100%" },
+  label: { ...type.label, marginTop: space.sm },
+  text: { ...type.body },
+  item: { paddingVertical: space.sm, borderBottomWidth: 1, borderBottomColor: color.line, gap: 2 },
+  medicine: { ...type.bodyStrong },
+  note: { ...type.caption },
 });

@@ -34,5 +34,12 @@ The backend must be running and reachable (ngrok) — the chat also connects to 
 - **Sharing scans**: "Share with a doctor" on a scan opens `app/(patient)/share-scan.tsx`; only the chosen
   doctor can see it, and the patient can stop sharing at any time.
 - **PDFs** (reports, scans, prescriptions) open in the in-app browser via `components/PdfButton.tsx`.
+- **Push notifications** (`utils/pushNotifications.ts`): after sign-in the app asks permission and sends the
+  phone's Expo push token to the backend; sign-out removes it. Tapping a notification opens that appointment's chat.
+  Needs a development build **and** an EAS project id (`eas init` adds `extra.eas.projectId` to app.json), plus
+  FCM credentials (Android) / an APNs key (iOS, paid Apple account) via `eas credentials`. Without these it does
+  nothing and patients still get emails. Not available in Expo Go on Android.
+- **Unread replies** (`utils/unreadReplies.ts`): the Appointments tab badge counts consultations with a doctor
+  reply the patient hasn't read; it updates live over Socket.io and clears when the chat is opened.
 - Google Sign-In needs a development build — it doesn't work in Expo Go.
 - Expo APIs changed in SDK 57: check the versioned docs (see `AGENTS.md`) before adding Expo modules.

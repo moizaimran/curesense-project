@@ -12,21 +12,25 @@ import * as Storage from "@/utils/storage";
 import { Ionicons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
-import { LinearGradient } from "expo-linear-gradient";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   Modal,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
+
+import { Button, EmptyState, Notice } from "@/components/ui";
+import { color, font, layout, radius, shadow, space, type as t } from "@/constants/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { friendlyScanError } from "@/utils/scanError";
 import { API_URL } from "@/constants/api";
 import PdfButton from "@/components/PdfButton";
 import ShareScanButton from "@/components/ShareScanButton";
@@ -78,34 +82,30 @@ const UPLOAD_OPTIONS: {
   label: string;
   sublabel: string;
   icon: React.ComponentProps<typeof Ionicons>["name"];
-  color: string;
   mimeTypes: string[];
   accept: string;
 }[] = [
   {
     type: "pdf",
     label: "PDF / Report",
-    sublabel: "GPT Analysis",
+    sublabel: "Lab results, discharge notes or letters",
     icon: "document-text-outline",
-    color: "#3B82F6",
     mimeTypes: ["application/pdf"],
     accept: "application/pdf",
   },
   {
     type: "xray",
     label: "X-ray",
-    sublabel: "MedGemma 4B",
+    sublabel: "One image as JPEG, PNG or DICOM, up to 40 MB",
     icon: "scan-outline",
-    color: "#10B981",
     mimeTypes: ["image/jpeg", "image/png", "application/dicom"],
     accept: "image/*",
   },
   {
     type: "ct_mri",
     label: "CT / MRI",
-    sublabel: "MedGemma 4B",
+    sublabel: "Zip the scan folder into one .zip, up to 150 MB",
     icon: "body-outline",
-    color: "#8B5CF6",
     mimeTypes: [
       "application/zip",
       "application/x-zip-compressed",
@@ -122,13 +122,16 @@ const UPLOAD_OPTIONS: {
 function fmtDate(iso: string) {
   if (!iso) return "—";
   return new Date(iso).toLocaleDateString("en-GB", {
-    day: "2-digit",
+    day: "numeric",
     month: "short",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
 }
+
+// Scans are fetched newest first, this many at a time (GET /api/images?limit&before)
+const SCAN_PAGE = 20;
 
 function typeLabel(t: UploadType) {
   return { pdf: "PDF Report", xray: "X-ray", ct_mri: "CT / MRI" }[t];
@@ -144,9 +147,13 @@ function typeIcon(
   }[t] as any;
 }
 
-function typeColor(t: UploadType) {
-  return { pdf: "#3B82F6", xray: "#10B981", ct_mri: "#8B5CF6" }[t];
-}
+// Upload kinds share one colour; the icon and name tell them apart.
+const SCAN_STATUS: Record<UploadStatus, { label: string; fg: string; dot: string }> = {
+  processing: { label: "Analysing", fg: color.warningText, dot: color.warning },
+  complete: { label: "Ready", fg: color.successText, dot: color.success },
+  error: { label: "Analysis failed", fg: color.dangerText, dot: color.danger },
+  unavailable: { label: "Unavailable", fg: color.muted, dot: color.disabled },
+};
 
 async function authHeaders() {
   const token = await Storage.getAuthToken();
@@ -168,6 +175,8 @@ export default function ScanScreen() {
   const [selected, setSelected] = useState<ImageUpload | null>(null);
   const [listError, setListError] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   // History search + filters
   const [filters, setFilters] = useState<ScanFilters>(DEFAULT_SCAN_FILTERS);
@@ -236,14 +245,35 @@ export default function ScanScreen() {
     setListError("");
     try {
       const headers = await authHeaders();
-      const res = await fetch(`${API_URL}/api/images`, { headers });
+      const res = await fetch(`${API_URL}/api/images?limit=${SCAN_PAGE}`, { headers });
       if (!res.ok) throw new Error("Failed to load history");
-      setItems(await res.json());
+      const page: ImageUpload[] = await res.json();
+      setItems(page);
+      setHasMore(page.length === SCAN_PAGE);
     } catch (e: any) {
       setListError(e.message ?? "Could not load history");
     } finally {
       setLoading(false);
       setRefreshing(false);
+    }
+  }
+
+  // Next page of older scans, when the list is scrolled near the end
+  async function loadMore() {
+    if (!hasMore || loadingMore || loading || refreshing || items.length === 0) return;
+    setLoadingMore(true);
+    try {
+      const headers = await authHeaders();
+      const last = items[items.length - 1];
+      const res = await fetch(`${API_URL}/api/images?limit=${SCAN_PAGE}&before=${last.id}`, { headers });
+      if (!res.ok) throw new Error("Failed to load more");
+      const page: ImageUpload[] = await res.json();
+      setItems((prev) => [...prev, ...page.filter((p) => !prev.some((i) => i.id === p.id))]);
+      setHasMore(page.length === SCAN_PAGE);
+    } catch {
+      // keep what's loaded; scrolling again retries
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -329,7 +359,8 @@ export default function ScanScreen() {
       // the native iOS networking layer times out first. XMLHttpRequest.timeout
       // propagates to the native layer and prevents that.
       const uploadTimeout = opt.type === "ct_mri" ? 300_000 : 90_000;
-      const serverJson = await new Promise<Record<string, unknown>>((resolve, reject) => {
+      // POST /api/images answers { id, status: "processing" }
+      const serverJson = await new Promise<{ id: string; status: UploadStatus }>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.timeout = uploadTimeout;
         xhr.open("POST", `${API_URL}/api/images`);
@@ -338,7 +369,7 @@ export default function ScanScreen() {
           let parsed: Record<string, unknown> = {};
           try { parsed = JSON.parse(xhr.responseText); } catch {}
           if (xhr.status >= 200 && xhr.status < 300) {
-            resolve(parsed);
+            resolve(parsed as { id: string; status: UploadStatus });
           } else {
             reject(new Error((parsed as any).error ?? "Upload failed"));
           }
@@ -379,191 +410,146 @@ export default function ScanScreen() {
 
   if (loading) {
     return (
-      <LinearGradient
-        colors={["#0B1437", "#0F2060"]}
-        style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
-      >
-        <ActivityIndicator color="#2563EB" size="large" />
-      </LinearGradient>
+      <View style={s.center}>
+        <StatusBar style="dark" />
+        <ActivityIndicator color={color.primary} size="large" accessibilityLabel="Loading scans" />
+      </View>
     );
   }
 
-  return (
-    <LinearGradient
-      colors={["#0B1437", "#0F2060", "#0B1437"]}
-      style={{ flex: 1 }}
-    >
-      <StatusBar style="light" />
+  const header = (
+    <View>
+      <Text style={t.display} accessibilityRole="header">Scans</Text>
+      <Text style={[t.body, { color: color.muted, marginTop: space.xs }]}>
+        Upload a scan or medical document. You get a plain-language reading you can share with your doctor.
+      </Text>
 
-      <ScrollView
-        contentContainerStyle={[
-          s.container,
-          { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 40 },
-        ]}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => loadHistory(true)}
-            tintColor="#2563EB"
-          />
-        }
-      >
-        {/* Header */}
-        <Text style={s.pageTitle}>Scan & Analyze</Text>
-        <Text style={s.pageSub}>
-          Upload medical images or documents for AI analysis
-        </Text>
-
-        {/* Upload option cards */}
-        <View style={s.sectionHeader}>
-          <Ionicons
-            name="cloud-upload-outline"
-            size={15}
-            color="rgba(255,255,255,0.40)"
-          />
-          <Text style={s.sectionLabel}>NEW ANALYSIS</Text>
-        </View>
-
-        <View style={s.uploadGrid}>
-          {UPLOAD_OPTIONS.map((opt) => (
-            <TouchableOpacity
+      <Text style={[s.sectionTitle, { marginTop: space.xl }]}>Upload</Text>
+      <View style={s.sheet}>
+        {UPLOAD_OPTIONS.map((opt, i) => {
+          const busy = uploading === opt.type;
+          const off = uploading !== null && !busy;
+          return (
+            <Pressable
               key={opt.type}
-              style={[
-                s.uploadCard,
-                uploading && uploading !== opt.type && s.cardDisabled,
-              ]}
               onPress={() => handleUpload(opt)}
               disabled={uploading !== null}
-              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel={`Upload ${opt.label}`}
+              accessibilityHint={opt.sublabel}
+              accessibilityState={{ disabled: uploading !== null, busy }}
+              style={({ pressed }) => [
+                s.uploadRow,
+                i > 0 && s.rowDivider,
+                pressed && { backgroundColor: color.primarySoft },
+                off && { opacity: 0.45 },
+              ]}
             >
-              {uploading === opt.type ? (
-                <ActivityIndicator color={opt.color} size="small" />
-              ) : (
-                <View
-                  style={[
-                    s.uploadIconWrap,
-                    { backgroundColor: `${opt.color}18` },
-                  ]}
-                >
-                  <Ionicons name={opt.icon} size={26} color={opt.color} />
-                </View>
-              )}
-              <Text style={s.uploadCardLabel}>{opt.label}</Text>
-              <Text style={[s.uploadCardSub, { color: opt.color }]}>
-                {opt.sublabel}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* CT / MRI upload instructions */}
-        <View style={s.infoHint}>
-          <Ionicons
-            name="information-circle-outline"
-            size={15}
-            color="#8B5CF6"
-            style={{ marginTop: 1 }}
-          />
-          <View style={{ flex: 1 }}>
-            <Text style={s.infoHintTitle}>CT / MRI — upload as ZIP</Text>
-            <Text style={s.infoHintBody}>
-              CT and MRI scans consist of many files (DICOM series). Compress
-              your scan folder into a single{" "}
-              <Text style={{ color: "#C4B5FD" }}>.zip</Text> file and upload it
-              here. Max 150 MB (50–150 DICOM slices is plenty for analysis).
-            </Text>
-            <Text style={s.infoHintBody}>
-              A single X-ray image upload as JPEG / PNG is also supported.
-            </Text>
-          </View>
-        </View>
-
-        {/* Error */}
-        {listError ? (
-          <View style={s.errorCard}>
-            <Ionicons name="alert-circle-outline" size={18} color="#F87171" />
-            <Text style={s.errorText}>{listError}</Text>
-            <TouchableOpacity onPress={() => loadHistory()} style={s.retryBtn}>
-              <Text style={s.retryText}>Retry</Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
-
-        {/* History */}
-        {items.length > 0 && (
-          <>
-            <View style={[s.sectionHeader, { marginTop: 24 }]}>
-              <Ionicons
-                name="time-outline"
-                size={15}
-                color="rgba(255,255,255,0.40)"
-              />
-              <Text style={s.sectionLabel}>RECENT ANALYSES</Text>
-            </View>
-
-            <View style={s.filterArea}>
-              <ReportSearchBar
-                value={search}
-                onChangeText={setSearch}
-                filtersOpen={filtersOpen}
-                activeFilterCount={chips.length}
-                onToggleFilters={() => setFiltersOpen((o) => !o)}
-                placeholder="Search by file name"
-                label="Search scans"
-              />
-              <View style={{ marginTop: 12 }}>
-                <StatusTabs tabs={SCAN_TABS} value={filters.type} counts={typeCounts} onChange={(type) => setF({ type })} />
+              <View style={s.uploadIcon}>
+                {busy ? (
+                  <ActivityIndicator color={color.primary} size="small" />
+                ) : (
+                  <Ionicons name={opt.icon} size={22} color={color.primary} />
+                )}
               </View>
-              {filtersOpen && <ScanFilterPanel filters={filters} set={setF} onReset={resetFilters} />}
-              <FilterChips chips={chips} onRemove={(c) => setF(c.reset)} onClearAll={resetFilters} />
-              {filtering && (
-                <Text style={s.resultCount} accessibilityLiveRegion="polite">
-                  {visibleItems.length} of {items.length} scan{items.length === 1 ? "" : "s"} match
-                </Text>
-              )}
-            </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={t.heading}>{opt.label}</Text>
+                <Text style={[t.caption, { marginTop: 2 }]}>{busy ? "Uploading…" : opt.sublabel}</Text>
+              </View>
+              <Ionicons name="add-circle-outline" size={24} color={color.primary} />
+            </Pressable>
+          );
+        })}
+      </View>
 
-            {visibleItems.length === 0 && <NoResults onReset={resetFilters} />}
+      {listError ? (
+        <View style={{ marginTop: space.lg, gap: space.sm }}>
+          <Notice tone="danger">{listError}</Notice>
+          <Button label="Try again" variant="secondary" icon="refresh" onPress={() => loadHistory()} />
+        </View>
+      ) : null}
 
-            {visibleItems.map((item) => (
-              <HistoryRow
-                key={item.id}
-                item={item}
-                onPress={() =>
-                  item.status !== "processing" ? setSelected(item) : null
-                }
-                onDelete={() => handleDelete(item)}
-              />
-            ))}
-          </>
-        )}
-
-        {items.length === 0 && !listError && (
-          <View style={s.emptyState}>
-            <Ionicons
-              name="scan-outline"
-              size={48}
-              color="rgba(255,255,255,0.12)"
-            />
-            <Text style={s.emptyTitle}>No uploads yet</Text>
-            <Text style={s.emptySub}>
-              Tap one of the cards above to upload your first medical image or
-              document.
-            </Text>
+      {items.length > 0 && (
+        <View style={{ marginTop: space.xxl }}>
+          <Text style={s.sectionTitle}>History</Text>
+          <ReportSearchBar
+            value={search}
+            onChangeText={setSearch}
+            filtersOpen={filtersOpen}
+            activeFilterCount={chips.length}
+            onToggleFilters={() => setFiltersOpen((o) => !o)}
+            placeholder="Search by file name"
+            label="Search scans"
+          />
+          <View style={{ marginTop: space.md }}>
+            <StatusTabs tabs={SCAN_TABS} value={filters.type} counts={typeCounts} onChange={(type) => setF({ type })} />
           </View>
-        )}
-      </ScrollView>
-
-      {/* Result detail modal */}
-      {selected && (
-        <ResultModal
-          item={selected}
-          onClose={() => setSelected(null)}
-          onDelete={() => handleDelete(selected)}
-        />
+          {filtersOpen && <ScanFilterPanel filters={filters} set={setF} onReset={resetFilters} />}
+          <FilterChips chips={chips} onRemove={(c) => setF(c.reset)} onClearAll={resetFilters} />
+          {filtering && (
+            <Text style={[t.label, { marginTop: space.md }]} accessibilityLiveRegion="polite">
+              {visibleItems.length} of {items.length} scan{items.length === 1 ? "" : "s"} match
+            </Text>
+          )}
+          <View style={{ height: space.md }} />
+        </View>
       )}
-    </LinearGradient>
+    </View>
+  );
+
+  return (
+    <View style={[s.screen, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" />
+
+      <FlatList
+        testID="scan-history"
+        data={items.length > 0 ? visibleItems : []}
+        keyExtractor={(item) => item.id}
+        extraData={{ uploading, filtersOpen, search, filters, listError, deleting }}
+        ListHeaderComponent={header}
+        renderItem={({ item }) => (
+          <HistoryRow
+            item={item}
+            onPress={() => (item.status !== "processing" ? setSelected(item) : null)}
+          />
+        )}
+        ItemSeparatorComponent={() => <View style={{ height: space.sm }} />}
+        ListEmptyComponent={
+          items.length > 0 ? (
+            <NoResults onReset={resetFilters} noun="scans" />
+          ) : !listError ? (
+            <View style={{ marginTop: space.xl }}>
+              <EmptyState
+                icon="scan-outline"
+                title="No scans yet"
+                message="Choose one of the upload options above. Your results will appear here."
+              />
+            </View>
+          ) : null
+        }
+        initialNumToRender={10}
+        windowSize={7}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.4}
+        ListFooterComponent={
+          loadingMore ? (
+            <View style={{ paddingVertical: space.lg }}>
+              <ActivityIndicator color={color.primary} />
+            </View>
+          ) : null
+        }
+        contentContainerStyle={[s.content, { paddingBottom: insets.bottom + space.xxl }]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => loadHistory(true)} tintColor={color.primary} />
+        }
+      />
+
+      {selected && (
+        <ResultModal item={selected} onClose={() => setSelected(null)} onDelete={() => handleDelete(selected)} />
+      )}
+    </View>
   );
 }
 
@@ -572,106 +558,61 @@ export default function ScanScreen() {
 function HistoryRow({
   item,
   onPress,
-  onDelete,
 }: {
   item: ImageUpload;
   onPress: () => void;
-  onDelete: () => void;
 }) {
-  const color = typeColor(item.upload_type);
   const isProcessing = item.status === "processing";
-
-  const badgeStyle = {
-    processing: {
-      bg: "rgba(251,191,36,0.12)",
-      border: "rgba(251,191,36,0.30)",
-      text: "#FBBF24",
-      label: "Analyzing...",
-    },
-    complete: {
-      bg: "rgba(34,197,94,0.10)",
-      border: "rgba(34,197,94,0.28)",
-      text: "#22C55E",
-      label: "Complete",
-    },
-    error: {
-      bg: "rgba(248,113,113,0.10)",
-      border: "rgba(248,113,113,0.28)",
-      text: "#F87171",
-      label: "Error",
-    },
-    unavailable: {
-      bg: "rgba(148,163,184,0.10)",
-      border: "rgba(148,163,184,0.25)",
-      text: "#94A3B8",
-      label: "Unavailable",
-    },
-  }[item.status];
+  const st = SCAN_STATUS[item.status] ?? SCAN_STATUS.unavailable;
+  const name = item.original_filename || typeLabel(item.upload_type);
+  const abnormal = item.flagged_abnormal && (item.analysis_result?.findings?.length ?? 0) > 0;
+  const failed = (item.status === "error" || item.status === "unavailable") && !!item.error_message;
 
   return (
-    <TouchableOpacity
-      style={[s.historyRow, { borderLeftColor: `${color}50` }]}
-      onPress={onPress}
-      activeOpacity={isProcessing ? 1 : 0.78}
-      disabled={isProcessing}
-    >
-      <View style={[s.historyIconWrap, { backgroundColor: `${color}15` }]}>
-        {isProcessing ? (
-          <ActivityIndicator color={color} size="small" />
-        ) : (
-          <Ionicons name={typeIcon(item.upload_type)} size={20} color={color} />
-        )}
-      </View>
-
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={s.historyFilename} numberOfLines={1}>
-          {item.original_filename || typeLabel(item.upload_type)}
-        </Text>
-        <View style={s.historyMeta}>
-          <Text style={s.historyDate}>{fmtDate(item.created_at)}</Text>
-          <View
-            style={[
-              s.badge,
-              {
-                backgroundColor: badgeStyle.bg,
-                borderColor: badgeStyle.border,
-              },
-            ]}
-          >
-            <Text style={[s.badgeText, { color: badgeStyle.text }]}>
-              {badgeStyle.label}
-            </Text>
-          </View>
+    <View style={s.historyCard}>
+      <Pressable
+        onPress={onPress}
+        disabled={isProcessing}
+        accessibilityRole="button"
+        accessibilityLabel={`${name}, ${typeLabel(item.upload_type)}, ${st.label}`}
+        accessibilityHint={isProcessing ? undefined : "Opens the result"}
+        style={({ pressed }) => [s.historyMain, pressed && { backgroundColor: color.primarySoft }]}
+      >
+        <View style={s.historyIcon}>
+          {isProcessing ? (
+            <ActivityIndicator color={color.primary} size="small" />
+          ) : (
+            <Ionicons name={typeIcon(item.upload_type)} size={20} color={color.navy} />
+          )}
         </View>
-        {item.flagged_abnormal && (item.analysis_result?.findings?.length ?? 0) > 0 && (
-          <View style={s.abnormalRow}>
-            <Ionicons name="warning-outline" size={11} color="#FBBF24" />
-            <Text style={s.abnormalText}>Abnormal findings flagged</Text>
-          </View>
-        )}
-        {(item.status === "error" || item.status === "unavailable") &&
-        item.error_message ? (
-          <Text style={s.historyError} numberOfLines={2}>
-            {item.error_message}
+
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text style={t.bodyStrong} numberOfLines={1}>{name}</Text>
+          <Text style={t.caption}>
+            {typeLabel(item.upload_type)}, {fmtDate(item.created_at)}
           </Text>
-        ) : null}
-      </View>
-
-      {!isProcessing && (
-        <View style={s.rowActions}>
-          <TouchableOpacity
-            onPress={onDelete}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            style={s.deleteBtn}
-            accessibilityLabel="Remove scan"
-            activeOpacity={0.7}
-          >
-            <Ionicons name="trash-outline" size={15} color="rgba(248,113,113,0.70)" />
-          </TouchableOpacity>
-          <Ionicons name="chevron-forward-outline" size={16} color="rgba(255,255,255,0.25)" />
+          <View style={s.statusRow}>
+            <View style={[s.statusDot, { backgroundColor: st.dot }]} />
+            <Text style={[t.label, { color: st.fg }]}>{st.label}</Text>
+          </View>
+          {abnormal && (
+            <View style={s.flagRow}>
+              <Ionicons name="warning" size={14} color={color.warning} />
+              <Text style={[t.label, { color: color.warningText }]}>Something to discuss with your doctor</Text>
+            </View>
+          )}
+          {failed ? (
+            <Text style={[t.caption, { color: color.dangerText }]} numberOfLines={2}>
+              {friendlyScanError(item.error_message)}
+            </Text>
+          ) : null}
         </View>
-      )}
-    </TouchableOpacity>
+
+        {!isProcessing && <Ionicons name="chevron-forward" size={18} color={color.disabled} />}
+      </Pressable>
+
+      {/* Removing a scan lives inside its result ("Remove from history"), not on every row */}
+    </View>
   );
 }
 
@@ -687,182 +628,120 @@ function ResultModal({
   onDelete: () => void;
 }) {
   const r = item.analysis_result;
-  const color = typeColor(item.upload_type);
-
   const findings = r?.findings ?? [];
+  const st = SCAN_STATUS[item.status] ?? SCAN_STATUS.unavailable;
 
   return (
-    <Modal
-      visible
-      animationType="slide"
-      presentationStyle="pageSheet"
-      onRequestClose={onClose}
-    >
-      <LinearGradient colors={["#0D1A40", "#0B1437"]} style={{ flex: 1 }}>
-        <ScrollView
-          contentContainerStyle={s.modalContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Modal header */}
-          <View style={s.modalHeader}>
-            <View style={[s.modalIconWrap, { backgroundColor: `${color}18` }]}>
-              <Ionicons
-                name={typeIcon(item.upload_type)}
-                size={24}
-                color={color}
-              />
+    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: color.bg }}>
+        <View style={s.modalBar}>
+          <Text style={[t.heading, { flex: 1 }]} numberOfLines={1} accessibilityRole="header">
+            Scan result
+          </Text>
+          <Pressable
+            onPress={onClose}
+            style={({ pressed }) => [s.closeBtn, pressed && { backgroundColor: color.surfaceAlt }]}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+          >
+            <Ionicons name="close" size={24} color={color.navy} />
+          </Pressable>
+        </View>
+
+        <ScrollView contentContainerStyle={s.modalContent} showsVerticalScrollIndicator={false}>
+          <View style={s.modalHead}>
+            <View style={s.historyIcon}>
+              <Ionicons name={typeIcon(item.upload_type)} size={22} color={color.navy} />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={s.modalTitle} numberOfLines={2}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={t.title} numberOfLines={2}>
                 {item.original_filename || typeLabel(item.upload_type)}
               </Text>
-              <Text style={s.modalMeta}>
-                {typeLabel(item.upload_type)} • {fmtDate(item.created_at)}
+              <Text style={[t.caption, { marginTop: 2 }]}>
+                {typeLabel(item.upload_type)}, uploaded {fmtDate(item.created_at)}
               </Text>
+              <View style={[s.statusRow, { marginTop: space.xs }]}>
+                <View style={[s.statusDot, { backgroundColor: st.dot }]} />
+                <Text style={[t.label, { color: st.fg }]}>{st.label}</Text>
+              </View>
             </View>
-            <TouchableOpacity
-              onPress={onClose}
-              style={s.closeBtn}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <Ionicons name="close" size={22} color="rgba(255,255,255,0.55)" />
-            </TouchableOpacity>
           </View>
 
-          {/* Model badge */}
-          {item.model_used ? (
-            <View style={s.modelBadge}>
-              <Ionicons name="sparkles-outline" size={12} color="#8B5CF6" />
-              <Text style={s.modelBadgeText}>{item.model_used}</Text>
-            </View>
-          ) : null}
-
-          {/* Unavailable / Error state */}
           {(item.status === "unavailable" || item.status === "error") && (
-            <View
-              style={[
-                s.infoBox,
-                {
-                  borderColor: "rgba(248,113,113,0.28)",
-                  backgroundColor: "rgba(248,113,113,0.07)",
-                },
-              ]}
-            >
-              <Ionicons name="alert-circle-outline" size={18} color="#F87171" />
-              <Text style={[s.infoBoxText, { color: "#FCA5A5" }]}>
-                {item.error_message ||
-                  "Analysis could not be completed. Please try again."}
-              </Text>
-            </View>
+            <Notice tone="danger">{friendlyScanError(item.error_message)}</Notice>
           )}
 
           {r && (
             <>
-              {/* Abnormal banner — only show if flagged AND there are specific findings */}
               {r.flagged_abnormal && findings.length > 0 && (
-                <View style={[s.infoBox, { borderColor: 'rgba(251,191,36,0.35)', backgroundColor: 'rgba(251,191,36,0.08)' }]}>
-                  <Ionicons name="warning-outline" size={18} color="#FBBF24" />
-                  <Text style={[s.infoBoxText, { color: "#FCD34D" }]}>
-                    Abnormal findings detected — please consult your healthcare
-                    provider.
+                <View style={s.warnBox} accessibilityRole="alert">
+                  <Ionicons name="warning" size={20} color={color.warning} />
+                  <Text style={[t.bodyStrong, { color: color.warningText, flex: 1 }]}>
+                    The analysis found something worth checking. Please show this result to your doctor.
                   </Text>
                 </View>
               )}
 
-              {/* Summary */}
               {r.summary ? (
-                <ResultSection title="Summary" icon="reader-outline">
-                  <Text style={s.summaryText}>{r.summary}</Text>
+                <ResultSection title="Summary">
+                  <Text style={t.body}>{r.summary}</Text>
                 </ResultSection>
               ) : null}
 
-              {/* Findings */}
               {findings.length > 0 && (
-                <ResultSection title="Findings" icon="list-outline">
+                <ResultSection title="Findings">
                   {findings.map((f, i) => (
                     <BulletItem key={i} text={f} />
                   ))}
                 </ResultSection>
               )}
 
-              {/* Impression */}
               {r.impression ? (
-                <ResultSection
-                  title="Impression"
-                  icon="information-circle-outline"
-                >
-                  <Text style={s.summaryText}>{r.impression}</Text>
+                <ResultSection title="What it means">
+                  <Text style={t.body}>{r.impression}</Text>
                 </ResultSection>
               ) : null}
 
               {item.status === "complete" && (
-                <>
+                <View style={{ gap: space.sm }}>
                   <PdfButton path={`/api/images/${item.id}/pdf`} label="Download analysis (PDF)" />
                   <ShareScanButton imageId={item.id} label={item.original_filename} />
-                </>
+                </View>
               )}
             </>
           )}
 
-          {/* Disclaimer */}
           <View style={s.disclaimer}>
-            <Ionicons
-              name="shield-checkmark-outline"
-              size={14}
-              color="rgba(255,255,255,0.30)"
-            />
-            <Text style={s.disclaimerText}>
+            <Ionicons name="shield-checkmark-outline" size={18} color={color.faint} />
+            <Text style={[t.caption, { flex: 1 }]}>
               {r?.disclaimer ??
-                "This AI analysis is for informational purposes only and does not constitute medical advice. Please consult a qualified healthcare professional."}
+                "This AI analysis is for information only and is not medical advice. Please talk to a qualified healthcare professional."}
             </Text>
           </View>
 
-          {/* Delete button */}
-          <TouchableOpacity style={s.modalDeleteBtn} onPress={onDelete} activeOpacity={0.75}>
-            <Ionicons name="trash-outline" size={15} color="#F87171" />
-            <Text style={s.modalDeleteText}>Remove from history</Text>
-          </TouchableOpacity>
+          {item.model_used ? <Text style={t.caption}>Analysed with {item.model_used}</Text> : null}
+
+          <Button label="Remove from history" variant="danger" icon="trash-outline" onPress={onDelete} />
         </ScrollView>
-      </LinearGradient>
+      </View>
     </Modal>
   );
 }
 
-function ResultSection({
-  title,
-  icon,
-  color = "rgba(255,255,255,0.50)",
-  children,
-}: {
-  title: string;
-  icon: React.ComponentProps<typeof Ionicons>["name"];
-  color?: string;
-  children: React.ReactNode;
-}) {
+function ResultSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={s.resultSection}>
-      <View style={s.resultSectionHeader}>
-        <Ionicons name={icon} size={14} color={color} />
-        <Text style={[s.resultSectionTitle, { color }]}>
-          {title.toUpperCase()}
-        </Text>
-      </View>
+      <Text style={[t.heading, { color: color.navy }]} accessibilityRole="header">{title}</Text>
       {children}
     </View>
   );
 }
 
-function BulletItem({
-  text,
-  color = "rgba(255,255,255,0.78)",
-}: {
-  text: string;
-  color?: string;
-}) {
+function BulletItem({ text }: { text: string }) {
   return (
     <View style={s.bulletRow}>
-      <View style={[s.bulletDot, { backgroundColor: color }]} />
-      <Text style={[s.bulletText, { color }]}>{text}</Text>
+      <View style={s.bulletDot} />
+      <Text style={[t.body, { flex: 1 }]}>{text}</Text>
     </View>
   );
 }
@@ -870,255 +749,111 @@ function BulletItem({
 // ── Styles ─────────────────────────────────────────────────────────────────────
 
 const s = StyleSheet.create({
-  filterArea: { marginBottom: 12 },
-  resultCount: { color: "rgba(255,255,255,0.45)", fontSize: 12, fontWeight: "700", marginTop: 10 },
-
-  container: { paddingHorizontal: 20, gap: 12 },
-
-  pageTitle: { color: "#fff", fontSize: 24, fontWeight: "800" },
-  pageSub: { color: "rgba(255,255,255,0.40)", fontSize: 13, marginBottom: 4 },
-
-  sectionHeader: { flexDirection: "row", alignItems: "center", gap: 6 },
-  sectionLabel: {
-    color: "rgba(255,255,255,0.38)",
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 1,
+  screen: { flex: 1, backgroundColor: color.bg },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: color.bg },
+  content: {
+    width: "100%",
+    maxWidth: layout.maxWidth,
+    alignSelf: "center",
+    paddingHorizontal: layout.gutter,
+    paddingTop: space.lg,
   },
+  sectionTitle: { ...t.label, fontFamily: font.bold, color: color.navy, fontSize: 15, marginBottom: space.sm },
 
-  // Upload grid
-  uploadGrid: { flexDirection: "row", gap: 10 },
-  uploadCard: {
-    flex: 1,
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderRadius: 16,
+  sheet: {
+    backgroundColor: color.surface,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.09)",
-    padding: 14,
-    alignItems: "center",
-    gap: 8,
+    borderColor: color.line,
+    overflow: "hidden",
+    ...shadow,
   },
-  cardDisabled: { opacity: 0.45 },
-  uploadIconWrap: {
+  uploadRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    minHeight: 72,
+  },
+  rowDivider: { borderTopWidth: 1, borderTopColor: color.line },
+  uploadIcon: {
     width: 44,
     height: 44,
-    borderRadius: 12,
+    borderRadius: radius.md,
+    backgroundColor: color.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },
-  uploadCardLabel: {
-    color: "#fff",
-    fontSize: 12,
-    fontWeight: "700",
-    textAlign: "center",
-  },
-  uploadCardSub: { fontSize: 10, fontWeight: "600", textAlign: "center" },
 
-  // CT/MRI upload hint
-  infoHint: {
+  historyCard: {
     flexDirection: "row",
-    gap: 8,
-    backgroundColor: "rgba(139,92,246,0.07)",
-    borderRadius: 12,
+    alignItems: "stretch",
+    backgroundColor: color.surface,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: "rgba(139,92,246,0.20)",
-    padding: 12,
-    marginTop: 8,
+    borderColor: color.line,
+    overflow: "hidden",
   },
-  infoHintTitle: {
-    color: "#C4B5FD",
-    fontSize: 12,
-    fontWeight: "700",
-    marginBottom: 3,
-  },
-  infoHintBody: {
-    color: "rgba(255,255,255,0.45)",
-    fontSize: 11,
-    lineHeight: 16,
-    marginBottom: 4,
-  },
-
-  // Error
-  errorCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    backgroundColor: "rgba(248,113,113,0.10)",
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: "rgba(248,113,113,0.25)",
-  },
-  errorText: { color: "#F87171", fontSize: 13, flex: 1 },
-  retryBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    backgroundColor: "rgba(248,113,113,0.15)",
-    borderRadius: 8,
-  },
-  retryText: { color: "#F87171", fontSize: 12, fontWeight: "700" },
-
-  // History
-  historyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderRadius: 14,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    borderLeftWidth: 3,
-  },
-  historyIconWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  historyFilename: { color: "#fff", fontSize: 13, fontWeight: "600" },
-  historyMeta: { flexDirection: "row", alignItems: "center", gap: 8 },
-  historyDate: { color: "rgba(255,255,255,0.35)", fontSize: 11 },
-  historyError: { color: "#FCA5A5", fontSize: 11, marginTop: 2 },
-
-  badge: {
-    borderRadius: 6,
-    borderWidth: 1,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  badgeText: { fontSize: 10, fontWeight: "700" },
-
-  abnormalRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  abnormalText: { color: "#FCD34D", fontSize: 11 },
-
-  // Empty
-  emptyState: { alignItems: "center", paddingVertical: 60, gap: 12 },
-  emptyTitle: {
-    color: "rgba(255,255,255,0.35)",
-    fontSize: 17,
-    fontWeight: "700",
-  },
-  emptySub: {
-    color: "rgba(255,255,255,0.22)",
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 20,
-  },
-
-  // Modal
-  modalContent: { padding: 24, paddingBottom: 48, gap: 16 },
-  modalHeader: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  modalIconWrap: {
+  historyMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md },
+  historyIcon: {
     width: 44,
     height: 44,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  modalTitle: { color: "#fff", fontSize: 16, fontWeight: "700", flex: 1 },
-  modalMeta: { color: "rgba(255,255,255,0.40)", fontSize: 12, marginTop: 2 },
-  closeBtn: {
-    width: 36,
-    height: 36,
+    borderRadius: radius.md,
+    backgroundColor: color.surfaceAlt,
     alignItems: "center",
     justifyContent: "center",
   },
+  statusRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  flagRow: { flexDirection: "row", alignItems: "center", gap: 6 },
 
-  modelBadge: {
+  modalBar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    alignSelf: "flex-start",
-    backgroundColor: "rgba(139,92,246,0.12)",
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderWidth: 1,
-    borderColor: "rgba(139,92,246,0.28)",
+    paddingLeft: layout.gutter,
+    paddingRight: space.sm,
+    paddingVertical: space.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: color.line,
+    backgroundColor: color.surface,
   },
-  modelBadgeText: { color: "#A78BFA", fontSize: 11, fontWeight: "600" },
-
-  infoBox: {
+  closeBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  modalContent: {
+    width: "100%",
+    maxWidth: layout.maxWidth,
+    alignSelf: "center",
+    padding: layout.gutter,
+    paddingBottom: space.xxl * 2,
+    gap: space.lg,
+  },
+  modalHead: { flexDirection: "row", gap: space.md, alignItems: "flex-start" },
+  warnBox: {
     flexDirection: "row",
+    gap: space.md,
     alignItems: "flex-start",
-    gap: 10,
-    borderRadius: 12,
+    padding: space.lg,
+    borderRadius: radius.md,
+    backgroundColor: color.warningSoft,
     borderWidth: 1,
-    padding: 14,
+    borderColor: color.warning,
   },
-  infoBoxText: { fontSize: 13, flex: 1, lineHeight: 19 },
-
-  summaryText: {
-    color: "rgba(255,255,255,0.80)",
-    fontSize: 14,
-    lineHeight: 22,
+  resultSection: {
+    backgroundColor: color.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: color.line,
+    padding: space.lg,
+    gap: space.sm,
   },
-
-  resultSection: { gap: 10 },
-  resultSectionHeader: { flexDirection: "row", alignItems: "center", gap: 6 },
-  resultSectionTitle: { fontSize: 11, fontWeight: "700", letterSpacing: 0.8 },
-
-  bulletRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-    paddingLeft: 4,
-  },
-  bulletDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    marginTop: 8,
-    flexShrink: 0,
-  },
-  bulletText: { flex: 1, fontSize: 13, lineHeight: 21 },
-
+  bulletRow: { flexDirection: "row", gap: space.md, alignItems: "flex-start" },
+  bulletDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: color.navy, marginTop: 8 },
   disclaimer: {
     flexDirection: "row",
+    gap: space.sm,
     alignItems: "flex-start",
-    gap: 8,
-    marginTop: 8,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.07)",
-  },
-  disclaimerText: {
-    color: "rgba(255,255,255,0.28)",
-    fontSize: 11,
-    flex: 1,
-    lineHeight: 17,
-  },
-
-  // History row delete action
-  rowActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  deleteBtn: {
-    padding: 4,
-  },
-
-  // Modal delete button
-  modalDeleteBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 7,
-    marginTop: 8,
-    paddingVertical: 13,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "rgba(248,113,113,0.30)",
-    backgroundColor: "rgba(248,113,113,0.07)",
-  },
-  modalDeleteText: {
-    color: "#F87171",
-    fontSize: 14,
-    fontWeight: "600",
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: color.surfaceAlt,
   },
 });
