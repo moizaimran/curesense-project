@@ -7,7 +7,6 @@ import {
   useAudioRecorder,
 } from "expo-audio";
 import * as FileSystem from "expo-file-system/legacy";
-import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { bodyMapStore } from "@/utils/bodyMapStore";
 import { StatusBar } from "expo-status-bar";
@@ -19,6 +18,7 @@ import {
   Easing,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -32,7 +32,9 @@ import MCQInput from "@/components/interview/MCQInput";
 import NumberInput from "@/components/interview/NumberInput";
 import ScaleInput from "@/components/interview/ScaleInput";
 import YesNoInput from "@/components/interview/YesNoInput";
+import { Button } from "@/components/ui";
 import { API_URL } from "@/constants/api";
+import { color, font, layout, radius, shadow, space, type as t } from "@/constants/theme";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -413,204 +415,108 @@ export default function InterviewScreen() {
 
   if (stage === "checking") {
     return (
-      <LinearGradient
-        colors={["#07112F", "#0B1437", "#10255F"]}
-        style={s.center}
-      >
-        <View style={s.checkingOrb}>
-          <LinearGradient
-            colors={["#2563EB", "#3B82F6"]}
-            style={s.checkingOrbInner}
-          >
-            <Ionicons name="medical" size={28} color="#fff" />
-          </LinearGradient>
-        </View>
-
-        <ActivityIndicator
-          color="#60A5FA"
-          size="small"
-          style={{ marginTop: 24 }}
-        />
-
-        <Text style={s.checkingText}>Preparing your consultation...</Text>
-      </LinearGradient>
+      <View style={[s.center, { paddingTop: insets.top }]}>
+        <StatusBar style="dark" />
+        <ActivityIndicator color={color.primary} size="large" />
+        <Text style={[t.body, { color: color.muted, marginTop: space.md }]}>Getting your consultation ready</Text>
+      </View>
     );
   }
 
   if (stage === "greeting") {
-    return (
-      <GreetingScreen
-        onStart={startInterview}
-        starting={starting}
-        insets={insets}
-      />
+    return <GreetingScreen onStart={startInterview} starting={starting} insets={insets} />;
+  }
+
+  function confirmNewConsultation() {
+    Alert.alert(
+      "Start a new consultation?",
+      "This one is saved. You can pick it up again from the Reports tab.",
+      [
+        { text: "Keep going", style: "cancel" },
+        {
+          text: "Start new",
+          onPress: () => {
+            setSessionId(null);
+            setTurnCount(0);
+            setIsFirstQ(true);
+            setCurrentQ("");
+            setTextInput("");
+            setPendingAudioUrl(null);
+            setEmergencyBanner(null);
+            setStage("greeting");
+          },
+        },
+      ],
     );
   }
 
   return (
     <View style={s.screen}>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
 
-      {/* Decorative background */}
-      <View style={s.backgroundGlowOne} />
-      <View style={s.backgroundGlowTwo} />
-
-      {/* Header */}
-      <LinearGradient
-        colors={["#07112F", "#0B1437"]}
-        style={[
-          s.header,
-          {
-            paddingTop: insets.top + 14,
-          },
-        ]}
-      >
-        <View style={s.headerLeft}>
-          <LinearGradient colors={["#1D4ED8", "#3B82F6"]} style={s.aiBadge}>
-            <Ionicons name="medical" size={14} color="#fff" />
-          </LinearGradient>
-
-          <View>
-            <Text style={s.headerBrand}>CureSense</Text>
-            <Text style={s.headerSubtitle}>AI Doctor Consultation</Text>
-          </View>
+      {/* Header: where you are in the consultation, and a way out */}
+      <View style={[s.header, { paddingTop: insets.top + space.sm }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={t.label}>Consultation</Text>
+          <Text style={t.heading} accessibilityRole="header">
+            Question {turnCount + 1}
+          </Text>
         </View>
+        <Button label="Start new" variant="ghost" icon="add" compact onPress={confirmNewConsultation} />
+      </View>
+      <View style={s.progressTrack}>
+        <View style={[s.progressFill, { width: `${Math.min(100, (turnCount + 1) * 8)}%` }]} />
+      </View>
 
-        <TouchableOpacity
-          style={s.newInterviewBtn}
-          activeOpacity={0.75}
-          onPress={() =>
-            Alert.alert(
-              "Start New Interview",
-              "Your current session will be saved and can be resumed from the Reports tab.",
-              [
-                { text: "Cancel", style: "cancel" },
-                {
-                  text: "Start New",
-                  onPress: () => {
-                    setSessionId(null);
-                    setTurnCount(0);
-                    setIsFirstQ(true);
-                    setCurrentQ("");
-                    setTextInput("");
-                    setPendingAudioUrl(null);
-                    setEmergencyBanner(null);
-                    setStage("greeting");
-                  },
-                },
-              ],
-            )
-          }
-        >
-          <Ionicons name="add" size={13} color="#93C5FD" />
-          <Text style={s.newInterviewBtnText}>New</Text>
-        </TouchableOpacity>
-
-        <View style={s.qBadge}>
-          <Text style={s.qBadgeSmall}>QUESTION</Text>
-          <Text style={s.qBadgeText}>{turnCount + 1}</Text>
-        </View>
-      </LinearGradient>
-
-      {/* Emergency banner — shown once and stays until session ends */}
+      {/* Emergency banner — stays until the session ends */}
       {emergencyBanner && (
-        <View style={s.emergencyBanner}>
-          <Ionicons name="warning" size={16} color="#FEF08A" style={{ marginRight: 8, flexShrink: 0 }} />
-          <Text style={s.emergencyBannerText}>{emergencyBanner}</Text>
+        <View style={s.emergency} accessibilityRole="alert">
+          <Ionicons name="warning" size={22} color={color.onPrimary} />
+          <Text style={[t.bodyStrong, { color: color.onPrimary, flex: 1 }]}>{emergencyBanner}</Text>
         </View>
       )}
 
       {sending ? (
-        <CoolLoader />
+        <ThinkingState />
       ) : (
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-        >
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
           <ScrollView
             style={{ flex: 1 }}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ flexGrow: 1, justifyContent: "space-between" }}
           >
-            <Animated.View
-              style={[
-                s.questionArea,
-                {
-                  opacity,
-                  transform: [
-                    {
-                      translateY,
-                    },
-                  ],
-                },
-              ]}
-            >
-              <View style={s.questionLabelRow}>
-                <View style={s.questionDot} />
-                <Text style={s.questionLabel}>YOUR CARE MATTERS</Text>
-              </View>
-
-              <Text style={s.questionText}>{currentQ}</Text>
-
-              <Text style={s.helperText}>
-                Take your time. Answer as accurately as you can.
+            {/* The question is the screen: large, left-aligned, nothing competing */}
+            <Animated.View style={[s.questionArea, { opacity, transform: [{ translateY }] }]}>
+              <Text style={s.question} accessibilityRole="header">
+                {currentQ}
+              </Text>
+              <Text style={[t.body, { color: color.muted, marginTop: space.md }]}>
+                Take your time. You can type or speak your answer.
               </Text>
             </Animated.View>
 
-            <View
-              style={[
-                s.inputPanel,
-                {
-                  paddingBottom: insets.bottom + 16,
-                },
-              ]}
-            >
-              {renderInput(
-                questionType,
-                options,
-                sendTurn,
-                textInput,
-                setTextInput,
-                toggleRecording,
-                isRecording,
-                isTranscribing,
-              )}
+            <View style={[s.inputPanel, { paddingBottom: space.lg }]}>
+              {renderInput(questionType, options, sendTurn, textInput, setTextInput, toggleRecording, isRecording, isTranscribing)}
 
               {isFirstQ && (
-                <TouchableOpacity
-                  style={s.bodyBtn}
+                <Pressable
+                  style={({ pressed }) => [s.bodyBtn, pressed && { backgroundColor: color.primarySoft }]}
                   onPress={() => router.push("/body-map" as any)}
-                  activeOpacity={0.75}
+                  accessibilityRole="button"
                 >
-                  <View style={s.bodyIcon}>
-                    <Ionicons name="body-outline" size={16} color="#60A5FA" />
+                  <Ionicons name="body-outline" size={22} color={color.primary} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={t.bodyStrong}>Show where it hurts</Text>
+                    <Text style={t.caption}>Tap the spot on a body diagram</Text>
                   </View>
-
-                  <View>
-                    <Text style={s.bodyBtnTitle}>Point on body</Text>
-                    <Text style={s.bodyBtnSubtitle}>
-                      Help us locate your symptom
-                    </Text>
-                  </View>
-
-                  <Ionicons
-                    name="chevron-forward"
-                    size={16}
-                    color="rgba(255,255,255,0.30)"
-                  />
-                </TouchableOpacity>
+                  <Ionicons name="chevron-forward" size={20} color={color.faint} />
+                </Pressable>
               )}
 
-              <View style={s.secureRow}>
-                <Ionicons
-                  name="lock-closed-outline"
-                  size={12}
-                  color="rgba(255,255,255,0.25)"
-                />
-                <Text style={s.secureText}>
-                  Your responses are private and secure
-                </Text>
+              <View style={s.privacy}>
+                <Ionicons name="lock-closed-outline" size={14} color={color.faint} />
+                <Text style={t.caption}>Only your doctor sees your answers.</Text>
               </View>
             </View>
           </ScrollView>
@@ -635,1087 +541,273 @@ function renderInput(
   switch (type) {
     case "yes_no":
       return <YesNoInput options={options} onSubmit={onSend} />;
-
     case "mcq":
       return <MCQInput options={options} onSubmit={onSend} />;
-
     case "scale":
       return <ScaleInput onSubmit={onSend} />;
-
     case "number":
       return <NumberInput onSubmit={onSend} />;
-
     default: {
-      const micDisabled = isTranscribing;
       const inputDisabled = isRecording || isTranscribing;
-
-      let placeholder = "Type your answer...";
-      let placeholderColor = "rgba(255,255,255,0.30)";
-      if (isRecording) {
-        placeholder = "Recording… tap mic to stop";
-        placeholderColor = "rgba(239,68,68,0.70)";
-      } else if (isTranscribing) {
-        placeholder = "Transcribing your voice…";
-        placeholderColor = "rgba(96,165,250,0.70)";
-      }
+      const canSend = !inputDisabled && textInput.trim().length > 0;
+      let status = "";
+      if (isRecording) status = "Listening. Tap stop when you're done.";
+      else if (isTranscribing) status = "Turning your voice into text…";
 
       return (
-        <View style={s.textRow}>
-          <TextInput
-            style={s.textInput}
-            value={textInput}
-            onChangeText={setTextInput}
-            placeholder={placeholder}
-            placeholderTextColor={placeholderColor}
-            multiline
-            maxLength={600}
-            autoFocus={false}
-            editable={!inputDisabled}
-          />
-
-          <TouchableOpacity
-            style={[
-              s.micBtn,
-              isRecording && s.micBtnActive,
-              isTranscribing && s.micBtnTranscribing,
-            ]}
-            onPress={onMic}
-            disabled={micDisabled}
-            activeOpacity={0.8}
-          >
-            {isTranscribing ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Ionicons
-                name={isRecording ? "stop" : "mic"}
-                size={19}
-                color="#fff"
-              />
-            )}
-          </TouchableOpacity>
-
-          {!isRecording && !isTranscribing && textInput.trim().length > 0 && (
-            <TouchableOpacity
-              style={s.sendBtn}
-              onPress={() => onSend(textInput)}
-              activeOpacity={0.8}
+        <View>
+          {/* Voice first: the mic is the biggest control on the screen */}
+          <View style={s.voiceRow}>
+            <Pressable
+              style={({ pressed }) => [
+                s.mic,
+                isRecording && s.micRecording,
+                pressed && !isTranscribing && { transform: [{ scale: 0.96 }] },
+              ]}
+              onPress={onMic}
+              disabled={isTranscribing}
+              accessibilityRole="button"
+              accessibilityLabel={isRecording ? "Stop recording" : "Record your answer"}
+              accessibilityState={{ busy: isTranscribing }}
             >
-              <LinearGradient
-                colors={["#2563EB", "#3B82F6"]}
-                style={s.sendGradient}
-              >
-                <Ionicons name="arrow-up" size={20} color="#fff" />
-              </LinearGradient>
-            </TouchableOpacity>
-          )}
+              {isTranscribing ? (
+                <ActivityIndicator color={color.onPrimary} />
+              ) : (
+                <Ionicons name={isRecording ? "stop" : "mic"} size={32} color={color.onPrimary} />
+              )}
+            </Pressable>
+            <Text style={[t.body, { color: isRecording ? color.dangerText : color.muted, flex: 1 }]}>
+              {status || "Tap the microphone and say your answer, or type it below."}
+            </Text>
+          </View>
+
+          <View style={s.textRow}>
+            <TextInput
+              style={s.textInput}
+              value={textInput}
+              onChangeText={setTextInput}
+              placeholder="Type your answer"
+              placeholderTextColor={color.faint}
+              multiline
+              maxLength={600}
+              editable={!inputDisabled}
+              accessibilityLabel="Your answer"
+            />
+            <Pressable
+              style={({ pressed }) => [s.send, !canSend && s.sendOff, pressed && canSend && { backgroundColor: color.primaryPressed }]}
+              onPress={() => canSend && onSend(textInput)}
+              disabled={!canSend}
+              accessibilityRole="button"
+              accessibilityLabel="Send answer"
+              accessibilityState={{ disabled: !canSend }}
+            >
+              <Ionicons name="arrow-up" size={22} color={color.onPrimary} />
+            </Pressable>
+          </View>
         </View>
       );
     }
   }
 }
 
-// ── Cool Loader ───────────────────────────────────────────────────────────────
+// ── Thinking state ────────────────────────────────────────────────────────────
+// One quiet, steady signal while the next question is prepared.
 
-const LOADING_MESSAGES = [
-  "Analyzing your response...",
-  "Preparing your next question...",
-  "Understanding your symptoms...",
-  "Almost there...",
-  "CureSense AI is thinking...",
-];
-
-function SonarRing({ delay, size }: { delay: number; size: number }) {
-  const anim = useRef(new Animated.Value(0)).current;
+function ThinkingState() {
+  const dots = [useRef(new Animated.Value(0.3)).current, useRef(new Animated.Value(0.3)).current, useRef(new Animated.Value(0.3)).current];
 
   useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.delay(delay),
-
-        Animated.timing(anim, {
-          toValue: 1,
-          duration: 2400,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
-
-        Animated.delay(Math.max(0, 3200 - delay - 2400)),
-      ]),
-    ).start();
-  }, []);
-
-  const scale = anim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.35, 2.4],
-  });
-
-  const opacity = anim.interpolate({
-    inputRange: [0, 0.2, 1],
-    outputRange: [0, 0.55, 0],
-  });
-
-  return (
-    <Animated.View
-      style={[
-        l.ring,
-        {
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          transform: [{ scale }],
-          opacity,
-        },
-      ]}
-    />
-  );
-}
-
-function CoolLoader() {
-  const orbit = useRef(new Animated.Value(0)).current;
-  const orb = useRef(new Animated.Value(1)).current;
-  const [msgIdx, setMsgIdx] = useState(0);
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.timing(orbit, {
-        toValue: 1,
-        duration: 3200,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      }),
-    ).start();
-
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(orb, {
-          toValue: 1.1,
-          duration: 900,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-
-        Animated.timing(orb, {
-          toValue: 1.0,
-          duration: 900,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ]),
-    ).start();
-
-    const id = setInterval(
-      () => setMsgIdx((i) => (i + 1) % LOADING_MESSAGES.length),
-      2600,
+    const loops = dots.map((d, i) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.delay(i * 180),
+          Animated.timing(d, { toValue: 1, duration: 420, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+          Animated.timing(d, { toValue: 0.3, duration: 420, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+          Animated.delay((2 - i) * 180),
+        ]),
+      ),
     );
-
-    return () => clearInterval(id);
+    loops.forEach((l) => l.start());
+    return () => loops.forEach((l) => l.stop());
   }, []);
 
-  const rotateDeg = orbit.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0deg", "360deg"],
-  });
-
   return (
-    <View style={l.wrap}>
-      <View style={l.orbWrap}>
-        <SonarRing delay={0} size={90} />
-        <SonarRing delay={1066} size={90} />
-        <SonarRing delay={2133} size={90} />
-
-        <Animated.View
-          style={[
-            l.orbitRing,
-            {
-              transform: [
-                {
-                  rotate: rotateDeg,
-                },
-              ],
-            },
-          ]}
-        >
-          <View style={[l.orbitDot, l.orbitDot1]} />
-          <View style={[l.orbitDot, l.orbitDot2]} />
-          <View style={[l.orbitDot, l.orbitDot3]} />
-        </Animated.View>
-
-        <Animated.View
-          style={[
-            l.orbOuter,
-            {
-              transform: [
-                {
-                  scale: orb,
-                },
-              ],
-            },
-          ]}
-        >
-          <LinearGradient
-            colors={["#1D4ED8", "#2563EB", "#3B82F6"]}
-            style={l.orbInner}
-          >
-            <Ionicons name="medical" size={28} color="#fff" />
-          </LinearGradient>
-        </Animated.View>
+    <View style={s.thinking} accessibilityLiveRegion="polite" accessibilityLabel="Preparing your next question">
+      <View style={{ flexDirection: "row", gap: space.sm }}>
+        {dots.map((d, i) => (
+          <Animated.View key={i} style={[s.dot, { opacity: d }]} />
+        ))}
       </View>
-
-      <View style={l.messageBox}>
-        <Text style={l.message} key={msgIdx}>
-          {LOADING_MESSAGES[msgIdx]}
-        </Text>
-
-        <Text style={l.subLabel}>CURE SENSE AI</Text>
-      </View>
+      <Text style={[t.heading, { marginTop: space.lg }]}>Reading your answer</Text>
+      <Text style={[t.body, { color: color.muted }]}>Your next question is on its way.</Text>
     </View>
   );
 }
 
-// ── Greeting Screen ───────────────────────────────────────────────────────────
+// ── Greeting ──────────────────────────────────────────────────────────────────
 
-function GreetingScreen({
-  onStart,
-  starting,
-  insets,
-}: {
-  onStart: () => void;
-  starting: boolean;
-  insets: any;
-}) {
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.08,
-          duration: 1400,
-          useNativeDriver: true,
-        }),
-
-        Animated.timing(pulseAnim, {
-          toValue: 1.0,
-          duration: 1400,
-          useNativeDriver: true,
-        }),
-      ]),
-    ).start();
-  }, []);
+function GreetingScreen({ onStart, starting, insets }: { onStart: () => void; starting: boolean; insets: any }) {
+  const steps = [
+    { title: "Describe what's wrong", text: "In your own words, by voice or text." },
+    { title: "Answer a few follow-up questions", text: "Usually 5 to 10, depending on your symptoms." },
+    { title: "Your doctor gets a report", text: "They read it before your appointment." },
+  ];
 
   return (
-    <LinearGradient
-      colors={["#07112F", "#0B1437", "#10255F"]}
-      style={{ flex: 1 }}
-    >
-      <StatusBar style="light" />
-
+    <View style={s.screen}>
+      <StatusBar style="dark" />
       <ScrollView
-        contentContainerStyle={[
-          g.container,
-          {
-            paddingTop: insets.top + 34,
-            paddingBottom: insets.bottom + 35,
-          },
-        ]}
+        contentContainerStyle={[s.greeting, { paddingTop: insets.top + space.xl, paddingBottom: space.xxl }]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Top branding */}
-        <View style={g.topBrand}>
-          <View style={g.brandMark}>
-            <Ionicons name="medical" size={15} color="#fff" />
-          </View>
-
-          <Text style={g.brandName}>CureSense</Text>
+        <View style={s.greetMark}>
+          <Ionicons name="mic" size={36} color={color.onPrimary} />
         </View>
 
-        {/* Main orb */}
-        <Animated.View
-          style={[
-            g.orbOuter,
-            {
-              transform: [
-                {
-                  scale: pulseAnim,
-                },
-              ],
-            },
-          ]}
-        >
-          <View style={g.orbGlow} />
+        <Text style={[t.display, { fontSize: 32, lineHeight: 38, marginTop: space.xl }]} accessibilityRole="header">
+          Tell us how you feel
+        </Text>
+        <Text style={[t.body, { color: color.inkSoft, marginTop: space.sm, fontSize: 17, lineHeight: 25 }]}>
+          Before you see a doctor, answer a few questions about your symptoms. It takes about 5 minutes.
+        </Text>
 
-          <LinearGradient
-            colors={["#1D4ED8", "#2563EB", "#3B82F6"]}
-            style={g.orbInner}
-          >
-            <Ionicons name="medical" size={40} color="#fff" />
-          </LinearGradient>
-        </Animated.View>
-
-        <View style={g.titleWrap}>
-          <Text style={g.eyebrow}>AI-ASSISTED HEALTHCARE</Text>
-
-          <Text style={g.title}>AI Doctor Consultation</Text>
-
-          <Text style={g.sub}>
-            Answer a few questions about your symptoms so your doctor can
-            understand your concerns before your appointment.
-          </Text>
-        </View>
-
-        {/* Info chips */}
-        <View style={g.chips}>
-          <View style={g.chip}>
-            <Ionicons name="time-outline" size={15} color="#60A5FA" />
-            <Text style={g.chipText}>~5 minutes</Text>
-          </View>
-
-          <View style={g.chip}>
-            <Ionicons
-              name="shield-checkmark-outline"
-              size={15}
-              color="#60A5FA"
-            />
-            <Text style={g.chipText}>Private & secure</Text>
-          </View>
-
-          <View style={g.chip}>
-            <Ionicons name="sparkles-outline" size={15} color="#60A5FA" />
-            <Text style={g.chipText}>AI-assisted</Text>
-          </View>
-        </View>
-
-        {/* Steps card */}
-        <View style={g.stepsCard}>
-          <Text style={g.stepsTitle}>HOW IT WORKS</Text>
-
-          {[
-            {
-              icon: "chatbubble-ellipses-outline" as const,
-              title: "Describe your symptoms",
-              text: "Tell us what's bothering you",
-            },
-            {
-              icon: "help-circle-outline" as const,
-              title: "Answer follow-up questions",
-              text: "We'll ask relevant questions",
-            },
-            {
-              icon: "document-text-outline" as const,
-              title: "Share with your doctor",
-              text: "Your report helps with your visit",
-            },
-          ].map((step, i) => (
-            <View key={i} style={g.step}>
-              <View style={g.stepNumber}>
-                <Text style={g.stepNumberText}>{i + 1}</Text>
+        {/* A real sequence, so it's numbered */}
+        <View style={s.steps}>
+          {steps.map((step, i) => (
+            <View key={step.title} style={[s.step, i < steps.length - 1 && s.stepLine]}>
+              <View style={s.stepNum}>
+                <Text style={[t.bodyStrong, { color: color.navy }]}>{i + 1}</Text>
               </View>
-
-              <View style={g.stepIcon}>
-                <Ionicons name={step.icon} size={18} color="#60A5FA" />
-              </View>
-
-              <View style={g.stepContent}>
-                <Text style={g.stepTitle}>{step.title}</Text>
-                <Text style={g.stepText}>{step.text}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={t.bodyStrong}>{step.title}</Text>
+                <Text style={[t.body, { color: color.muted }]}>{step.text}</Text>
               </View>
             </View>
           ))}
         </View>
 
-        {/* Start button */}
-        <TouchableOpacity
-          style={[
-            g.startBtn,
-            starting && {
-              opacity: 0.6,
-            },
-          ]}
-          onPress={onStart}
-          disabled={starting}
-          activeOpacity={0.85}
-        >
-          <LinearGradient
-            colors={["#1D4ED8", "#2563EB", "#3B82F6"]}
-            style={g.startBtnGrad}
-          >
-            {starting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <>
-                <Text style={g.startBtnText}>Begin Consultation</Text>
+        <Button label="Start consultation" icon="mic" onPress={onStart} loading={starting} style={{ marginTop: space.xl, minHeight: 56 }} />
 
-                <View style={g.arrowCircle}>
-                  <Ionicons name="arrow-forward" size={17} color="#2563EB" />
-                </View>
-              </>
-            )}
-          </LinearGradient>
-        </TouchableOpacity>
-
-        <View style={g.disclaimerRow}>
-          <Ionicons
-            name="lock-closed-outline"
-            size={12}
-            color="rgba(255,255,255,0.25)"
-          />
-
-          <Text style={g.disclaimer}>
-            Your responses are shared only with your assigned clinician.
-          </Text>
+        <View style={[s.privacy, { marginTop: space.lg }]}>
+          <Ionicons name="lock-closed-outline" size={14} color={color.faint} />
+          <Text style={[t.caption, { flex: 1 }]}>Only your assigned doctor sees your answers. This is not a diagnosis.</Text>
         </View>
       </ScrollView>
-    </LinearGradient>
+    </View>
   );
 }
 
-// ── Main Screen Styles ─────────────────────────────────────────────────────────
+// ── Styles ────────────────────────────────────────────────────────────────────
 
 const s = StyleSheet.create({
-  center: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  checkingOrb: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(37,99,235,0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(96,165,250,0.25)",
-  },
-
-  checkingOrbInner: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  checkingText: {
-    color: "rgba(255,255,255,0.42)",
-    fontSize: 13,
-    marginTop: 14,
-  },
-
-  screen: {
-    flex: 1,
-    backgroundColor: "#07112F",
-    overflow: "hidden",
-  },
-
-  backgroundGlowOne: {
-    position: "absolute",
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: "rgba(37,99,235,0.07)",
-    top: -130,
-    right: -100,
-  },
-
-  backgroundGlowTwo: {
-    position: "absolute",
-    width: 220,
-    height: 220,
-    borderRadius: 110,
-    backgroundColor: "rgba(59,130,246,0.04)",
-    bottom: 100,
-    left: -130,
-  },
+  screen: { flex: 1, backgroundColor: color.bg },
+  center: { flex: 1, backgroundColor: color.bg, alignItems: "center", justifyContent: "center", padding: space.xl },
 
   header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingBottom: 17,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.07)",
+    paddingHorizontal: layout.gutter,
+    paddingBottom: space.md,
+    backgroundColor: color.bg,
   },
+  progressTrack: { height: 3, backgroundColor: color.line },
+  progressFill: { height: 3, backgroundColor: color.navy },
 
-  headerLeft: {
+  emergency: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: space.md,
+    margin: layout.gutter,
+    marginBottom: 0,
+    padding: space.lg,
+    borderRadius: radius.md,
+    backgroundColor: color.danger,
   },
 
-  aiBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
-  },
-
-  headerBrand: {
-    color: "#fff",
-    fontSize: 14,
-    fontWeight: "800",
-    letterSpacing: -0.2,
-  },
-
-  headerSubtitle: {
-    color: "rgba(255,255,255,0.38)",
-    fontSize: 10,
-    marginTop: 2,
-  },
-
-  newInterviewBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "rgba(96,165,250,0.20)",
-    backgroundColor: "rgba(37,99,235,0.08)",
-    marginRight: 8,
-  },
-
-  newInterviewBtnText: {
-    color: "#93C5FD",
-    fontSize: 11,
-    fontWeight: "700",
-  },
-
-  qBadge: {
-    minWidth: 58,
-    backgroundColor: "rgba(37,99,235,0.13)",
-    borderRadius: 12,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: "rgba(96,165,250,0.20)",
-  },
-
-  qBadgeSmall: {
-    color: "rgba(147,197,253,0.55)",
-    fontSize: 7,
-    fontWeight: "800",
-    letterSpacing: 1,
-  },
-
-  qBadgeText: {
-    color: "#93C5FD",
-    fontSize: 15,
-    fontWeight: "900",
-    marginTop: 1,
-  },
-
-  emergencyBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "rgba(220,38,38,0.18)",
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(220,38,38,0.35)",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-
-  emergencyBannerText: {
-    flex: 1,
-    color: "#FCA5A5",
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: "600",
-  },
-
-  questionArea: {
-    flex: 1,
-    alignSelf: "stretch",
-    justifyContent: "center",
-    paddingHorizontal: 26,
-    paddingVertical: 30,
-  },
-
-  questionLabelRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 18,
-  },
-
-  questionDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#3B82F6",
-  },
-
-  questionLabel: {
-    color: "#60A5FA",
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 1.8,
-  },
-
-  questionText: {
-    color: "#FFFFFF",
-    fontSize: 26,
-    fontWeight: "800",
-    lineHeight: 36,
-    letterSpacing: -0.6,
-    flexShrink: 1,
-  },
-
-  helperText: {
-    color: "rgba(255,255,255,0.30)",
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 20,
-  },
+  questionArea: { paddingHorizontal: layout.gutter, paddingTop: space.xl, paddingBottom: space.lg, maxWidth: layout.maxWidth },
+  question: { fontFamily: font.bold, fontSize: 28, lineHeight: 36, color: color.navy, letterSpacing: -0.3 },
 
   inputPanel: {
-    paddingHorizontal: 18,
-    paddingTop: 17,
+    paddingHorizontal: layout.gutter,
+    paddingTop: space.lg,
+    gap: space.md,
+    backgroundColor: color.surface,
     borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.08)",
-    backgroundColor: "rgba(7,17,47,0.98)",
-    gap: 12,
+    borderTopColor: color.line,
   },
 
-  textRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 8,
+  voiceRow: { flexDirection: "row", alignItems: "center", gap: space.lg, marginBottom: space.md },
+  mic: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: color.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    ...shadow,
   },
+  micRecording: { backgroundColor: color.danger },
 
+  textRow: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
   textInput: {
     flex: 1,
-    minHeight: 54,
-    backgroundColor: "rgba(255,255,255,0.065)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    borderRadius: 17,
-    paddingHorizontal: 16,
+    minHeight: 52,
+    maxHeight: 140,
+    paddingHorizontal: space.lg,
     paddingTop: 14,
     paddingBottom: 14,
-    color: "#fff",
-    fontSize: 15,
-    lineHeight: 21,
-    maxHeight: 130,
-  },
-
-  micBtn: {
-    width: 50,
-    height: 50,
-    borderRadius: 17,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.13)",
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
+    fontFamily: font.regular,
+    fontSize: 16,
+    lineHeight: 22,
+    color: color.ink,
   },
-
-  micBtnActive: {
-    backgroundColor: "rgba(239,68,68,0.85)",
-    borderColor: "#EF4444",
-  },
-
-  micBtnTranscribing: {
-    backgroundColor: "rgba(37,99,235,0.45)",
-    borderColor: "rgba(96,165,250,0.50)",
-  },
-
-  sendBtn: {
-    width: 50,
-    height: 50,
-    borderRadius: 17,
-    overflow: "hidden",
-    flexShrink: 0,
-  },
-
-  sendGradient: {
-    width: "100%",
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  send: { width: 52, height: 52, borderRadius: radius.md, backgroundColor: color.primary, alignItems: "center", justifyContent: "center" },
+  sendOff: { backgroundColor: color.disabled },
 
   bodyBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 11,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
-    borderRadius: 15,
-    backgroundColor: "rgba(37,99,235,0.07)",
+    gap: space.md,
+    minHeight: 56,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: "rgba(96,165,250,0.12)",
+    borderColor: color.line,
   },
+  privacy: { flexDirection: "row", alignItems: "center", gap: 6 },
 
-  bodyIcon: {
-    width: 35,
-    height: 35,
-    borderRadius: 11,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(37,99,235,0.13)",
-  },
+  thinking: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl, gap: 4 },
+  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: color.primary },
 
-  bodyBtnTitle: {
-    color: "rgba(255,255,255,0.72)",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-
-  bodyBtnSubtitle: {
-    color: "rgba(255,255,255,0.30)",
-    fontSize: 10,
-    marginTop: 2,
-  },
-
-  secureRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-  },
-
-  secureText: {
-    color: "rgba(255,255,255,0.22)",
-    fontSize: 10,
-  },
-});
-
-// ── Loader styles ─────────────────────────────────────────────────────────────
-
-const l = StyleSheet.create({
-  wrap: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#07112F",
-    gap: 28,
-  },
-
-  orbWrap: {
-    width: 160,
-    height: 160,
+  greeting: { paddingHorizontal: layout.gutter, width: "100%", maxWidth: layout.maxWidth, alignSelf: "center" },
+  greetMark: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: color.primary,
     alignItems: "center",
     justifyContent: "center",
   },
-
-  ring: {
-    position: "absolute",
-    borderWidth: 1.5,
-    borderColor: "#2563EB",
-  },
-
-  orbitRing: {
-    position: "absolute",
-    width: 148,
-    height: 148,
-  },
-
-  orbitDot: {
-    position: "absolute",
-    width: 11,
-    height: 11,
-    borderRadius: 6,
-  },
-
-  orbitDot1: {
-    backgroundColor: "#60A5FA",
-    top: -1,
-    left: 69,
-  },
-
-  orbitDot2: {
-    backgroundColor: "#3B82F6",
-    bottom: 18,
-    right: 3,
-  },
-
-  orbitDot3: {
-    backgroundColor: "#93C5FD",
-    bottom: 18,
-    left: 3,
-  },
-
-  orbOuter: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(37,99,235,0.13)",
-    borderWidth: 1.5,
-    borderColor: "rgba(96,165,250,0.30)",
-  },
-
-  orbInner: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  messageBox: {
-    alignItems: "center",
-    gap: 9,
-  },
-
-  message: {
-    color: "rgba(255,255,255,0.78)",
-    fontSize: 15,
-    fontWeight: "600",
-    textAlign: "center",
-  },
-
-  subLabel: {
-    color: "rgba(255,255,255,0.22)",
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 2.5,
-  },
-});
-
-// ── Greeting styles ───────────────────────────────────────────────────────────
-
-const g = StyleSheet.create({
-  container: {
-    alignItems: "center",
-    paddingHorizontal: 24,
-    gap: 25,
-  },
-
-  topBrand: {
-    width: "100%",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-    marginBottom: 4,
-  },
-
-  brandMark: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    backgroundColor: "#2563EB",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  brandName: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "800",
-    letterSpacing: -0.3,
-  },
-
-  orbOuter: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: "rgba(37,99,235,0.10)",
-    alignItems: "center",
-    justifyContent: "center",
+  steps: {
+    marginTop: space.xl,
+    backgroundColor: color.surface,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: "rgba(96,165,250,0.25)",
+    borderColor: color.line,
+    paddingHorizontal: space.lg,
   },
-
-  orbGlow: {
-    position: "absolute",
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: "rgba(37,99,235,0.10)",
-  },
-
-  orbInner: {
-    width: 82,
-    height: 82,
-    borderRadius: 41,
+  step: { flexDirection: "row", gap: space.md, paddingVertical: space.lg },
+  stepLine: { borderBottomWidth: 1, borderBottomColor: color.line },
+  stepNum: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: color.primaryTint,
     alignItems: "center",
     justifyContent: "center",
-  },
-
-  titleWrap: {
-    alignItems: "center",
-    gap: 9,
-  },
-
-  eyebrow: {
-    color: "#60A5FA",
-    fontSize: 9,
-    fontWeight: "800",
-    letterSpacing: 2.1,
-  },
-
-  title: {
-    color: "#fff",
-    fontSize: 31,
-    fontWeight: "900",
-    textAlign: "center",
-    letterSpacing: -0.8,
-  },
-
-  sub: {
-    color: "rgba(255,255,255,0.48)",
-    fontSize: 14,
-    lineHeight: 22,
-    textAlign: "center",
-    maxWidth: 350,
-  },
-
-  chips: {
-    flexDirection: "row",
-    gap: 7,
-    flexWrap: "wrap",
-    justifyContent: "center",
-  },
-
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    backgroundColor: "rgba(37,99,235,0.11)",
-    borderRadius: 20,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderWidth: 1,
-    borderColor: "rgba(96,165,250,0.17)",
-  },
-
-  chipText: {
-    color: "#93C5FD",
-    fontSize: 11,
-    fontWeight: "600",
-  },
-
-  stepsCard: {
-    width: "100%",
-    backgroundColor: "rgba(255,255,255,0.045)",
-    borderRadius: 20,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-  },
-
-  stepsTitle: {
-    color: "rgba(255,255,255,0.32)",
-    fontSize: 9,
-    fontWeight: "800",
-    letterSpacing: 1.8,
-    marginBottom: 17,
-  },
-
-  step: {
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 52,
-    marginBottom: 11,
-  },
-
-  stepNumber: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(37,99,235,0.18)",
-    marginRight: 9,
-  },
-
-  stepNumberText: {
-    color: "#60A5FA",
-    fontSize: 10,
-    fontWeight: "800",
-  },
-
-  stepIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: "rgba(37,99,235,0.11)",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(96,165,250,0.12)",
-    marginRight: 12,
-  },
-
-  stepContent: {
-    flex: 1,
-  },
-
-  stepTitle: {
-    color: "rgba(255,255,255,0.82)",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-
-  stepText: {
-    color: "rgba(255,255,255,0.33)",
-    fontSize: 11,
-    marginTop: 3,
-  },
-
-  startBtn: {
-    width: "100%",
-    borderRadius: 17,
-    overflow: "hidden",
-    shadowOpacity: 0.25,
-    shadowRadius: 15,
-    shadowOffset: {
-      width: 0,
-      height: 7,
-    },
-  },
-
-  startBtnGrad: {
-    paddingVertical: 17,
-    paddingHorizontal: 20,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 11,
-  },
-
-  startBtnText: {
-    color: "#fff",
-    fontWeight: "800",
-    fontSize: 16,
-  },
-
-  arrowCircle: {
-    width: 27,
-    height: 27,
-    borderRadius: 14,
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  disclaimerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-  },
-
-  disclaimer: {
-    color: "rgba(255,255,255,0.22)",
-    fontSize: 10,
-    textAlign: "center",
-    lineHeight: 16,
   },
 });

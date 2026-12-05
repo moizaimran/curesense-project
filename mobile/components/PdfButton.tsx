@@ -1,9 +1,10 @@
-import { Ionicons } from "@expo/vector-icons";
 import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Text, View } from "react-native";
 
+import { Button } from "@/components/ui";
 import { API_URL } from "@/constants/api";
+import { color, space, type } from "@/constants/theme";
 import * as Storage from "@/utils/storage";
 
 // Asks the backend for a PDF report (rendered once, stored privately) and opens
@@ -33,31 +34,19 @@ export default function PdfButton({ path, label = "Download PDF report" }: { pat
   }
 
   return (
-    <View>
-      <TouchableOpacity style={[s.btn, busy && s.busy]} onPress={open} disabled={busy} activeOpacity={0.8}>
-        {busy ? <ActivityIndicator size="small" color="#BFDBFE" /> : <Ionicons name="download-outline" size={17} color="#BFDBFE" />}
-        <Text style={s.text}>{busy ? "Preparing PDF…" : label}</Text>
-      </TouchableOpacity>
-      {!!error && <Text style={s.error}>{error}</Text>}
+    <View style={{ marginTop: space.md, gap: space.xs }}>
+      <Button
+        label={busy ? "Preparing PDF…" : label}
+        variant="secondary"
+        icon="download-outline"
+        loading={busy}
+        onPress={open}
+      />
+      {!!error && (
+        <Text style={[type.caption, { color: color.dangerText }]} accessibilityRole="alert">
+          {error}
+        </Text>
+      )}
     </View>
   );
 }
-
-const s = StyleSheet.create({
-  btn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    minHeight: 46,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "rgba(96,165,250,0.35)",
-    backgroundColor: "rgba(59,130,246,0.12)",
-    paddingHorizontal: 14,
-    marginTop: 12,
-  },
-  busy: { opacity: 0.7 },
-  text: { color: "#BFDBFE", fontSize: 13.5, fontWeight: "700" },
-  error: { color: "#FCA5A5", fontSize: 12, marginTop: 6, textAlign: "center" },
-});

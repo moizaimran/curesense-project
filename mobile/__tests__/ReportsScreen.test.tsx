@@ -13,7 +13,12 @@ const mockConfirm = jest.fn();
 jest.mock('@/utils/confirm', () => ({ confirmAction: (...a: unknown[]) => mockConfirm(...a), notify: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 
+import { ActionSheetIOS } from 'react-native';
 import ReportsScreen from '../app/(patient)/(tabs)/reports';
+
+// The "…" menu on a card: pick its first option ("Remove from my reports")
+const pickRemove = () =>
+  jest.spyOn(ActionSheetIOS, 'showActionSheetWithOptions').mockImplementation((_opts, cb) => cb(0));
 
 const row = (over: object) => ({
   _id: 's1', status: 'completed', session_name: 'Back Pain', turn_count: 5,
@@ -55,16 +60,16 @@ describe('Health Reports screen', () => {
     expect(historyCalls()[0]).toContain('http://api/api/sessions/patient/pat1/history?page=1&limit=30&sort=newest');
     expect(getByText('Referred to Orthopedic Surgeon')).toBeTruthy();
     expect(getByText('Appointment booked')).toBeTruthy();
-    expect(getByText('Resume')).toBeTruthy();
-    expect(getByText('Session expired')).toBeTruthy();
-    expect(getByText('3 reports')).toBeTruthy();
+    expect(getByText('Continue consultation')).toBeTruthy();
+    expect(getByText(/timed out/)).toBeTruthy();
+    expect(getByText('3 consultations')).toBeTruthy();
   });
 
   test('View report and Resume still navigate', async () => {
     const { findByText, getByText } = await render(<ReportsScreen />);
-    await fireEvent.press(await findByText('View report'));
+    await fireEvent.press(await findByText('Open report'));
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/report-sheet', params: { session_id: 's1' } });
-    await fireEvent.press(getByText('Resume'));
+    await fireEvent.press(getByText('Continue consultation'));
     // Resume opens the interview on that exact session.
     expect(mockNavigate).toHaveBeenCalledWith({
       pathname: '/(patient)/(tabs)/interview',
@@ -94,13 +99,15 @@ describe('Health Reports screen', () => {
     expect(await findByText('No reports match these filters')).toBeTruthy();
   });
 
-  test('delete asks for confirmation (works on web too) and removes the card', async () => {
+  test('remove sits behind the "…" menu, then asks for confirmation, and removes the card', async () => {
     mockConfirm.mockResolvedValue(true);
+    const menu = pickRemove();
     const { findByText, getAllByLabelText, queryByText } = await render(<ReportsScreen />);
     await findByText('Old one');
-    const before = getAllByLabelText('Remove session').length;
+    const before = getAllByLabelText(/^More options for /).length;
     expect(before).toBe(3);
-    await act(async () => { fireEvent.press(getAllByLabelText('Remove session')[2]); });
+    await act(async () => { fireEvent.press(getAllByLabelText(/^More options for /)[2]); });
+    expect(menu).toHaveBeenCalledWith(expect.objectContaining({ options: ['Remove from my reports', 'Cancel'], destructiveButtonIndex: 0 }), expect.any(Function));
     await waitFor(() => expect(mockConfirm).toHaveBeenCalledWith('Remove Session', expect.any(String), 'Remove'));
     await waitFor(() => expect((fetch as jest.Mock).mock.calls.some((c) => String(c[0]).includes('/delete'))).toBe(true));
     const delCall = (fetch as jest.Mock).mock.calls.find((c) => String(c[0]).includes('/delete'));
@@ -110,9 +117,10 @@ describe('Health Reports screen', () => {
 
   test('cancelled confirmation does not delete', async () => {
     mockConfirm.mockResolvedValue(false);
+    pickRemove();
     const { findByText, getAllByLabelText } = await render(<ReportsScreen />);
     await findByText('Old one');
-    await act(async () => { fireEvent.press(getAllByLabelText('Remove session')[0]); });
+    await act(async () => { fireEvent.press(getAllByLabelText(/^More options for /)[0]); });
     await waitFor(() => expect(mockConfirm).toHaveBeenCalled());
     expect((fetch as jest.Mock).mock.calls.some((c) => String(c[0]).includes('/delete'))).toBe(false);
   });

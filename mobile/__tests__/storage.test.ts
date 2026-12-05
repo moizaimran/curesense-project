@@ -11,6 +11,10 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn().mockResolvedValue(undefined),
 }));
 
+// Loading the real module pulls in native Expo modules (and replaces global fetch)
+const mockUnregisterPush = jest.fn(async (_access: string | null) => {});
+jest.mock('../utils/pushNotifications', () => ({ unregisterPushNotifications: mockUnregisterPush }));
+
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
@@ -176,5 +180,18 @@ describe('session tokens', () => {
     }));
     expect(secure).toEqual({});
     expect(await storage.getAuthToken()).toBeNull();
+    // This phone's push token is removed while the access token is still valid
+    expect(mockUnregisterPush).toHaveBeenCalledWith('access-1');
+  });
+
+  test('signOut still completes if removing the push token fails', async () => {
+    await storage.saveSession(session(1));
+    mockUnregisterPush.mockRejectedValueOnce(new Error('offline'));
+    fetchMock.mockResolvedValueOnce(json(200, {}));
+
+    await storage.signOut();
+
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/\/api\/auth\/logout$/), expect.anything());
+    expect(secure).toEqual({});
   });
 });

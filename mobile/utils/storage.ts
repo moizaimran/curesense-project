@@ -84,6 +84,18 @@ export async function getAuthToken(): Promise<string | null> {
 
 // Ends this device's session on the server and forgets it locally.
 export async function signOut(): Promise<void> {
+  // Stop this account's push notifications reaching this phone (needs a valid
+  // access token, and getting one may rotate the refresh token — so do it first).
+  // Lazy imports keep storage.ts free of native notification/socket modules in tests.
+  // Never let this block sign-out.
+  try {
+    const access = await getAuthToken();
+    await require("@/utils/pushNotifications").unregisterPushNotifications(access);
+    require("@/utils/unreadReplies").resetUnreadReplies();
+  } catch {
+    // ignore — the session below is still revoked and cleared
+  }
+
   const refresh_token = await getItemAsync(REFRESH_KEY);
   if (refresh_token) {
     fetch(`${API_URL}/api/auth/logout`, {

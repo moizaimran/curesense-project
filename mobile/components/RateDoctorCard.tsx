@@ -3,6 +3,8 @@
 import * as Storage from "@/utils/storage";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
+
+import { color, font, radius, space, type } from "@/constants/theme";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -25,7 +27,7 @@ interface Review {
 export function Stars({
   value,
   onChange,
-  size = 28,
+  size = 34,
 }: {
   value: number;
   onChange?: (v: number) => void;
@@ -38,7 +40,7 @@ export function Stars({
           <Ionicons
             name={n <= value ? "star" : "star-outline"}
             size={size}
-            color={n <= value ? "#FBBF24" : "rgba(255,255,255,0.25)"}
+            color={n <= value ? color.warning : color.disabled}
           />
         );
         return onChange ? (
@@ -129,14 +131,14 @@ export default function RateDoctorCard({
   return (
     <View style={s.card}>
       <View style={s.titleRow}>
-        <Ionicons name="star-outline" size={16} color="#FBBF24" />
+        <Ionicons name="star" size={20} color={color.warning} />
         <Text style={s.title}>
           {saved && !editing ? "Your review" : `Rate ${doctorName ? `Dr. ${doctorName}` : "your doctor"}`}
         </Text>
       </View>
 
       {loading ? (
-        <ActivityIndicator color="#2563EB" style={{ marginVertical: 12 }} />
+        <ActivityIndicator color={color.primary} style={{ marginVertical: 12 }} />
       ) : editing ? (
         <>
           <Text style={s.sub}>How was your experience? Your review helps other patients.</Text>
@@ -147,7 +149,7 @@ export default function RateDoctorCard({
             value={comment}
             onChangeText={setComment}
             placeholder="Share a few words about your experience (optional)"
-            placeholderTextColor="rgba(255,255,255,0.30)"
+            placeholderTextColor={color.faint}
             multiline
             maxLength={COMMENT_MAX}
           />
@@ -174,7 +176,7 @@ export default function RateDoctorCard({
               activeOpacity={0.8}
             >
               {submitting ? (
-                <ActivityIndicator color="#fff" size="small" />
+                <ActivityIndicator color={color.onPrimary} size="small" />
               ) : (
                 <Text style={s.primaryText}>{saved ? "Update review" : "Submit review"}</Text>
               )}
@@ -198,43 +200,45 @@ export default function RateDoctorCard({
 
 const s = StyleSheet.create({
   card: {
-    backgroundColor: "rgba(251,191,36,0.06)",
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: color.surface,
+    borderRadius: radius.lg,
+    padding: space.lg,
     borderWidth: 1,
-    borderColor: "rgba(251,191,36,0.25)",
-    gap: 10,
+    borderColor: color.line,
+    gap: space.md,
   },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { color: "#fff", fontSize: 15, fontWeight: "700" },
-  sub: { color: "rgba(255,255,255,0.55)", fontSize: 13, lineHeight: 18 },
-  starsRow: { flexDirection: "row", gap: 6 },
-  ratingLabel: { color: "#FCD34D", fontSize: 13, fontWeight: "700" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  title: { ...type.heading, color: color.navy },
+  sub: { ...type.body, color: color.muted },
+  starsRow: { flexDirection: "row", gap: space.xs },
+  ratingLabel: { ...type.bodyStrong, color: color.warningText },
   input: {
-    minHeight: 80,
-    borderRadius: 12,
+    minHeight: 96,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    backgroundColor: "rgba(255,255,255,0.05)",
-    color: "#fff",
-    padding: 12,
-    fontSize: 14,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
+    color: color.ink,
+    padding: space.md,
+    fontFamily: font.regular,
+    fontSize: 16,
     textAlignVertical: "top",
   },
-  counter: { color: "rgba(255,255,255,0.30)", fontSize: 11, alignSelf: "flex-end" },
-  error: { color: "#F87171", fontSize: 13 },
-  actions: { flexDirection: "row", justifyContent: "flex-end", gap: 10 },
+  counter: { ...type.caption, alignSelf: "flex-end", marginTop: -space.sm },
+  error: { ...type.body, color: color.dangerText },
+  actions: { flexDirection: "row", justifyContent: "flex-end", gap: space.sm },
   primaryBtn: {
-    backgroundColor: "#2563EB",
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 18,
-    minWidth: 130,
+    backgroundColor: color.primary,
+    borderRadius: radius.md,
+    minHeight: 48,
+    paddingHorizontal: space.lg,
+    minWidth: 140,
     alignItems: "center",
+    justifyContent: "center",
   },
-  primaryText: { color: "#fff", fontWeight: "700", fontSize: 14 },
-  secondaryBtn: { paddingVertical: 10, paddingHorizontal: 12 },
-  secondaryText: { color: "rgba(255,255,255,0.55)", fontWeight: "600", fontSize: 14 },
-  savedComment: { color: "rgba(255,255,255,0.80)", fontSize: 14, lineHeight: 20, fontStyle: "italic" },
-  editLink: { color: "#60A5FA", fontWeight: "700", fontSize: 13 },
+  primaryText: { ...type.bodyStrong, color: color.onPrimary },
+  secondaryBtn: { minHeight: 48, paddingHorizontal: space.md, justifyContent: "center" },
+  secondaryText: { ...type.bodyStrong, color: color.primary },
+  savedComment: { ...type.body, color: color.inkSoft },
+  editLink: { ...type.bodyStrong, color: color.primary },
 });

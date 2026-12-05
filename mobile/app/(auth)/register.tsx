@@ -1,23 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Button, Notice, TextField } from "@/components/ui";
+import { AuthLayout } from "@/components/ui/AuthLayout";
+import { color, font, layout, radius, space, type } from "@/constants/theme";
 import { MultiSelect } from "@/components/MultiSelect";
 import { API_URL } from "@/constants/api";
 
@@ -99,22 +88,6 @@ const COMMON_ALLERGIES = [
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
-const C = {
-  bg: "#050816",
-  bg2: "#08112A",
-  blue: "#3B82F6",
-  blueDark: "#2563EB",
-  cyan: "#38BDF8",
-  violet: "#8B5CF6",
-  green: "#34D399",
-  white: "#FFFFFF",
-  text: "#EAF1FF",
-  muted: "rgba(234,241,255,0.60)",
-  soft: "rgba(234,241,255,0.38)",
-  inputBg: "rgba(255,255,255,0.055)",
-  inputBorder: "rgba(255,255,255,0.11)",
-  error: "#F87171",
-};
 
 const GENDER_OPTIONS = ["Male", "Female", "Other"];
 
@@ -157,7 +130,6 @@ type FieldErrors = {
 // ── Screen ────────────────────────────────────────────────────────────────────
 
 export default function RegisterScreen() {
-  const insets = useSafeAreaInsets();
   const router = useRouter();
 
   // Basic info
@@ -449,356 +421,195 @@ export default function RegisterScreen() {
 
   // ── Render ───────────────────────────────────────────────────────────────────
 
+  const rules = [
+    { ok: password.length >= 8, text: "At least 8 characters" },
+    { ok: /[A-Z]/.test(password), text: "An uppercase letter" },
+    { ok: /[a-z]/.test(password), text: "A lowercase letter" },
+    { ok: /[0-9]/.test(password), text: "A number" },
+    { ok: /[!@#$%^&*(),.?":{}|<>_\-\\[\]/;'`~+=]/.test(password), text: "A symbol, such as ! or #" },
+  ];
+
   return (
-    <LinearGradient
-      colors={[C.bg, C.bg2, "#101B45"]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={s.root}
+    <AuthLayout
+      title="Create your account"
+      subtitle="It takes about two minutes. Fields marked optional can be filled in later."
+      onBack={() => router.back()}
+      footer={
+        <>
+          <Text style={[type.body, { color: color.muted }]}>Already have an account?</Text>
+          <Pressable onPress={() => router.replace("/" as any)} accessibilityRole="link" style={s.link}>
+            <Text style={[type.bodyStrong, { color: color.primary }]}>Sign in</Text>
+          </Pressable>
+        </>
+      }
     >
-      <StatusBar style="light" />
+      <Notice tone="info">
+        Use an email address you can open now. We'll send a verification link there, and you'll need it to finish signing up.
+      </Notice>
 
-      <View pointerEvents="none" style={s.glowOne} />
-      <View pointerEvents="none" style={s.glowTwo} />
-
-      <KeyboardAvoidingView
-        style={s.root}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <ScrollView
-          contentContainerStyle={[
-            s.container,
-            {
-              paddingTop: insets.top + 16,
-              paddingBottom: insets.bottom + 42,
-            },
-          ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={s.headerRow}>
-            <TouchableOpacity
-              style={s.backButton}
-              onPress={() => router.back()}
-              activeOpacity={0.75}
-            >
-              <Ionicons name="arrow-back" size={18} color={C.text} />
-            </TouchableOpacity>
-
-            <View style={s.logoRow}>
-              <LinearGradient
-                colors={[C.blue, C.violet]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={s.logoIcon}
-              >
-                <Ionicons name="pulse" size={18} color={C.white} />
-              </LinearGradient>
-              <Text style={s.logoText}>CureSense</Text>
-            </View>
-
-            <View style={{ width: 42 }} />
-          </View>
-
-          <View style={s.intro}>
-            <View style={s.aiBadge}>
-              <Ionicons name="sparkles" size={12} color={C.white} />
-              <Text style={s.aiBadgeText}>AI-POWERED HEALTHCARE</Text>
-            </View>
-
-            <Text style={s.heading}>Create your account</Text>
-            <Text style={s.sub}>
-              Start your smarter health journey with CureSense.
-            </Text>
-          </View>
-
-          {/* ── Email warning ── */}
-          <View style={s.emailWarning}>
-            <Ionicons name="mail-outline" size={18} color="#FBBF24" />
-            <Text style={s.emailWarningText}>
-              <Text style={s.emailWarningBold}>Important:</Text> Enter a real email address you have access to. We'll send a 6-digit verification code there — you cannot complete registration without it.
-            </Text>
-          </View>
-
-          <View style={s.formCard}>
-            <View style={s.formCardHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.cardTitle}>Your information</Text>
-                <Text style={s.cardSubtitle}>
-                  A few details to personalize your experience
-                </Text>
-              </View>
-
-              <View style={s.secureIcon}>
-                <Ionicons
-                  name="shield-checkmark-outline"
-                  size={19}
-                  color={C.cyan}
-                />
-              </View>
-            </View>
-
-            <SectionTitle icon="person-outline">
-              Personal Information
-            </SectionTitle>
-
-            <Field
-              label="Full Name *"
-              value={name}
-              onChangeText={handleNameChange}
-              placeholder="John Doe"
-              icon="person-outline"
-              errorText={fieldErrors.name}
-            />
-
-            <Field
-              label="Email *"
-              value={email}
-              onChangeText={handleEmailChange}
-              placeholder="john@example.com"
-              icon="mail-outline"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              errorText={fieldErrors.email}
-            />
-
-            <DobPicker
-              day={dobDay}
-              month={dobMonth}
-              year={dobYear}
-              onDayChange={(d) => { setDobDay(d); handleDobPartChange(d, dobMonth, dobYear); }}
-              onMonthChange={(m) => { setDobMonth(m); handleDobPartChange(dobDay, m, dobYear); }}
-              onYearChange={(y) => { setDobYear(y); handleDobPartChange(dobDay, dobMonth, y); }}
-              errorText={fieldErrors.dob}
-            />
-
-            <Field
-              label="Phone (optional)"
-              value={phone}
-              onChangeText={handlePhoneChange}
-              placeholder="03001234567"
-              icon="call-outline"
-              keyboardType="number-pad"
-              errorText={fieldErrors.phone}
-            />
-
-            <Text style={s.fieldLabel}>Gender *</Text>
-
-            <View style={s.genderRow}>
-              {GENDER_OPTIONS.map((g) => (
-                <TouchableOpacity
+      <FormSection title="About you">
+        <TextField
+          label="Full name"
+          value={name}
+          onChangeText={handleNameChange}
+          placeholder="As on your ID card"
+          autoCapitalize="words"
+          autoComplete="name"
+          textContentType="name"
+          error={fieldErrors.name}
+        />
+        <TextField
+          label="Email"
+          icon="mail-outline"
+          value={email}
+          onChangeText={handleEmailChange}
+          placeholder="you@example.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="emailAddress"
+          error={fieldErrors.email}
+        />
+        <DobPicker
+          day={dobDay}
+          month={dobMonth}
+          year={dobYear}
+          onDayChange={(d) => { setDobDay(d); handleDobPartChange(d, dobMonth, dobYear); }}
+          onMonthChange={(m) => { setDobMonth(m); handleDobPartChange(dobDay, m, dobYear); }}
+          onYearChange={(y) => { setDobYear(y); handleDobPartChange(dobDay, dobMonth, y); }}
+          errorText={fieldErrors.dob}
+        />
+        <View style={{ gap: 6 }} accessibilityRole="radiogroup" accessibilityLabel="Gender">
+          <Text style={[type.label, { color: color.inkSoft }]}>Gender</Text>
+          <View style={s.segment}>
+            {GENDER_OPTIONS.map((g) => {
+              const on = gender === g;
+              return (
+                <Pressable
                   key={g}
-                  style={[
-                    s.genderBtn,
-                    gender === g && s.genderBtnActive,
-                    fieldErrors.gender && s.genderBtnError,
-                  ]}
+                  style={[s.segmentBtn, on && s.segmentOn, !!fieldErrors.gender && !on && { borderColor: color.danger }]}
                   onPress={() => handleGenderSelect(g)}
-                  activeOpacity={0.8}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
                 >
-                  {gender === g && (
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={15}
-                      color={C.white}
-                    />
-                  )}
-                  <Text
-                    style={[s.genderText, gender === g && s.genderTextActive]}
-                  >
-                    {g}
-                  </Text>
-                </TouchableOpacity>
+                  <Text style={[type.bodyStrong, { color: on ? color.onPrimary : color.ink }]}>{g}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {fieldErrors.gender ? <Text style={[type.caption, { color: color.dangerText }]}>{fieldErrors.gender}</Text> : null}
+        </View>
+        <TextField
+          label="Phone (optional)"
+          icon="call-outline"
+          value={phone}
+          onChangeText={handlePhoneChange}
+          placeholder="03001234567"
+          keyboardType="number-pad"
+          autoComplete="tel"
+          textContentType="telephoneNumber"
+          error={fieldErrors.phone}
+        />
+      </FormSection>
+
+      <FormSection
+        title="Health history (optional)"
+        note="This helps CureSense ask better questions. Your doctor sees it too."
+      >
+        <View style={{ gap: 6 }}>
+          <Text style={[type.label, { color: color.inkSoft }]}>Medicines you take now</Text>
+          {medications.length > 0 && (
+            <View style={s.chips}>
+              {medications.map((m) => (
+                <View key={m} style={s.chip}>
+                  <Text style={s.chipText}>{m}</Text>
+                  <Pressable onPress={() => removeMedication(m)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Remove ${m}`}>
+                    <Ionicons name="close" size={16} color={color.navy} />
+                  </Pressable>
+                </View>
               ))}
             </View>
-
-            {fieldErrors.gender ? (
-              <Text style={s.fieldError}>{fieldErrors.gender}</Text>
-            ) : null}
-
-            <SectionTitle icon="medkit-outline">Medical History</SectionTitle>
-
-            <Text style={s.fieldLabel}>Current Medications</Text>
-
-            <View style={s.medBox}>
-              {medications.length > 0 && (
-                <View style={s.chips}>
-                  {medications.map((m) => (
-                    <View key={m} style={s.chip}>
-                      <Ionicons
-                        name="medical-outline"
-                        size={12}
-                        color={C.cyan}
-                      />
-                      <Text style={s.chipText}>{m}</Text>
-
-                      <TouchableOpacity
-                        onPress={() => removeMedication(m)}
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      >
-                        <Ionicons
-                          name="close-circle"
-                          size={15}
-                          color="rgba(255,255,255,0.55)"
-                        />
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                </View>
-              )}
-
-              <View style={s.medRow}>
-                <Ionicons name="add-circle-outline" size={18} color={C.soft} />
-
-                <TextInput
-                  style={s.medInput}
-                  value={medInput}
-                  onChangeText={setMedInput}
-                  placeholder="e.g. Metformin 500mg"
-                  placeholderTextColor="rgba(255,255,255,0.28)"
-                  onSubmitEditing={addMedication}
-                  returnKeyType="done"
-                  autoCorrect={false}
-                />
-
-                <TouchableOpacity
-                  style={s.medAdd}
-                  onPress={addMedication}
-                  activeOpacity={0.8}
-                >
-                  <Text style={s.medAddText}>Add</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <MultiSelect
-              label="Known Medical Conditions"
-              options={COMMON_CONDITIONS}
-              selected={conditions}
-              onChange={setConditions}
-              placeholder="Select conditions…"
+          )}
+          <View style={s.medRow}>
+            <TextInput
+              style={s.medInput}
+              value={medInput}
+              onChangeText={setMedInput}
+              placeholder="For example Metformin 500mg"
+              placeholderTextColor={color.faint}
+              onSubmitEditing={addMedication}
+              returnKeyType="done"
+              autoCorrect={false}
+              accessibilityLabel="Add a medicine"
             />
-
-            <MultiSelect
-              label="Known Allergies"
-              options={COMMON_ALLERGIES}
-              selected={allergies}
-              onChange={setAllergies}
-              placeholder="Select allergies…"
-            />
-
-            <SectionTitle icon="lock-closed-outline">
-              Account Security
-            </SectionTitle>
-
-            <Field
-              label="Password *"
-              value={password}
-              onChangeText={handlePasswordChange}
-              placeholder="Min. 8 characters"
-              icon="lock-closed-outline"
-              secureTextEntry
-              errorText={fieldErrors.password}
-            />
-
-            <View style={s.passwordHintBox}>
-              <View style={s.passwordHintHeader}>
-                <Ionicons
-                  name="information-circle-outline"
-                  size={15}
-                  color={C.cyan}
-                />
-                <Text style={s.passwordHintTitle}>Password requirements</Text>
-              </View>
-
-              <View style={s.requirementsGrid}>
-                <Requirement
-                  active={password.length >= 8}
-                  text="8+ characters"
-                />
-                <Requirement active={/[A-Z]/.test(password)} text="Uppercase" />
-                <Requirement active={/[a-z]/.test(password)} text="Lowercase" />
-                <Requirement active={/[0-9]/.test(password)} text="Number" />
-                <Requirement
-                  active={/[!@#$%^&*(),.?":{}|<>_\-\\[\]/;'`~+=]/.test(
-                    password,
-                  )}
-                  text="Special character"
-                />
-              </View>
-            </View>
-
-            <Field
-              label="Confirm Password *"
-              value={confirmPassword}
-              onChangeText={handleConfirmPasswordChange}
-              placeholder="Repeat password"
-              icon="shield-checkmark-outline"
-              secureTextEntry
-              errorText={fieldErrors.confirmPassword}
-            />
-
-            {error ? (
-              <View style={s.serverError}>
-                <Ionicons
-                  name="alert-circle-outline"
-                  size={18}
-                  color={C.error}
-                />
-                <Text style={s.error}>{error}</Text>
-              </View>
-            ) : null}
-
-            <TouchableOpacity
-              style={[s.primaryButtonWrap, loading && s.btnDisabled]}
-              onPress={handleRegister}
-              activeOpacity={0.86}
-              disabled={loading}
-            >
-              <LinearGradient
-                colors={[C.blue, C.violet]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={s.btnPrimary}
-              >
-                {loading ? (
-                  <ActivityIndicator color={C.white} />
-                ) : (
-                  <>
-                    <Text style={s.btnPrimaryText}>Create Account</Text>
-                    <View style={s.arrowCircle}>
-                      <Ionicons name="arrow-forward" size={14} color={C.bg} />
-                    </View>
-                  </>
-                )}
-              </LinearGradient>
-            </TouchableOpacity>
-
-            <View style={s.privacyRow}>
-              <Ionicons name="lock-closed-outline" size={12} color={C.soft} />
-              <Text style={s.privacyText}>
-                Your information is securely protected
-              </Text>
-            </View>
+            <Button label="Add" variant="secondary" compact onPress={addMedication} disabled={!medInput.trim()} />
           </View>
+        </View>
 
-          <View style={s.switchRow}>
-            <Text style={s.switchText}>Already have an account? </Text>
-            <TouchableOpacity
-              onPress={() => router.replace("/" as any)}
-            >
-              <Text style={s.switchLink}>Sign In</Text>
-            </TouchableOpacity>
-          </View>
+        <MultiSelect
+          label="Conditions you've been diagnosed with"
+          options={COMMON_CONDITIONS}
+          selected={conditions}
+          onChange={setConditions}
+          placeholder="Choose conditions"
+        />
+        <MultiSelect
+          label="Allergies"
+          options={COMMON_ALLERGIES}
+          selected={allergies}
+          onChange={setAllergies}
+          placeholder="Choose allergies"
+        />
+      </FormSection>
 
-          <Text style={s.disclaimer}>
-            By creating an account, you agree to use CureSense responsibly and
-            understand that AI-generated information does not replace
-            professional medical advice.
-          </Text>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </LinearGradient>
+      <FormSection title="Password">
+        <TextField
+          label="Password"
+          icon="lock-closed-outline"
+          value={password}
+          onChangeText={handlePasswordChange}
+          secure
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="new-password"
+          textContentType="newPassword"
+          error={fieldErrors.password}
+        />
+        <View style={s.rules} accessibilityLabel={`Password needs: ${rules.map((r) => `${r.text}${r.ok ? ", done" : ""}`).join("; ")}`}>
+          {rules.map((r) => (
+            <View key={r.text} style={s.rule}>
+              <Ionicons
+                name={r.ok ? "checkmark-circle" : "ellipse-outline"}
+                size={18}
+                color={r.ok ? color.success : color.disabled}
+              />
+              <Text style={[type.body, { color: r.ok ? color.successText : color.muted }]}>{r.text}</Text>
+            </View>
+          ))}
+        </View>
+        <TextField
+          label="Confirm password"
+          icon="lock-closed-outline"
+          value={confirmPassword}
+          onChangeText={handleConfirmPasswordChange}
+          secure
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="new-password"
+          textContentType="newPassword"
+          error={fieldErrors.confirmPassword}
+        />
+      </FormSection>
+
+      {error ? <Notice>{error}</Notice> : null}
+
+      <Button label="Create account" onPress={handleRegister} loading={loading} style={{ minHeight: 54 }} />
+
+      <Text style={[type.caption, { textAlign: "center" }]}>
+        CureSense gives information, not a diagnosis. It doesn't replace advice from your doctor.
+      </Text>
+    </AuthLayout>
   );
 }
 
@@ -819,825 +630,177 @@ function DobPicker({
   onYearChange: (v: number) => void;
   errorText?: string;
 }) {
+  const insets = useSafeAreaInsets();
   const [open, setOpen] = useState<DobColumn | null>(null);
 
-  const monthLabel = month ? MONTHS[month - 1].label : null;
+  const columns: { key: DobColumn; label: string; value: string | null; flex: number }[] = [
+    { key: "day", label: "Day", value: day ? String(day) : null, flex: 1 },
+    { key: "month", label: "Month", value: month ? MONTHS[month - 1].label : null, flex: 1.8 },
+    { key: "year", label: "Year", value: year ? String(year) : null, flex: 1.2 },
+  ];
 
-  function renderSheet(column: DobColumn) {
-    if (open !== column) return null;
-
-    let items: { label: string; value: number }[] = [];
-    let current: number | null = null;
-    let onSelect: (v: number) => void = () => {};
-
-    if (column === "day") {
-      items = DAYS.map((d) => ({ label: String(d), value: d }));
-      current = day;
-      onSelect = onDayChange;
-    } else if (column === "month") {
-      items = MONTHS;
-      current = month;
-      onSelect = onMonthChange;
-    } else {
-      items = YEARS.map((y) => ({ label: String(y), value: y }));
-      current = year;
-      onSelect = onYearChange;
-    }
-
-    return (
-      <Modal
-        visible
-        transparent
-        animationType="slide"
-        onRequestClose={() => setOpen(null)}
-      >
-        <TouchableOpacity
-          style={sd.overlay}
-          activeOpacity={1}
-          onPress={() => setOpen(null)}
-        />
-        <View style={sd.sheet}>
-          <View style={sd.sheetHeader}>
-            <Text style={sd.sheetTitle}>
-              {column === "day" ? "Day" : column === "month" ? "Month" : "Year"}
-            </Text>
-            <TouchableOpacity onPress={() => setOpen(null)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <Ionicons name="close" size={20} color={C.soft} />
-            </TouchableOpacity>
-          </View>
-          <FlatList
-            data={items}
-            keyExtractor={(item) => String(item.value)}
-            style={sd.list}
-            showsVerticalScrollIndicator={false}
-            renderItem={({ item }) => {
-              const selected = item.value === current;
-              return (
-                <TouchableOpacity
-                  style={[sd.option, selected && sd.optionActive]}
-                  onPress={() => { onSelect(item.value); setOpen(null); }}
-                  activeOpacity={0.75}
-                >
-                  {selected && <Ionicons name="checkmark" size={15} color={C.blue} style={{ marginRight: 8 }} />}
-                  <Text style={[sd.optionText, selected && sd.optionTextActive]}>
-                    {item.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            }}
-          />
-        </View>
-      </Modal>
-    );
-  }
+  const sheet = open
+    ? open === "day"
+      ? { title: "Day", items: DAYS.map((d) => ({ label: String(d), value: d })), current: day, onSelect: onDayChange }
+      : open === "month"
+        ? { title: "Month", items: MONTHS, current: month, onSelect: onMonthChange }
+        : { title: "Year", items: YEARS.map((y) => ({ label: String(y), value: y })), current: year, onSelect: onYearChange }
+    : null;
 
   return (
-    <View style={sd.wrap}>
-      <Text style={s.fieldLabel}>Date of Birth *</Text>
+    <View style={{ gap: 6 }}>
+      <Text style={[type.label, { color: color.inkSoft }]}>Date of birth</Text>
       <View style={sd.row}>
-        {/* Day */}
-        <TouchableOpacity
-          style={[sd.btn, errorText ? sd.btnError : null]}
-          onPress={() => setOpen("day")}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="calendar-outline" size={15} color={day ? C.cyan : C.soft} style={{ marginRight: 6 }} />
-          <Text style={[sd.btnText, !day && sd.btnPlaceholder]}>
-            {day ? String(day) : "Day"}
-          </Text>
-          <Ionicons name="chevron-down" size={13} color={C.soft} />
-        </TouchableOpacity>
-
-        {/* Month */}
-        <TouchableOpacity
-          style={[sd.btnWide, errorText ? sd.btnError : null]}
-          onPress={() => setOpen("month")}
-          activeOpacity={0.8}
-        >
-          <Text style={[sd.btnText, !month && sd.btnPlaceholder]}>
-            {monthLabel ?? "Month"}
-          </Text>
-          <Ionicons name="chevron-down" size={13} color={C.soft} />
-        </TouchableOpacity>
-
-        {/* Year */}
-        <TouchableOpacity
-          style={[sd.btn, errorText ? sd.btnError : null]}
-          onPress={() => setOpen("year")}
-          activeOpacity={0.8}
-        >
-          <Text style={[sd.btnText, !year && sd.btnPlaceholder]}>
-            {year ? String(year) : "Year"}
-          </Text>
-          <Ionicons name="chevron-down" size={13} color={C.soft} />
-        </TouchableOpacity>
+        {columns.map((c) => (
+          <Pressable
+            key={c.key}
+            style={[sd.btn, { flex: c.flex }, !!errorText && !c.value && { borderColor: color.danger }]}
+            onPress={() => setOpen(c.key)}
+            accessibilityRole="button"
+            accessibilityLabel={`${c.label} of birth: ${c.value ?? "not chosen"}`}
+          >
+            <Text style={[type.body, { color: c.value ? color.ink : color.faint, flex: 1 }]} numberOfLines={1}>
+              {c.value ?? c.label}
+            </Text>
+            <Ionicons name="chevron-down" size={18} color={color.muted} />
+          </Pressable>
+        ))}
       </View>
+      {errorText ? <Text style={[type.caption, { color: color.dangerText }]}>{errorText}</Text> : null}
 
-      {errorText ? <Text style={s.fieldError}>{errorText}</Text> : null}
-
-      {renderSheet("day")}
-      {renderSheet("month")}
-      {renderSheet("year")}
+      <Modal visible={!!sheet} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(null)}>
+        {sheet && (
+          <View style={[sd.sheet, { paddingBottom: insets.bottom }]}>
+            <View style={sd.sheetHeader}>
+              <Text style={[type.title, { flex: 1 }]} accessibilityRole="header">{sheet.title}</Text>
+              <Pressable onPress={() => setOpen(null)} style={sd.close} accessibilityRole="button" accessibilityLabel="Close">
+                <Ionicons name="close" size={24} color={color.navy} />
+              </Pressable>
+            </View>
+            <FlatList
+              data={sheet.items}
+              keyExtractor={(item) => String(item.value)}
+              initialScrollIndex={Math.max(0, sheet.items.findIndex((i) => i.value === sheet.current))}
+              getItemLayout={(_, index) => ({ length: 53, offset: 53 * index, index })}
+              contentContainerStyle={{ paddingHorizontal: layout.gutter }}
+              renderItem={({ item }) => {
+                const selected = item.value === sheet.current;
+                return (
+                  <Pressable
+                    style={({ pressed }) => [sd.option, pressed && { backgroundColor: color.primarySoft }]}
+                    onPress={() => { sheet.onSelect(item.value); setOpen(null); }}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: selected }}
+                  >
+                    <Text style={[selected ? type.bodyStrong : type.body, { flex: 1, color: selected ? color.primary : color.ink }]}>
+                      {item.label}
+                    </Text>
+                    {selected && <Ionicons name="checkmark" size={20} color={color.primary} />}
+                  </Pressable>
+                );
+              }}
+            />
+          </View>
+        )}
+      </Modal>
     </View>
   );
 }
 
 const sd = StyleSheet.create({
-  wrap: { marginBottom: 15 },
-  row: { flexDirection: "row", gap: 8 },
-
+  row: { flexDirection: "row", gap: space.sm },
   btn: {
-    flex: 1,
-    minHeight: 50,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: C.inputBg,
+    gap: space.xs,
+    minHeight: 52,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: C.inputBorder,
-    borderRadius: 14,
-    paddingHorizontal: 11,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
   },
-
-  btnWide: {
-    flex: 1.6,
-    minHeight: 50,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: C.inputBg,
-    borderWidth: 1,
-    borderColor: C.inputBorder,
-    borderRadius: 14,
-    paddingHorizontal: 11,
-  },
-
-  btnError: {
-    borderColor: "rgba(248,113,113,0.75)",
-    backgroundColor: "rgba(248,113,113,0.045)",
-  },
-
-  btnText: { color: C.white, fontSize: 13.5, flex: 1 },
-  btnPlaceholder: { color: "rgba(255,255,255,0.28)" },
-
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.55)",
-  },
-
-  sheet: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    maxHeight: "55%",
-    backgroundColor: "#0D1B3E",
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    borderTopWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
-    paddingBottom: 30,
-  },
-
+  sheet: { flex: 1, backgroundColor: color.bg },
   sheetHeader: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingLeft: layout.gutter,
+    paddingRight: space.sm,
+    paddingVertical: space.md,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.07)",
+    borderBottomColor: color.line,
+    backgroundColor: color.surface,
   },
-
-  sheetTitle: {
-    color: C.text,
-    fontSize: 15,
-    fontWeight: "800",
-  },
-
-  list: { paddingHorizontal: 8 },
-
+  close: { width: layout.tapTarget, height: layout.tapTarget, alignItems: "center", justifyContent: "center" },
   option: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    borderRadius: 12,
-    marginVertical: 2,
-  },
-
-  optionActive: {
-    backgroundColor: "rgba(59,130,246,0.14)",
-  },
-
-  optionText: {
-    color: C.muted,
-    fontSize: 15,
-  },
-
-  optionTextActive: {
-    color: C.white,
-    fontWeight: "700",
+    height: 53,
+    paddingHorizontal: space.xs,
+    borderBottomWidth: 1,
+    borderBottomColor: color.line,
   },
 });
 
-// ── SectionTitle ──────────────────────────────────────────────────────────────
+// ── FormSection ───────────────────────────────────────────────────────────────
 
-function SectionTitle({ children, icon }: { children: string; icon: any }) {
+function FormSection({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
-    <View style={s.sectionRow}>
-      <View style={s.sectionIcon}>
-        <Ionicons name={icon} size={15} color={C.cyan} />
-      </View>
-      <Text style={s.sectionTitle}>{children}</Text>
-      <View style={s.sectionLine} />
-    </View>
-  );
-}
-
-function Field({
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  keyboardType,
-  autoCapitalize,
-  secureTextEntry,
-  errorText,
-  icon,
-}: {
-  label: string;
-  value: string;
-  onChangeText: (v: string) => void;
-  placeholder?: string;
-  keyboardType?: any;
-  autoCapitalize?: any;
-  secureTextEntry?: boolean;
-  errorText?: string;
-  icon?: any;
-}) {
-  return (
-    <View style={s.fieldWrap}>
-      <Text style={s.fieldLabel}>{label}</Text>
-
-      <View style={[s.inputContainer, errorText ? s.inputErrorBorder : null]}>
-        {icon ? (
-          <Ionicons
-            name={icon}
-            size={17}
-            color={errorText ? C.error : C.soft}
-            style={s.inputIcon}
-          />
-        ) : null}
-
-        <TextInput
-          style={s.input}
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={placeholder}
-          placeholderTextColor="rgba(255,255,255,0.28)"
-          keyboardType={keyboardType ?? "default"}
-          autoCapitalize={autoCapitalize ?? "words"}
-          secureTextEntry={secureTextEntry}
-          autoCorrect={false}
-        />
-      </View>
-
-      {errorText ? <Text style={s.fieldError}>{errorText}</Text> : null}
-    </View>
-  );
-}
-
-function Requirement({ active, text }: { active: boolean; text: string }) {
-  return (
-    <View style={s.requirement}>
-      <View style={[s.requirementDot, active && s.requirementDotActive]}>
-        {active ? <Ionicons name="checkmark" size={9} color={C.bg} /> : null}
-      </View>
-      <Text style={[s.requirementText, active && s.requirementTextActive]}>
-        {text}
-      </Text>
+    <View style={{ gap: space.sm, marginTop: space.sm }}>
+      <Text style={[type.heading, { color: color.navy }]} accessibilityRole="header">{title}</Text>
+      {!!note && <Text style={type.caption}>{note}</Text>}
+      <View style={s.card}>{children}</View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  root: {
+  card: {
+    backgroundColor: color.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: color.line,
+    padding: space.lg,
+    gap: space.lg,
+  },
+  link: { minHeight: layout.tapTarget, justifyContent: "center" },
+  segment: { flexDirection: "row", gap: space.sm },
+  segmentBtn: {
     flex: 1,
-  },
-
-  container: {
-    paddingHorizontal: 18,
-    flexGrow: 1,
-  },
-
-  glowOne: {
-    position: "absolute",
-    width: 250,
-    height: 250,
-    borderRadius: 125,
-    backgroundColor: "rgba(59,130,246,0.10)",
-    top: 80,
-    left: -140,
-  },
-
-  glowTwo: {
-    position: "absolute",
-    width: 220,
-    height: 220,
-    borderRadius: 110,
-    backgroundColor: "rgba(139,92,246,0.10)",
-    top: 650,
-    right: -130,
-  },
-
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 25,
-  },
-
-  backButton: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.055)",
+    minHeight: 52,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.09)",
-  },
-
-  logoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-  },
-
-  logoIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
     alignItems: "center",
     justifyContent: "center",
   },
-
-  logoText: {
-    color: C.white,
-    fontSize: 17,
-    fontWeight: "800",
-    letterSpacing: -0.5,
-  },
-
-  intro: {
-    alignItems: "center",
-    marginBottom: 25,
-  },
-
-  aiBadge: {
+  segmentOn: { backgroundColor: color.navy, borderColor: color.navy },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
+  chip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingVertical: 7,
-    paddingHorizontal: 11,
-    borderRadius: 30,
-    backgroundColor: "rgba(56,189,248,0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(56,189,248,0.22)",
-    marginBottom: 14,
+    gap: space.xs,
+    paddingVertical: 6,
+    paddingLeft: space.md,
+    paddingRight: space.sm,
+    borderRadius: radius.pill,
+    backgroundColor: color.primaryTint,
   },
-
-  aiBadgeText: {
-    color: "#BFEAFF",
-    fontSize: 9.5,
-    fontWeight: "900",
-    letterSpacing: 1,
-  },
-
-  heading: {
-    color: C.white,
-    fontSize: 31,
-    lineHeight: 37,
-    fontWeight: "900",
-    letterSpacing: -0.8,
-    textAlign: "center",
-  },
-
-  sub: {
-    color: C.muted,
-    fontSize: 13.5,
-    lineHeight: 21,
-    textAlign: "center",
-    marginTop: 8,
-    maxWidth: 340,
-  },
-
-  formCard: {
-    padding: 18,
-    borderRadius: 25,
-    backgroundColor: "rgba(8,17,42,0.78)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
-    shadowColor: C.blue,
-    shadowOpacity: 0.16,
-    shadowRadius: 30,
-    shadowOffset: { width: 0, height: 15 },
-  },
-
-  formCardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 24,
-    paddingBottom: 17,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.07)",
-  },
-
-  cardTitle: {
-    color: C.text,
-    fontSize: 16,
-    fontWeight: "800",
-  },
-
-  cardSubtitle: {
-    color: C.soft,
-    fontSize: 10.5,
-    marginTop: 3,
-  },
-
-  secureIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(56,189,248,0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(56,189,248,0.15)",
-  },
-
-  sectionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 7,
-    marginBottom: 17,
-  },
-
-  sectionIcon: {
-    width: 29,
-    height: 29,
-    borderRadius: 9,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(56,189,248,0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(56,189,248,0.13)",
-  },
-
-  sectionTitle: {
-    color: C.text,
-    fontSize: 12,
-    fontWeight: "800",
-    letterSpacing: 0.2,
-  },
-
-  sectionLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
-
-  fieldWrap: {
-    marginBottom: 15,
-  },
-
-  fieldLabel: {
-    color: "rgba(234,241,255,0.72)",
-    fontSize: 11.5,
-    fontWeight: "700",
-    marginBottom: 7,
-    marginLeft: 2,
-  },
-
-  inputContainer: {
-    minHeight: 50,
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: C.inputBg,
-    borderWidth: 1,
-    borderColor: C.inputBorder,
-    borderRadius: 14,
-    paddingHorizontal: 13,
-  },
-
-  inputIcon: {
-    marginRight: 9,
-  },
-
-  input: {
-    flex: 1,
-    color: C.white,
-    fontSize: 14,
-    paddingVertical: 12,
-    minWidth: 0,
-  },
-
-  inputErrorBorder: {
-    borderColor: "rgba(248,113,113,0.75)",
-    backgroundColor: "rgba(248,113,113,0.045)",
-  },
-
-  fieldError: {
-    color: C.error,
-    fontSize: 10.5,
-    marginTop: 5,
-    lineHeight: 15,
-  },
-
-  genderRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 7,
-  },
-
-  genderBtn: {
-    flex: 1,
-    minHeight: 46,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    paddingVertical: 11,
-    borderRadius: 13,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
-    backgroundColor: "rgba(255,255,255,0.045)",
-  },
-
-  genderBtnActive: {
-    backgroundColor: "rgba(59,130,246,0.22)",
-    borderColor: "rgba(59,130,246,0.75)",
-  },
-
-  genderBtnError: {
-    borderColor: "rgba(248,113,113,0.55)",
-  },
-
-  genderText: {
-    color: C.soft,
-    fontSize: 12.5,
-    fontWeight: "700",
-  },
-
-  genderTextActive: {
-    color: C.white,
-  },
-
-  medBox: {
-    backgroundColor: C.inputBg,
-    borderWidth: 1,
-    borderColor: C.inputBorder,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 5,
-    marginBottom: 15,
-  },
-
-  medRow: {
-    minHeight: 42,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-  },
-
+  chipText: { fontFamily: font.semibold, fontSize: 14, color: color.navy },
+  medRow: { flexDirection: "row", gap: space.sm, alignItems: "center" },
   medInput: {
     flex: 1,
-    color: C.white,
-    fontSize: 13.5,
-    paddingVertical: 8,
-    minWidth: 0,
-  },
-
-  medAdd: {
-    backgroundColor: "rgba(59,130,246,0.90)",
-    borderRadius: 9,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-  },
-
-  medAddText: {
-    color: C.white,
-    fontWeight: "800",
-    fontSize: 11.5,
-  },
-
-  chips: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-    marginBottom: 6,
-  },
-
-  chip: {
-    maxWidth: "100%",
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "rgba(37,99,235,0.20)",
+    minHeight: 48,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: "rgba(56,189,248,0.16)",
-    borderRadius: 9,
-    paddingVertical: 6,
-    paddingHorizontal: 9,
-    gap: 5,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
+    fontFamily: font.regular,
+    fontSize: 16,
+    color: color.ink,
   },
-
-  chipText: {
-    color: C.text,
-    fontSize: 10.5,
-    fontWeight: "600",
-    flexShrink: 1,
-  },
-
-  passwordHintBox: {
-    marginTop: -4,
-    marginBottom: 16,
-    padding: 13,
-    borderRadius: 14,
-    backgroundColor: "rgba(56,189,248,0.045)",
-    borderWidth: 1,
-    borderColor: "rgba(56,189,248,0.10)",
-  },
-
-  passwordHintHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 9,
-  },
-
-  passwordHintTitle: {
-    color: "rgba(234,241,255,0.72)",
-    fontSize: 10.5,
-    fontWeight: "800",
-  },
-
-  requirementsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    rowGap: 7,
-    columnGap: 14,
-  },
-
-  requirement: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
-
-  requirementDot: {
-    width: 15,
-    height: 15,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.10)",
-  },
-
-  requirementDotActive: {
-    backgroundColor: C.green,
-    borderColor: C.green,
-  },
-
-  requirementText: {
-    color: C.soft,
-    fontSize: 9.5,
-  },
-
-  requirementTextActive: {
-    color: "rgba(234,241,255,0.78)",
-  },
-
-  serverError: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    padding: 11,
-    borderRadius: 12,
-    backgroundColor: "rgba(248,113,113,0.07)",
-    borderWidth: 1,
-    borderColor: "rgba(248,113,113,0.18)",
-    marginBottom: 9,
-  },
-
-  error: {
-    flex: 1,
-    color: C.error,
-    fontSize: 11.5,
-    lineHeight: 16,
-  },
-
-  primaryButtonWrap: {
-    marginTop: 5,
-    borderRadius: 15,
-    overflow: "hidden",
-  },
-
-  btnPrimary: {
-    minHeight: 54,
-    borderRadius: 15,
-    paddingHorizontal: 17,
-    alignItems: "center",
-    justifyContent: "center",
-    flexDirection: "row",
-    gap: 10,
-  },
-
-  btnDisabled: {
-    opacity: 0.6,
-  },
-
-  btnPrimaryText: {
-    color: C.white,
-    fontSize: 14.5,
-    fontWeight: "900",
-  },
-
-  arrowCircle: {
-    width: 27,
-    height: 27,
-    borderRadius: 14,
-    backgroundColor: C.white,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  privacyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    marginTop: 12,
-  },
-
-  privacyText: {
-    color: C.soft,
-    fontSize: 9.5,
-  },
-
-  switchRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    marginTop: 23,
-  },
-
-  switchText: {
-    color: C.soft,
-    fontSize: 12.5,
-  },
-
-  switchLink: {
-    color: C.cyan,
-    fontSize: 12.5,
-    fontWeight: "800",
-  },
-
-  disclaimer: {
-    color: "rgba(234,241,255,0.25)",
-    fontSize: 9,
-    lineHeight: 14,
-    textAlign: "center",
-    marginTop: 17,
-    paddingHorizontal: 10,
-  },
-
-  emailWarning: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 10,
-    padding: 13,
-    borderRadius: 14,
-    backgroundColor: "rgba(251,191,36,0.07)",
-    borderWidth: 1,
-    borderColor: "rgba(251,191,36,0.25)",
-    marginBottom: 16,
-  },
-
-  emailWarningText: {
-    flex: 1,
-    color: "rgba(251,191,36,0.85)",
-    fontSize: 11.5,
-    lineHeight: 17,
-  },
-
-  emailWarningBold: {
-    fontWeight: "800",
-    color: "#FBBF24",
-  },
+  rules: { gap: space.xs, marginTop: -space.sm },
+  rule: { flexDirection: "row", alignItems: "center", gap: space.sm },
 });

@@ -1,11 +1,8 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import {
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { color, font, radius, space, type } from '@/constants/theme';
 
 interface Props {
   options: string[];
@@ -15,7 +12,7 @@ interface Props {
 
 export default function MCQInput({ options, onSubmit, disabled }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
-  const [custom,   setCustom]   = useState('');
+  const [custom, setCustom] = useState('');
 
   function handleSubmit() {
     const text = custom.trim() || selected;
@@ -29,124 +26,84 @@ export default function MCQInput({ options, onSubmit, disabled }: Props) {
 
   return (
     <View style={s.wrap}>
-      {/* Option chips — full-width rows */}
-      <View style={s.chips}>
-        {options.slice(0, 5).map((opt, idx) => {
+      <View style={s.list} accessibilityRole="radiogroup">
+        {options.slice(0, 5).map((opt) => {
           const active = selected === opt;
           return (
-            <TouchableOpacity
+            <Pressable
               key={opt}
-              style={[s.chip, active && s.chipActive]}
+              style={({ pressed }) => [s.option, active && s.optionActive, pressed && !active && { backgroundColor: color.surfaceAlt }]}
               onPress={() => setSelected(active ? null : opt)}
               disabled={disabled}
-              activeOpacity={0.75}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: active, disabled: !!disabled }}
             >
-              <View style={s.chipInner}>
-                <View style={[s.indexBadge, active && s.indexBadgeActive]}>
-                  <Text style={[s.indexText, active && s.indexTextActive]}>
-                    {String.fromCharCode(65 + idx)}
-                  </Text>
-                </View>
-                <Text style={[s.chipText, active && s.chipTextActive]}>{opt}</Text>
-              </View>
-            </TouchableOpacity>
+              <Ionicons
+                name={active ? 'radio-button-on' : 'radio-button-off'}
+                size={24}
+                color={active ? color.primary : color.disabled}
+              />
+              <Text style={[s.optionText, active && s.optionTextActive]}>{opt}</Text>
+            </Pressable>
           );
         })}
       </View>
 
-      {/* Free-text override */}
       <TextInput
         style={s.input}
         value={custom}
         onChangeText={setCustom}
-        placeholder="Or type your own answer…"
-        placeholderTextColor="rgba(255,255,255,0.28)"
+        placeholder="Or type your own answer"
+        placeholderTextColor={color.faint}
         multiline
         maxLength={400}
         editable={!disabled}
       />
 
-      {/* Send */}
-      <TouchableOpacity
-        style={[s.sendBtn, (!canSubmit || disabled) && s.sendBtnOff]}
+      <Pressable
+        style={({ pressed }) => [s.send, (!canSubmit || disabled) && s.sendOff, pressed && canSubmit && { backgroundColor: color.primaryPressed }]}
         onPress={handleSubmit}
         disabled={!canSubmit || disabled}
-        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !canSubmit || !!disabled }}
       >
-        <Text style={s.sendBtnText}>Send</Text>
-      </TouchableOpacity>
+        <Text style={[type.bodyStrong, { color: color.onPrimary }]}>Send</Text>
+      </Pressable>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  wrap:  { gap: 10, paddingHorizontal: 4 },
-
-  chips: { gap: 8 },
-
-  chip: {
-    width: '100%',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.12)',
-  },
-  chipActive: {
-    backgroundColor: 'rgba(37,99,235,0.20)',
-    borderColor: '#2563EB',
-  },
-
-  chipInner: {
+  wrap: { gap: space.md },
+  list: { gap: space.sm },
+  option: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: space.md,
+    minHeight: 56,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    borderColor: color.line,
+    backgroundColor: color.surface,
   },
-
-  indexBadge: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.10)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  indexBadgeActive: {
-    backgroundColor: '#2563EB',
-  },
-  indexText: {
-    color: 'rgba(255,255,255,0.55)',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  indexTextActive: {
-    color: '#fff',
-  },
-
-  chipText:       { color: 'rgba(255,255,255,0.70)', fontSize: 15, fontWeight: '500', flex: 1 },
-  chipTextActive: { color: '#fff', fontWeight: '700' },
-
+  optionActive: { borderColor: color.primary, backgroundColor: color.primarySoft },
+  optionText: { ...type.body, fontSize: 16, flex: 1 },
+  optionTextActive: { fontFamily: font.semibold, color: color.navy },
   input: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    color: '#fff',
-    fontSize: 14,
     minHeight: 52,
     maxHeight: 120,
+    paddingHorizontal: space.lg,
+    paddingVertical: 14,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
+    fontFamily: font.regular,
+    fontSize: 16,
+    color: color.ink,
   },
-
-  sendBtn: {
-    backgroundColor: '#2563EB',
-    borderRadius: 12,
-    paddingVertical: 15,
-    alignItems: 'center',
-  },
-  sendBtnOff:  { opacity: 0.35 },
-  sendBtnText: { color: '#fff', fontWeight: '700', fontSize: 15, letterSpacing: 0.3 },
+  send: { minHeight: 52, borderRadius: radius.md, backgroundColor: color.primary, alignItems: 'center', justifyContent: 'center' },
+  sendOff: { backgroundColor: color.disabled },
 });

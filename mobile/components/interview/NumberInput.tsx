@@ -1,11 +1,8 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import {
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+
+import { color, font, radius, space } from '@/constants/theme';
 
 interface Props {
   onSubmit: (text: string) => void;
@@ -22,55 +19,49 @@ export default function NumberInput({ onSubmit, disabled }: Props) {
     setValue('');
   }
 
+  const off = !value.trim() || disabled;
+
   return (
     <View style={s.row}>
       <TextInput
         style={s.input}
         value={value}
-        onChangeText={t => setValue(t.replace(/[^0-9.]/g, ''))}
+        onChangeText={(t) => setValue(t.replace(/[^0-9.]/g, ''))}
         placeholder="Enter a number"
-        placeholderTextColor="rgba(255,255,255,0.28)"
+        placeholderTextColor={color.faint}
         keyboardType="decimal-pad"
         returnKeyType="send"
         onSubmitEditing={handleSubmit}
         editable={!disabled}
       />
-      <TouchableOpacity
-        style={[s.sendBtn, (!value.trim() || disabled) && s.sendBtnOff]}
+      <Pressable
+        style={({ pressed }) => [s.send, off && s.sendOff, pressed && !off && { backgroundColor: color.primaryPressed }]}
         onPress={handleSubmit}
-        disabled={!value.trim() || disabled}
-        activeOpacity={0.8}
+        disabled={!!off}
+        accessibilityRole="button"
+        accessibilityLabel="Send"
+        accessibilityState={{ disabled: !!off }}
       >
-        <Text style={s.sendIcon}>➤</Text>
-      </TouchableOpacity>
+        <Ionicons name="arrow-up" size={22} color={color.onPrimary} />
+      </Pressable>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 10, paddingHorizontal: 4, alignItems: 'center' },
-
+  row: { flexDirection: 'row', gap: space.sm, alignItems: 'center' },
   input: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.07)',
+    minHeight: 56,
+    paddingHorizontal: space.lg,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: '600',
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
+    fontFamily: font.semibold,
+    fontSize: 22,
+    color: color.ink,
   },
-
-  sendBtn: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: '#2563EB',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sendBtnOff: { opacity: 0.35 },
-  sendIcon:   { color: '#fff', fontSize: 16, marginLeft: 2 },
+  send: { width: 56, height: 56, borderRadius: radius.md, backgroundColor: color.primary, alignItems: 'center', justifyContent: 'center' },
+  sendOff: { backgroundColor: color.disabled },
 });

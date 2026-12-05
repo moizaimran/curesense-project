@@ -1,20 +1,20 @@
 import * as Storage from "@/utils/storage";
-import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Button, Notice, ScreenHeader } from "@/components/ui";
 import { API_URL } from "@/constants/api";
+import { color, font, layout, radius, space, type as t } from "@/constants/theme";
 import { formatPKR } from "@/utils/payment";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -50,7 +50,7 @@ function formatFullDate(iso: string) {
   const [year, month, day] = iso.split("-").map(Number);
   const d = new Date(year, month - 1, day);
   return d.toLocaleDateString("en-GB", {
-    day: "2-digit",
+    day: "numeric",
     month: "long",
     year: "numeric",
   });
@@ -69,52 +69,26 @@ function DateButton({
 }) {
   const { weekday, day, monthName } = formatDateLabel(item.date);
   const disabled = item.full;
+  const fg = selected ? color.onPrimary : disabled ? color.disabled : color.ink;
 
   return (
-    <TouchableOpacity
-      style={[
-        dateBtn.card,
-        selected && dateBtn.cardSelected,
-        disabled && dateBtn.cardDisabled,
-      ]}
+    <Pressable
+      style={[dateBtn.card, selected && dateBtn.cardSelected, disabled && dateBtn.cardDisabled]}
       onPress={onPress}
       disabled={disabled}
-      activeOpacity={0.78}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected, disabled }}
+      accessibilityLabel={`${formatFullDate(item.date)}${disabled ? ", fully booked" : item.capacity_mode ? `, ${item.spots_left} places left` : ""}`}
     >
-      <Text
-        style={[
-          dateBtn.weekday,
-          selected && dateBtn.textSelected,
-          disabled && dateBtn.textDisabled,
-        ]}
-      >
-        {weekday}
-      </Text>
-      <Text
-        style={[
-          dateBtn.day,
-          selected && dateBtn.textSelected,
-          disabled && dateBtn.textDisabled,
-        ]}
-      >
-        {day}
-      </Text>
-      <Text
-        style={[
-          dateBtn.month,
-          selected && dateBtn.textSelected,
-          disabled && dateBtn.textDisabled,
-        ]}
-      >
-        {monthName}
-      </Text>
-      {item.capacity_mode && !disabled && (
-        <Text style={[dateBtn.badge, selected && dateBtn.badgeSelected]}>
-          {item.spots_left} left
-        </Text>
-      )}
-      {disabled && <Text style={dateBtn.fullBadge}>Full</Text>}
-    </TouchableOpacity>
+      <Text style={[t.label, { color: selected ? color.onPrimary : disabled ? color.disabled : color.muted }]}>{weekday}</Text>
+      <Text style={[dateBtn.day, { color: fg }]}>{day}</Text>
+      <Text style={[t.label, { color: selected ? color.onPrimary : disabled ? color.disabled : color.muted }]}>{monthName}</Text>
+      {disabled ? (
+        <Text style={[t.caption, { color: color.dangerText }]}>Full</Text>
+      ) : item.capacity_mode ? (
+        <Text style={[t.caption, { color: selected ? color.onPrimary : color.successText }]}>{item.spots_left} left</Text>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -133,23 +107,20 @@ function SlotPill({
   spotsLeft?: number;
   onPress: () => void;
 }) {
+  const label = capacityMode ? `${slot.start_time} to ${slot.end_time}` : slot.start_time;
   return (
-    <TouchableOpacity
-      style={[slotS.pill, selected && slotS.pillSelected]}
+    <Pressable
+      style={[slotS.pill, capacityMode && { flexBasis: "100%" }, selected && slotS.pillSelected]}
       onPress={onPress}
-      activeOpacity={0.75}
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      accessibilityLabel={capacityMode && typeof spotsLeft === "number" ? `${label}, ${spotsLeft} places left` : label}
     >
-      <Text style={[slotS.pillText, selected && slotS.pillTextSelected]}>
-        {capacityMode
-          ? `${slot.start_time} – ${slot.end_time}`
-          : slot.start_time}
-      </Text>
+      <Text style={[t.bodyStrong, { color: selected ? color.onPrimary : color.ink }]}>{label}</Text>
       {capacityMode && typeof spotsLeft === "number" && (
-        <Text style={[slotS.pillSub, selected && slotS.pillTextSelected]}>
-          {spotsLeft} spots left
-        </Text>
+        <Text style={[t.caption, { color: selected ? color.onPrimary : color.muted }]}>{spotsLeft} places left</Text>
       )}
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
@@ -315,92 +286,59 @@ export default function BookAppointmentScreen() {
   }
 
   return (
-    <LinearGradient
-      colors={["#0B1437", "#0F2060", "#0B1437"]}
-      style={{ flex: 1 }}
-    >
-      <StatusBar style="light" />
-
-      {/* Header */}
-      <View style={[s.header, { paddingTop: insets.top + 12 }]}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={s.backBtn}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        >
-          <Ionicons name="chevron-back" size={22} color="#fff" />
-        </TouchableOpacity>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={s.headerTitle} numberOfLines={1}>
-            Book Appointment
-          </Text>
-          <Text style={s.headerSub} numberOfLines={1}>
-            Dr. {doctor_name} · {specialty}
-          </Text>
-        </View>
+    <View style={[s.screen, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" />
+      <View style={s.column}>
+        <ScreenHeader
+          title="Book appointment"
+          subtitle={[doctor_name ? `Dr. ${doctor_name}` : "", specialty].filter(Boolean).join(", ")}
+          onBack={() => router.back()}
+        />
       </View>
 
-      <ScrollView
-        contentContainerStyle={[
-          s.container,
-          { paddingBottom: insets.bottom + 32 },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* ── Available dates (buttons, not a free calendar) ───────────────────── */}
+      <ScrollView contentContainerStyle={[s.container, { paddingBottom: insets.bottom + space.xxl }]} showsVerticalScrollIndicator={false}>
+        {/* Step 1: date */}
         <View style={s.section}>
-          <View style={s.sectionHeader}>
-            <Ionicons
-              name="calendar-outline"
-              size={15}
-              color="rgba(255,255,255,0.40)"
-            />
-            <Text style={s.sectionLabel}>Available Dates</Text>
-          </View>
-
+          <Text style={s.step} accessibilityRole="header">1. Choose a day</Text>
           {datesLoading ? (
-            <ActivityIndicator color="#2563EB" style={{ marginVertical: 20 }} />
+            <ActivityIndicator color={color.primary} style={{ marginVertical: 20 }} accessibilityLabel="Loading available days" />
           ) : datesError && availableDates.length === 0 ? (
-            <Text style={s.slotsEmpty}>{datesError}</Text>
+            <Notice tone="danger">{datesError}</Notice>
+          ) : availableDates.length === 0 ? (
+            <Text style={[t.body, { color: color.muted }]}>This doctor has no open days right now. Try another doctor or check back later.</Text>
           ) : (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={{ flexDirection: "row", gap: 10 }}>
-                {availableDates.map((item) => (
-                  <DateButton
-                    key={item.date}
-                    item={item}
-                    selected={selectedDate === item.date}
-                    onPress={() => setSelectedDate(item.date)}
-                  />
-                ))}
-              </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: space.sm, paddingRight: layout.gutter }}
+              style={{ marginRight: -layout.gutter }}
+              accessibilityRole="radiogroup"
+            >
+              {availableDates.map((item) => (
+                <DateButton
+                  key={item.date}
+                  item={item}
+                  selected={selectedDate === item.date}
+                  onPress={() => setSelectedDate(item.date)}
+                />
+              ))}
             </ScrollView>
           )}
         </View>
 
-        {/* ── Time Slots ─────────────────────────────────────────────────────── */}
+        {/* Step 2: time */}
         {selectedDate && (
           <View style={s.section}>
-            <View style={s.sectionHeader}>
-              <Ionicons
-                name="time-outline"
-                size={15}
-                color="rgba(255,255,255,0.40)"
-              />
-              <Text style={s.sectionLabel}>{formatFullDate(selectedDate)}</Text>
-            </View>
-
+            <Text style={s.step} accessibilityRole="header">2. Choose a time</Text>
+            <Text style={t.caption}>{formatFullDate(selectedDate)}</Text>
             {slotsLoading ? (
-              <ActivityIndicator
-                color="#2563EB"
-                style={{ marginVertical: 20 }}
-              />
+              <ActivityIndicator color={color.primary} style={{ marginVertical: 20 }} accessibilityLabel="Loading times" />
             ) : slotsError ? (
-              <Text style={s.slotsError}>{slotsError}</Text>
+              <Notice tone="danger">{slotsError}</Notice>
             ) : slots.length === 0 ? (
-              <Text style={s.slotsEmpty}>No slots available on this day.</Text>
+              <Text style={[t.body, { color: color.muted }]}>No times left on this day. Choose another day.</Text>
             ) : (
-              <View style={slotS.grid}>
+              <View style={slotS.grid} accessibilityRole="radiogroup">
                 {slots.map((slot, i) => (
                   <SlotPill
                     key={i}
@@ -416,69 +354,52 @@ export default function BookAppointmentScreen() {
           </View>
         )}
 
-        {/* ── Booking summary ────────────────────────────────────────────────── */}
+        {/* Step 3: confirm */}
         {selectedDate && selectedSlot && (
-          <View style={s.summary}>
-            <Text style={s.summaryTitle}>Appointment Summary</Text>
-            <SummaryRow label="Doctor" value={`Dr. ${doctor_name}`} />
-            <SummaryRow label="Specialty" value={specialty ?? "—"} />
-            <SummaryRow label="Date" value={formatFullDate(selectedDate)} />
-            <SummaryRow
-              label="Time"
-              value={`${selectedSlot.start_time} – ${selectedSlot.end_time}`}
-            />
-            <SummaryRow
-              label="Report shared"
-              value={report_id ? "Yes — AI consultation report" : "None"}
-            />
-            <SummaryRow
-              label="Consultation fee"
-              value={fee === null ? "…" : fee > 0 ? `${formatPKR(fee)} — paid in advance` : "Free"}
-            />
+          <View style={s.section}>
+            <Text style={s.step} accessibilityRole="header">3. Check and confirm</Text>
+            <View style={s.summary}>
+              <SummaryRow label="Doctor" value={`Dr. ${doctor_name}`} />
+              <SummaryRow label="Specialty" value={specialty || "Not given"} />
+              <SummaryRow label="Date" value={formatFullDate(selectedDate)} />
+              <SummaryRow label="Time" value={`${selectedSlot.start_time} to ${selectedSlot.end_time}`} />
+              <SummaryRow label="Shared with doctor" value={report_id ? "Your consultation report" : "Nothing"} />
+              <SummaryRow
+                label="Fee"
+                value={fee === null ? "Loading…" : fee > 0 ? `${formatPKR(fee)}, paid before the visit` : "Free"}
+                last
+              />
+            </View>
 
-            {bookingError ? <Text style={s.bookingError}>{bookingError}</Text> : null}
+            {bookingError ? <Notice tone="danger">{bookingError}</Notice> : null}
 
-            <TouchableOpacity
-              style={[s.confirmBtn, booking && s.confirmBtnDisabled]}
+            <Button
+              icon={fee && fee > 0 ? "card-outline" : "checkmark-circle-outline"}
+              label={fee && fee > 0 ? `Continue to payment, ${formatPKR(fee)}` : "Request appointment"}
               onPress={confirmBooking}
-              disabled={booking}
-              activeOpacity={0.82}
-            >
-              {booking ? (
-                <ActivityIndicator color="#fff" size="small" />
-              ) : (
-                <>
-                  <Ionicons
-                    name="checkmark-circle-outline"
-                    size={18}
-                    color="#fff"
-                  />
-                  <Text style={s.confirmBtnText}>
-                    {fee && fee > 0 ? `Continue to payment · ${formatPKR(fee)}` : "Confirm Appointment"}
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
+              loading={booking}
+              style={{ minHeight: 54 }}
+            />
 
-            <Text style={s.reviewNote}>
+            <Text style={t.caption}>
               {fee && fee > 0
-                ? "Your slot is held while you pay. Once paid, an admin verifies the payment and confirms your appointment. The fee is refunded if it isn't approved."
-                : "Your appointment request will be reviewed by admin before the doctor is notified."}
+                ? "We hold this time while you pay. An admin then checks the payment and confirms your appointment. If it isn't approved, the fee is refunded."
+                : "An admin reviews your request before the doctor is told about it."}
             </Text>
           </View>
         )}
       </ScrollView>
-    </LinearGradient>
+    </View>
   );
 }
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
 
-function SummaryRow({ label, value }: { label: string; value: string }) {
+function SummaryRow({ label, value, last }: { label: string; value: string; last?: boolean }) {
   return (
-    <View style={s.summaryRow}>
-      <Text style={s.summaryLabel}>{label}</Text>
-      <Text style={s.summaryValue} numberOfLines={2}>
+    <View style={[s.summaryRow, !last && s.summaryDivider]}>
+      <Text style={[t.body, { color: color.muted }]}>{label}</Text>
+      <Text style={[t.bodyStrong, { flex: 1, textAlign: "right" }]} numberOfLines={2}>
         {value}
       </Text>
     </View>
@@ -488,194 +409,54 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
 // ── Styles ─────────────────────────────────────────────────────────────────────
 
 const s = StyleSheet.create({
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    gap: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.06)",
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headerTitle: { color: "#fff", fontSize: 18, fontWeight: "800" },
-  headerSub: { color: "rgba(255,255,255,0.45)", fontSize: 12, marginTop: 1 },
-
-  container: { paddingHorizontal: 16, paddingTop: 16, gap: 16 },
-
-  section: {
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: 12,
-  },
-  sectionLabel: {
-    color: "rgba(255,255,255,0.40)",
-    fontSize: 11,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-  },
-
-  slotsError: {
-    color: "#F87171",
-    fontSize: 13,
-    textAlign: "center",
-    marginVertical: 12,
-  },
-  slotsEmpty: {
-    color: "rgba(255,255,255,0.30)",
-    fontSize: 13,
-    textAlign: "center",
-    marginVertical: 12,
-  },
-
+  screen: { flex: 1, backgroundColor: color.bg },
+  column: { width: "100%", maxWidth: layout.maxWidth, alignSelf: "center" },
+  container: { width: "100%", maxWidth: layout.maxWidth, alignSelf: "center", paddingHorizontal: layout.gutter, gap: space.xl },
+  section: { gap: space.md },
+  step: { ...t.heading, color: color.navy },
   summary: {
-    backgroundColor: "rgba(37,99,235,0.08)",
-    borderRadius: 18,
-    padding: 16,
+    backgroundColor: color.surface,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: "rgba(37,99,235,0.25)",
-    gap: 10,
+    borderColor: color.line,
+    paddingHorizontal: space.lg,
   },
-  summaryTitle: {
-    color: "#fff",
-    fontSize: 15,
-    fontWeight: "800",
-    marginBottom: 4,
-  },
-  summaryRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingVertical: 7,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.07)",
-    gap: 12,
-  },
-  summaryLabel: { color: "rgba(255,255,255,0.45)", fontSize: 13 },
-  summaryValue: {
-    color: "#fff",
-    fontSize: 13,
-    fontWeight: "600",
-    maxWidth: "60%",
-    textAlign: "right",
-  },
-
-  confirmBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: "#2563EB",
-    borderRadius: 14,
-    paddingVertical: 15,
-    marginTop: 4,
-  },
-  confirmBtnDisabled: { opacity: 0.6 },
-  confirmBtnText: { color: "#fff", fontSize: 15, fontWeight: "700" },
-
-  bookingError: {
-    color: "#F87171",
-    fontSize: 13,
-    textAlign: "center",
-    marginTop: 8,
-  },
-  reviewNote: {
-    color: "rgba(255,255,255,0.28)",
-    fontSize: 11,
-    lineHeight: 17,
-    textAlign: "center",
-  },
+  summaryRow: { flexDirection: "row", alignItems: "center", gap: space.lg, minHeight: 52, paddingVertical: space.sm },
+  summaryDivider: { borderBottomWidth: 1, borderBottomColor: color.line },
 });
 
 const dateBtn = StyleSheet.create({
   card: {
-    width: 68,
-    paddingVertical: 12,
-    borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    width: 76,
+    minHeight: 104,
+    paddingVertical: space.md,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
     alignItems: "center",
+    justifyContent: "center",
     gap: 2,
   },
-  cardSelected: {
-    backgroundColor: "#2563EB",
-    borderColor: "#2563EB",
-  },
-  cardDisabled: {
-    opacity: 0.35,
-  },
-  weekday: {
-    color: "rgba(255,255,255,0.45)",
-    fontSize: 11,
-    fontWeight: "600",
-    textTransform: "uppercase",
-  },
-  day: {
-    color: "#fff",
-    fontSize: 20,
-    fontWeight: "800",
-    marginTop: 2,
-  },
-  month: {
-    color: "rgba(255,255,255,0.45)",
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  textSelected: { color: "#fff" },
-  textDisabled: { color: "rgba(255,255,255,0.35)" },
-  badge: {
-    marginTop: 4,
-    fontSize: 9,
-    fontWeight: "700",
-    color: "#C4B5FD",
-  },
-  badgeSelected: { color: "#DBEAFE" },
-  fullBadge: {
-    marginTop: 4,
-    fontSize: 9,
-    fontWeight: "800",
-    color: "#F87171",
-    textTransform: "uppercase",
-  },
+  cardSelected: { backgroundColor: color.navy, borderColor: color.navy },
+  cardDisabled: { backgroundColor: color.surfaceAlt, borderColor: color.line },
+  day: { fontFamily: font.bold, fontSize: 24, lineHeight: 30 },
 });
 
 const slotS = StyleSheet.create({
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   pill: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: "rgba(255,255,255,0.07)",
+    flexGrow: 1,
+    flexBasis: "30%",
+    minHeight: 48,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.14)",
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  pillSelected: {
-    backgroundColor: "rgba(37,99,235,0.30)",
-    borderColor: "rgba(37,99,235,0.65)",
-  },
-  pillText: {
-    color: "rgba(255,255,255,0.70)",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-  pillSub: {
-    color: "rgba(255,255,255,0.45)",
-    fontSize: 10,
-    marginTop: 2,
-  },
-  pillTextSelected: { color: "#93C5FD", fontWeight: "700" },
+  pillSelected: { backgroundColor: color.navy, borderColor: color.navy },
 });

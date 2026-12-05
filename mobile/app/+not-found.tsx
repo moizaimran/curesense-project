@@ -1,40 +1,22 @@
-import { Link, Stack } from 'expo-router';
-import { StyleSheet } from 'react-native';
+// Shown for a link to a screen that doesn't exist (an old or mistyped deep link).
+import { Stack, useRouter } from "expo-router";
+import { View } from "react-native";
 
-import { Text, View } from '@/components/Themed';
+import { Button, EmptyState, Screen } from "@/components/ui";
 
 export default function NotFoundScreen() {
+  const router = useRouter();
   return (
-    <>
-      <Stack.Screen options={{ title: 'Oops!' }} />
-      <View style={styles.container}>
-        <Text style={styles.title}>This screen doesn't exist.</Text>
-
-        <Link href="/" style={styles.link}>
-          <Text style={styles.linkText}>Go to home screen!</Text>
-        </Link>
+    <Screen>
+      <Stack.Screen options={{ headerShown: false }} />
+      <View style={{ flex: 1, justifyContent: "center" }}>
+        <EmptyState
+          icon="compass-outline"
+          title="This page isn't available"
+          message="The link may be old or mistyped. Go back to the start to carry on."
+          action={<Button label="Go to the start" onPress={() => router.replace("/")} />}
+        />
       </View>
-    </>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  link: {
-    marginTop: 15,
-    paddingVertical: 15,
-  },
-  linkText: {
-    fontSize: 14,
-    color: '#2e78b7',
-  },
-});

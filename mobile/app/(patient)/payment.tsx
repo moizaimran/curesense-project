@@ -7,7 +7,6 @@
 // =============================================================================
 import * as Storage from "@/utils/storage";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
@@ -16,16 +15,17 @@ import {
   KeyboardAvoidingView,
   Linking,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Button, Notice, ScreenHeader, TextField } from "@/components/ui";
 import { API_URL } from "@/constants/api";
+import { color, font, layout, radius, space, type as t } from "@/constants/theme";
 import { formatExpiry, formatPKR, groupCardNumber, luhnValid } from "@/utils/payment";
 
 type Method = "card" | "easypaisa" | "jazzcash";
@@ -210,287 +210,233 @@ export default function PaymentScreen() {
   const mins = minutesLeft(payment?.due_by ?? null);
 
   return (
-    <LinearGradient colors={["#0B1437", "#0F2060", "#0B1437"]} style={{ flex: 1 }}>
-      <StatusBar style="light" />
+    <View style={[s.screen, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <View style={[s.header, { paddingTop: insets.top + 12 }]}>
-          <TouchableOpacity onPress={goToAppointment} style={s.backBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Ionicons name="chevron-back" size={22} color="#fff" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={s.headerTitle}>Payment</Text>
-            {doctor_name ? <Text style={s.headerSub}>Consultation with Dr. {doctor_name}</Text> : null}
-          </View>
+        <View style={s.column}>
+          <ScreenHeader
+            title="Payment"
+            subtitle={doctor_name ? `Consultation with Dr. ${doctor_name}` : undefined}
+            onBack={goToAppointment}
+          />
         </View>
 
-        <ScrollView contentContainerStyle={[s.container, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[s.container, { paddingBottom: insets.bottom + space.xxl }]} keyboardShouldPersistTaps="handled">
           {loading ? (
-            <ActivityIndicator color="#2563EB" style={{ marginTop: 40 }} />
+            <ActivityIndicator color={color.primary} style={{ marginTop: 40 }} accessibilityLabel="Loading payment" />
           ) : loadError ? (
-            <Text style={s.error}>{loadError}</Text>
+            <Notice tone="danger">{loadError}</Notice>
           ) : done ? (
-            // ── Success ──────────────────────────────────────────────────────
-            <View style={[s.card, { alignItems: "center", gap: 12 }]}>
-              <Ionicons
-                name={done.status === "paid" ? "checkmark-circle" : "time"}
-                size={56}
-                color={done.status === "paid" ? "#34D399" : "#60A5FA"}
-              />
-              <Text style={s.successTitle}>{done.status === "paid" ? "Payment successful" : "Payment submitted"}</Text>
-              <Text style={s.successText}>
+            <View style={[s.card, { alignItems: "center" }]}>
+              <View style={[s.bigIcon, { backgroundColor: done.status === "paid" ? color.successSoft : color.primarySoft }]}>
+                <Ionicons
+                  name={done.status === "paid" ? "checkmark" : "time-outline"}
+                  size={36}
+                  color={done.status === "paid" ? color.success : color.primary}
+                />
+              </View>
+              <Text style={[t.title, { textAlign: "center" }]} accessibilityRole="header">
+                {done.status === "paid" ? "Payment successful" : "Payment submitted"}
+              </Text>
+              <Text style={[t.body, { color: color.inkSoft, textAlign: "center" }]}>
                 {done.status === "paid"
-                  ? `${formatPKR(done.amount)} paid with ${done.card_brand} •••• ${done.card_last4}. An admin will now review and confirm your appointment.`
+                  ? `${formatPKR(done.amount)} paid with ${done.card_brand} ending ${done.card_last4}. An admin will now review and confirm your appointment.`
                   : `We'll check your ${METHOD_LABEL[done.method as Method]} transaction (${done.transaction_id}) and confirm your appointment once it's verified.`}
               </Text>
-              <TouchableOpacity style={s.primaryBtn} onPress={goToAppointment}>
-                <Text style={s.primaryText}>View appointment</Text>
-              </TouchableOpacity>
+              <Button label="View appointment" onPress={goToAppointment} style={{ alignSelf: "stretch" }} />
             </View>
           ) : !payment?.required ? (
             <View style={s.card}>
-              <Text style={s.successText}>No payment is needed for this appointment.</Text>
-              <TouchableOpacity style={s.primaryBtn} onPress={goToAppointment}>
-                <Text style={s.primaryText}>View appointment</Text>
-              </TouchableOpacity>
+              <Text style={t.body}>No payment is needed for this appointment.</Text>
+              <Button label="View appointment" onPress={goToAppointment} />
             </View>
           ) : !canPay ? (
             <View style={s.card}>
-              <Text style={s.successText}>
+              <Text style={t.body}>
                 {payment.status === "paid" || payment.status === "verified"
                   ? "This appointment has already been paid."
                   : payment.status === "submitted"
                     ? "Your payment has been submitted and is waiting for admin verification."
                     : "This appointment can no longer be paid. Please book again."}
               </Text>
-              <TouchableOpacity style={s.primaryBtn} onPress={goToAppointment}>
-                <Text style={s.primaryText}>View appointment</Text>
-              </TouchableOpacity>
+              <Button label="View appointment" onPress={goToAppointment} />
             </View>
           ) : (
             <>
               {/* Amount */}
-              <View style={[s.card, { alignItems: "center" }]}>
-                <Text style={s.amountLabel}>Consultation fee</Text>
+              <View style={s.card}>
+                <Text style={t.label}>Consultation fee</Text>
                 <Text style={s.amount}>{formatPKR(payment.amount)}</Text>
-                <Text style={s.amountNote}>Paid to CureSense · refunded if the appointment is not approved</Text>
+                <Text style={t.caption}>Paid to CureSense. Refunded if the appointment is not approved.</Text>
                 {mins !== null && (
-                  <Text style={[s.amountNote, { color: mins <= 5 ? "#FCA5A5" : "#FCD34D" }]}>
-                    Slot held for {mins} more minute{mins === 1 ? "" : "s"}
-                  </Text>
+                  <View style={s.holdRow}>
+                    <Ionicons name="time-outline" size={18} color={mins <= 5 ? color.danger : color.warning} />
+                    <Text style={[t.label, { color: mins <= 5 ? color.dangerText : color.warningText }]}>
+                      Slot held for {mins} more minute{mins === 1 ? "" : "s"}
+                    </Text>
+                  </View>
                 )}
               </View>
 
               {payment.status === "rejected" && (
-                <View style={s.warn}>
-                  <Ionicons name="alert-circle-outline" size={16} color="#FCA5A5" />
-                  <Text style={s.warnText}>
-                    Your last payment couldn't be verified: {payment.rejection_reason}. Please try again.
-                  </Text>
-                </View>
+                <Notice tone="danger">
+                  Your last payment couldn't be verified: {payment.rejection_reason}. Please try again.
+                </Notice>
               )}
 
-              {/* Method tabs */}
-              <View style={s.tabs} accessibilityRole="tablist">
-                {(["card"] as Method[]).map((m) => (
-                  <TouchableOpacity
-                    key={m}
-                    style={[s.tab, method === m && s.tabActive]}
-                    onPress={() => {
-                      setMethod(m);
-                      setError("");
-                    }}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: method === m }}
-                  >
-                    <Ionicons
-                      name={m === "card" ? "card-outline" : "phone-portrait-outline"}
-                      size={15}
-                      color={method === m ? "#fff" : "rgba(255,255,255,0.55)"}
-                    />
-                    <Text style={[s.tabText, method === m && s.tabTextActive]}>{METHOD_LABEL[m]}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+              {/* Method tabs — only shown when there is more than one way to pay */}
+              {(["card"] as Method[]).length > 1 && (
+                <View style={s.tabs} accessibilityRole="tablist">
+                  {(["card"] as Method[]).map((m) => (
+                    <Pressable
+                      key={m}
+                      style={[s.tab, method === m && s.tabActive]}
+                      onPress={() => {
+                        setMethod(m);
+                        setError("");
+                      }}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: method === m }}
+                    >
+                      <Text style={[t.bodyStrong, { color: method === m ? color.onPrimary : color.inkSoft }]}>{METHOD_LABEL[m]}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
 
               {method === "card" ? (
                 accounts?.card.sandbox ? (
                   // ── Sandbox test card form (dev only) ───────────────────────
                   <View style={s.card}>
                     <View style={s.sandbox}>
-                      <Text style={s.sandboxTitle}>TEST MODE — no real money is charged</Text>
-                      <Text style={s.sandboxText}>Tap a test card to fill it in (any future expiry, any CVC):</Text>
+                      <Text style={[t.bodyStrong, { color: color.warningText }]}>Test mode: no real money is charged</Text>
+                      <Text style={t.caption}>Tap a test card to fill it in. Any future expiry and any CVC work.</Text>
                       {TEST_CARDS.map((c) => (
-                        <TouchableOpacity
+                        <Pressable
                           key={c.number}
+                          style={s.testCard}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Use test card ${c.number}, ${c.note}`}
                           onPress={() => {
                             setCardNumber(c.number);
                             if (!expiry) setExpiry("12/30");
                             if (!cvc) setCvc("123");
                           }}
                         >
-                          <Text style={s.testCard}>
-                            {c.number} <Text style={s.sandboxText}>· {c.note}</Text>
-                          </Text>
-                        </TouchableOpacity>
+                          <Text style={[t.bodyStrong, { color: color.primary }]}>{c.number}</Text>
+                          <Text style={t.caption}>{c.note.replace(" · ", ", ")}</Text>
+                        </Pressable>
                       ))}
                     </View>
-                    <Field label="Card number">
-                      <TextInput style={s.input} value={cardNumber} onChangeText={(v) => setCardNumber(groupCardNumber(v))}
-                        placeholder="1234 5678 9012 3456" placeholderTextColor="rgba(255,255,255,0.3)" keyboardType="number-pad"
-                        autoComplete="cc-number" maxLength={23} />
-                    </Field>
-                    <View style={{ flexDirection: "row", gap: 12 }}>
-                      <View style={{ flex: 1 }}>
-                        <Field label="Expiry (MM/YY)">
-                          <TextInput style={s.input} value={expiry} onChangeText={(v) => setExpiry(formatExpiry(v))}
-                            placeholder="MM/YY" placeholderTextColor="rgba(255,255,255,0.3)" keyboardType="number-pad" maxLength={5} />
-                        </Field>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Field label="CVC">
-                          <TextInput style={s.input} value={cvc} onChangeText={(v) => setCvc(v.replace(/\D/g, "").slice(0, 4))}
-                            placeholder="123" placeholderTextColor="rgba(255,255,255,0.3)" keyboardType="number-pad" secureTextEntry maxLength={4} />
-                        </Field>
-                      </View>
+                    <TextField label="Card number" value={cardNumber} onChangeText={(v) => setCardNumber(groupCardNumber(v))}
+                      placeholder="1234 5678 9012 3456" keyboardType="number-pad" autoComplete="cc-number" maxLength={23} />
+                    <View style={{ flexDirection: "row", gap: space.md }}>
+                      <TextField style={{ flex: 1 }} label="Expiry (MM/YY)" value={expiry} onChangeText={(v) => setExpiry(formatExpiry(v))}
+                        placeholder="MM/YY" keyboardType="number-pad" maxLength={5} />
+                      <TextField style={{ flex: 1 }} label="CVC" value={cvc} onChangeText={(v) => setCvc(v.replace(/\D/g, "").slice(0, 4))}
+                        placeholder="123" keyboardType="number-pad" secure maxLength={4} />
                     </View>
-                    <Field label="Name on card">
-                      <TextInput style={s.input} value={cardName} onChangeText={setCardName}
-                        placeholder="As printed on the card" placeholderTextColor="rgba(255,255,255,0.3)" autoCapitalize="words" />
-                    </Field>
+                    <TextField label="Name on card" value={cardName} onChangeText={setCardName}
+                      placeholder="As printed on the card" autoCapitalize="words" />
                   </View>
                 ) : safepayPending ? (
                   // ── Safepay: waiting for confirmation ──────────────────────
-                  <View style={[s.card, { alignItems: "center", gap: 14 }]}>
-                    <Ionicons name="time-outline" size={48} color="#60A5FA" />
-                    <Text style={s.successTitle}>Waiting for payment</Text>
-                    <Text style={s.successText}>
-                      Complete the payment in the browser. Once done, tap the button below to confirm.
+                  <View style={[s.card, { alignItems: "center" }]}>
+                    <View style={[s.bigIcon, { backgroundColor: color.primarySoft }]}>
+                      <Ionicons name="time-outline" size={36} color={color.primary} />
+                    </View>
+                    <Text style={[t.title, { textAlign: "center" }]}>Waiting for payment</Text>
+                    <Text style={[t.body, { color: color.inkSoft, textAlign: "center" }]}>
+                      Complete the payment in the browser. When you're done, come back and check the status.
                     </Text>
-                    <TouchableOpacity
-                      style={[s.primaryBtn, submitting && { opacity: 0.6 }, { width: "100%" }]}
+                    <Button
+                      label="Check payment status"
+                      icon="refresh"
                       onPress={checkSafepayStatus}
-                      disabled={submitting}
-                    >
-                      {submitting ? (
-                        <ActivityIndicator color="#fff" />
-                      ) : (
-                        <>
-                          <Ionicons name="refresh" size={16} color="#fff" />
-                          <Text style={s.primaryText}>Check payment status</Text>
-                        </>
-                      )}
-                    </TouchableOpacity>
+                      loading={submitting}
+                      style={{ alignSelf: "stretch" }}
+                    />
                   </View>
                 ) : (
                   // ── Safepay hosted checkout button ─────────────────────────
-                  <View style={[s.card, { gap: 14 }]}>
-                    <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-                      <Ionicons name="shield-checkmark-outline" size={22} color="#34D399" />
-                      <Text style={[s.stepTitle, { flex: 1 }]}>
-                        You will be redirected to Safepay's secure checkout to enter your VISA or Mastercard details.
+                  <View style={s.card}>
+                    <View style={{ flexDirection: "row", gap: space.md, alignItems: "flex-start" }}>
+                      <Ionicons name="shield-checkmark" size={22} color={color.success} />
+                      <Text style={[t.body, { flex: 1 }]}>
+                        You'll go to Safepay's secure checkout to enter your Visa or Mastercard details.
                       </Text>
                     </View>
-                    <Text style={s.amountNote}>
-                      Your card details are entered on Safepay's page — never shared with CureSense.
+                    <Text style={t.caption}>
+                      You enter your card details on Safepay's page. CureSense never sees them.
                     </Text>
                   </View>
                 )
               ) : wallet ? (
                 <View style={s.card}>
-                  <Text style={s.stepTitle}>1. Send {formatPKR(payment.amount)} from your {METHOD_LABEL[method]} app to:</Text>
+                  <Text style={t.bodyStrong}>1. Send {formatPKR(payment.amount)} from your {METHOD_LABEL[method]} app to:</Text>
                   <View style={s.accountBox}>
-                    <Text style={s.accountNumber}>{wallet.account_number}</Text>
-                    <Text style={s.accountTitle}>{wallet.account_title}</Text>
+                    <Text style={s.accountNumber} selectable>{wallet.account_number}</Text>
+                    <Text style={t.label}>{wallet.account_title}</Text>
                   </View>
-                  <Text style={s.stepTitle}>2. Enter the transaction ID from the confirmation SMS:</Text>
-                  <Field label="Transaction ID (TID)">
-                    <TextInput style={s.input} value={tid} onChangeText={(v) => setTid(v.replace(/\s/g, ""))}
-                      placeholder="e.g. 31234567890" placeholderTextColor="rgba(255,255,255,0.3)" autoCapitalize="characters" maxLength={20} />
-                  </Field>
-                  <Field label="Mobile number you paid from">
-                    <TextInput style={s.input} value={payerNumber} onChangeText={setPayerNumber}
-                      placeholder="03001234567" placeholderTextColor="rgba(255,255,255,0.3)" keyboardType="phone-pad" maxLength={13} />
-                  </Field>
-                  <Text style={s.amountNote}>An admin will match this transaction before confirming your appointment.</Text>
+                  <Text style={t.bodyStrong}>2. Enter the transaction ID from the confirmation SMS:</Text>
+                  <TextField label="Transaction ID (TID)" value={tid} onChangeText={(v) => setTid(v.replace(/\s/g, ""))}
+                    placeholder="For example 31234567890" autoCapitalize="characters" maxLength={20} />
+                  <TextField label="Mobile number you paid from" value={payerNumber} onChangeText={setPayerNumber}
+                    placeholder="03001234567" keyboardType="phone-pad" maxLength={13} />
+                  <Text style={t.caption}>An admin will match this transaction before confirming your appointment.</Text>
                 </View>
               ) : (
                 <View style={s.card}>
-                  <Text style={s.successText}>{METHOD_LABEL[method]} is not available right now. Please pay by card.</Text>
+                  <Text style={t.body}>{METHOD_LABEL[method]} is not available right now. Please pay by card.</Text>
                 </View>
               )}
 
-              {error ? <Text style={s.error}>{error}</Text> : null}
+              {error ? <Notice tone="danger">{error}</Notice> : null}
 
-              {/* Show pay button unless we are in the Safepay pending/waiting state */}
               {!safepayPending && (method === "card" || wallet) && (
-                <TouchableOpacity
-                  style={[s.primaryBtn, submitting && { opacity: 0.6 }]}
+                <Button
+                  icon="lock-closed"
+                  loading={submitting}
                   onPress={method === "card" && !accounts?.card.sandbox ? submitSafepay : submit}
-                  disabled={submitting}
-                >
-                  {submitting ? (
-                    <ActivityIndicator color="#fff" />
-                  ) : (
-                    <>
-                      <Ionicons name="lock-closed" size={16} color="#fff" />
-                      <Text style={s.primaryText}>
-                        {method === "card"
-                          ? accounts?.card.sandbox
-                            ? `Pay ${formatPKR(payment.amount)}`
-                            : `Pay ${formatPKR(payment.amount)} via Safepay`
-                          : "Submit payment details"}
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
+                  label={
+                    method === "card"
+                      ? accounts?.card.sandbox
+                        ? `Pay ${formatPKR(payment.amount)}`
+                        : `Pay ${formatPKR(payment.amount)} with Safepay`
+                      : "Submit payment details"
+                  }
+                />
               )}
             </>
           )}
         </ScrollView>
       </KeyboardAvoidingView>
-    </LinearGradient>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={s.fieldLabel}>{label}</Text>
-      {children}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingBottom: 12 },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.08)", alignItems: "center", justifyContent: "center" },
-  headerTitle: { color: "#fff", fontSize: 18, fontWeight: "800" },
-  headerSub: { color: "rgba(255,255,255,0.5)", fontSize: 12, marginTop: 2 },
-  container: { padding: 16, gap: 14 },
-  card: { backgroundColor: "rgba(255,255,255,0.06)", borderRadius: 16, padding: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", gap: 12 },
-  amountLabel: { color: "rgba(255,255,255,0.55)", fontSize: 13, fontWeight: "600" },
-  amount: { color: "#fff", fontSize: 34, fontWeight: "800" },
-  amountNote: { color: "rgba(255,255,255,0.45)", fontSize: 12, textAlign: "center" },
-  tabs: { flexDirection: "row", gap: 8 },
-  tab: { flex: 1, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)", backgroundColor: "rgba(255,255,255,0.04)" },
-  tabActive: { backgroundColor: "rgba(37,99,235,0.35)", borderColor: "rgba(37,99,235,0.8)" },
-  tabText: { color: "rgba(255,255,255,0.55)", fontWeight: "700", fontSize: 13 },
-  tabTextActive: { color: "#fff" },
-  sandbox: { backgroundColor: "rgba(251,191,36,0.08)", borderColor: "rgba(251,191,36,0.3)", borderWidth: 1, borderRadius: 12, padding: 12, gap: 4 },
-  sandboxTitle: { color: "#FCD34D", fontWeight: "800", fontSize: 12 },
-  sandboxText: { color: "rgba(255,255,255,0.55)", fontSize: 12, fontWeight: "400" },
-  testCard: { color: "#93C5FD", fontSize: 13, fontWeight: "700", paddingVertical: 3 },
-  fieldLabel: { color: "rgba(255,255,255,0.6)", fontSize: 12, fontWeight: "700" },
-  input: { borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", backgroundColor: "rgba(255,255,255,0.05)", color: "#fff", paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
-  stepTitle: { color: "rgba(255,255,255,0.8)", fontSize: 13, fontWeight: "600" },
-  accountBox: { backgroundColor: "rgba(37,99,235,0.15)", borderRadius: 12, padding: 14, alignItems: "center" },
-  accountNumber: { color: "#fff", fontSize: 22, fontWeight: "800", letterSpacing: 1 },
-  accountTitle: { color: "rgba(255,255,255,0.6)", fontSize: 13, marginTop: 2 },
-  warn: { flexDirection: "row", gap: 8, alignItems: "flex-start", backgroundColor: "rgba(248,113,113,0.08)", borderColor: "rgba(248,113,113,0.3)", borderWidth: 1, borderRadius: 12, padding: 12 },
-  warnText: { color: "#FCA5A5", fontSize: 13, flex: 1 },
-  error: { color: "#F87171", fontSize: 13, textAlign: "center" },
-  primaryBtn: { flexDirection: "row", gap: 8, backgroundColor: "#2563EB", borderRadius: 14, paddingVertical: 14, alignItems: "center", justifyContent: "center" },
-  primaryText: { color: "#fff", fontWeight: "800", fontSize: 15 },
-  successTitle: { color: "#fff", fontSize: 20, fontWeight: "800" },
-  successText: { color: "rgba(255,255,255,0.7)", fontSize: 14, lineHeight: 20, textAlign: "center" },
+  screen: { flex: 1, backgroundColor: color.bg },
+  column: { width: "100%", maxWidth: layout.maxWidth, alignSelf: "center" },
+  container: { width: "100%", maxWidth: layout.maxWidth, alignSelf: "center", paddingHorizontal: layout.gutter, gap: space.lg },
+  card: {
+    backgroundColor: color.surface, borderRadius: radius.lg, padding: space.lg,
+    borderWidth: 1, borderColor: color.line, gap: space.md,
+  },
+  bigIcon: { width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center" },
+  amount: { fontFamily: font.bold, fontSize: 34, lineHeight: 40, color: color.navy },
+  holdRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  tabs: { flexDirection: "row", gap: space.sm },
+  tab: {
+    flex: 1, minHeight: layout.tapTarget, alignItems: "center", justifyContent: "center",
+    borderRadius: radius.md, borderWidth: 1, borderColor: color.lineStrong, backgroundColor: color.surface,
+  },
+  tabActive: { backgroundColor: color.navy, borderColor: color.navy },
+  sandbox: {
+    backgroundColor: color.warningSoft, borderColor: color.warning, borderWidth: 1,
+    borderRadius: radius.md, padding: space.md, gap: space.xs,
+  },
+  testCard: { minHeight: layout.tapTarget, justifyContent: "center" },
+  accountBox: { backgroundColor: color.primarySoft, borderRadius: radius.md, padding: space.lg, alignItems: "center", gap: 2 },
+  accountNumber: { fontFamily: font.bold, fontSize: 22, color: color.navy, letterSpacing: 1 },
 });

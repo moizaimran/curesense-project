@@ -1,4 +1,3 @@
-import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { bodyMapStore } from "@/utils/bodyMapStore";
 import { useState } from "react";
@@ -9,24 +8,20 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-// ── Design tokens (matches landing page) ────────────────────────────────────
-const C = {
-  navy: "#070B1F",
-  navyMid: "#0B1437",
-  navyDeep: "#0F2060",
-  blue: "#2563EB",
-  blueLight: "#60A5FA",
-  violet: "#8B5CF6",
-  white: "#FFFFFF",
-  faint: "rgba(255,255,255,0.06)",
-  faintBorder: "rgba(255,255,255,0.10)",
-  muted: "rgba(255,255,255,0.55)",
-  mutedMore: "rgba(255,255,255,0.35)",
-};
+import { Button } from "@/components/ui";
+import { color, font, layout, radius, space, type as t } from "@/constants/theme";
+
+// The diagram's hotspots are laid out on a 340 x 510 canvas; on narrow phones
+// the whole canvas is scaled down so nothing is cut off.
+const MAP_W = 340;
+const MAP_H = 510;
 
 type ViewMode = "front" | "back";
 
@@ -39,6 +34,8 @@ type OtherProblems = {
 };
 
 export default function BodyMapScreen() {
+  const { width: screenW } = useWindowDimensions();
+  const mapScale = Math.min(1, (Math.min(screenW, layout.maxWidth) - layout.gutter * 2 - 2) / MAP_W);
   const [view, setView] = useState<ViewMode>("front");
   const [selectedPart, setSelectedPart] = useState<string | null>(null);
   const [selectedProblems, setSelectedProblems] = useState<SelectedProblems>(
@@ -426,65 +423,45 @@ export default function BodyMapScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
-      <LinearGradient
-        colors={[C.navy, C.navyDeep, "#16247A"]}
-        start={{ x: 0.1, y: 0 }}
-        end={{ x: 0.9, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-
+    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+      <StatusBar style="dark" />
       <View style={styles.header}>
         <Pressable
           onPress={() => router.back()}
           style={styles.backButtonContainer}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
         >
-          <Text style={styles.backButton}>‹</Text>
+          <Ionicons name="chevron-back" size={26} color={color.navy} />
         </Pressable>
-        <View>
-          <Text style={styles.title}>Body Map</Text>
-          <Text style={styles.subtitle}>
-            Select all areas where you have a problem
-          </Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title} accessibilityRole="header">Where does it hurt?</Text>
+          <Text style={styles.subtitle}>Tap each area where you have a problem.</Text>
         </View>
       </View>
 
-      <View style={styles.viewButtons}>
-        <Pressable
-          style={[
-            styles.viewButton,
-            view === "front" && styles.activeViewButton,
-          ]}
-          onPress={() => changeView("front")}
-        >
-          <Text
-            style={[styles.viewText, view === "front" && styles.activeViewText]}
+      <View style={styles.viewButtons} accessibilityRole="tablist">
+        {(["front", "back"] as const).map((v) => (
+          <Pressable
+            key={v}
+            style={[styles.viewButton, view === v && styles.activeViewButton]}
+            onPress={() => changeView(v)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: view === v }}
           >
-            Front
-          </Text>
-        </Pressable>
-
-        <Pressable
-          style={[
-            styles.viewButton,
-            view === "back" && styles.activeViewButton,
-          ]}
-          onPress={() => changeView("back")}
-        >
-          <Text
-            style={[styles.viewText, view === "back" && styles.activeViewText]}
-          >
-            Back
-          </Text>
-        </Pressable>
+            <Text style={[styles.viewText, view === v && styles.activeViewText]}>
+              {v === "front" ? "Front" : "Back"}
+            </Text>
+          </Pressable>
+        ))}
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
-        <View style={styles.bodyContainer}>
-          <View style={styles.bodyMapLayer}>
+        <View style={[styles.bodyContainer, { height: MAP_H * mapScale + 16 }]}>
+          <View style={[styles.bodyMapLayer, { transform: [{ scale: mapScale }], marginTop: -(MAP_H * (1 - mapScale)) / 2 }]}>
             <Image
               source={
                 view === "front"
@@ -787,8 +764,8 @@ export default function BodyMapScreen() {
           <View style={styles.problemContainer}>
             <Text style={styles.selectedLabel}>Selected area</Text>
             <Text style={styles.selectedPart}>{selectedPart}</Text>
-            <Text style={styles.sectionTitle}>Possible problems</Text>
-            <Text style={styles.sectionSubtitle}>Select all that apply</Text>
+            <Text style={styles.sectionTitle}>What do you feel there?</Text>
+            <Text style={styles.sectionSubtitle}>Choose all that apply.</Text>
 
             <View style={styles.problemList}>
               {(problems[selectedPart] || []).map((problem) => {
@@ -798,6 +775,8 @@ export default function BodyMapScreen() {
                 return (
                   <Pressable
                     key={problem}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: isSelected }}
                     style={[
                       styles.problemButton,
                       isSelected && styles.selectedProblemButton,
@@ -818,7 +797,7 @@ export default function BodyMapScreen() {
               })}
             </View>
 
-            <Text style={styles.sectionTitle}>Other</Text>
+            <Text style={styles.sectionTitle}>Anything else</Text>
             <Text style={styles.sectionSubtitle}>
               Describe anything else you are experiencing.
             </Text>
@@ -827,22 +806,14 @@ export default function BodyMapScreen() {
               style={styles.otherInput}
               value={otherProblems[selectedPart] || ""}
               onChangeText={updateOtherProblem}
-              placeholder="Describe your problem..."
-              placeholderTextColor={C.mutedMore}
+              placeholder="For example: a burning feeling when I swallow"
+              placeholderTextColor={color.faint}
+              accessibilityLabel={`Describe anything else about your ${selectedPart}`}
               multiline
               textAlignVertical="top"
             />
 
-            <Pressable onPress={continueToInterview}>
-              <LinearGradient
-                colors={[C.blue, C.violet]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.continueButton}
-              >
-                <Text style={styles.continueText}>Continue</Text>
-              </LinearGradient>
-            </Pressable>
+            <Button label="Continue to consultation" onPress={continueToInterview} style={{ minHeight: 52 }} />
           </View>
         )}
       </ScrollView>
@@ -851,55 +822,55 @@ export default function BodyMapScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: C.navy },
+  container: { flex: 1, backgroundColor: color.bg },
 
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 10,
-    backgroundColor: "transparent",
-    borderBottomWidth: 1,
-    borderBottomColor: C.faintBorder,
+    gap: space.xs,
+    paddingHorizontal: space.sm,
+    paddingTop: space.sm,
+    paddingBottom: space.sm,
   },
-  backButtonContainer: { width: 40, height: 40, justifyContent: "center" },
-  backButton: { fontSize: 38, lineHeight: 38, color: C.blueLight },
-  title: { fontSize: 22, fontWeight: "700", color: C.white },
-  subtitle: { fontSize: 13, color: C.muted, marginTop: 3 },
+  backButtonContainer: { width: layout.tapTarget, height: layout.tapTarget, justifyContent: "center", alignItems: "center" },
+  title: { ...t.title },
+  subtitle: { ...t.body, color: color.muted },
 
   viewButtons: {
     flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "transparent",
-    paddingVertical: 12,
+    gap: space.sm,
+    paddingHorizontal: layout.gutter,
+    paddingVertical: space.sm,
+    width: "100%",
+    maxWidth: layout.maxWidth,
+    alignSelf: "center",
   },
   viewButton: {
-    width: 155,
+    flex: 1,
     alignItems: "center",
-    paddingVertical: 12,
-    borderRadius: 28,
-    backgroundColor: C.faint,
+    justifyContent: "center",
+    minHeight: 44,
+    borderRadius: radius.md,
+    backgroundColor: color.surface,
     borderWidth: 1,
-    borderColor: C.faintBorder,
-    marginHorizontal: 5,
+    borderColor: color.lineStrong,
   },
-  activeViewButton: { backgroundColor: C.blue, borderColor: C.blue },
-  viewText: { fontSize: 16, fontWeight: "600", color: C.muted },
-  activeViewText: { color: C.white },
+  activeViewButton: { backgroundColor: color.navy, borderColor: color.navy },
+  viewText: { ...t.bodyStrong, color: color.inkSoft },
+  activeViewText: { color: color.onPrimary },
 
   scrollContent: { paddingBottom: 40 },
 
   bodyContainer: {
     width: "100%",
     alignItems: "center",
-    backgroundColor: "transparent",
+    backgroundColor: color.surface,
     paddingTop: 8,
     paddingBottom: 8,
+    overflow: "hidden",
   },
 
-  bodyMapLayer: { width: 340, height: 510, position: "relative" },
+  bodyMapLayer: { width: MAP_W, height: MAP_H, position: "relative" },
   bodyImage: {
     position: "absolute",
     width: "100%",
@@ -910,20 +881,20 @@ const styles = StyleSheet.create({
 
   region: {
     position: "absolute",
-    backgroundColor: "rgba(96, 165, 250, 0.18)",
+    backgroundColor: "rgba(37, 99, 166, 0.10)",
     borderWidth: 1.5,
-    borderColor: "rgba(96, 165, 250, 0.45)",
+    borderColor: "rgba(37, 99, 166, 0.45)",
     borderRadius: 8,
     zIndex: 20,
   },
   activeRegion: {
-    backgroundColor: "rgba(139, 92, 246, 0.42)",
-    borderColor: C.violet,
+    backgroundColor: "rgba(18, 59, 99, 0.40)",
+    borderColor: color.navy,
     borderWidth: 2,
   },
   savedRegion: {
-    backgroundColor: "rgba(37, 99, 235, 0.32)",
-    borderColor: C.blue,
+    backgroundColor: "rgba(37, 99, 166, 0.32)",
+    borderColor: color.primary,
     borderWidth: 2,
   },
 
@@ -1275,59 +1246,41 @@ const styles = StyleSheet.create({
 
   // ===================== SYMPTOM PANEL =====================
   problemContainer: {
-    backgroundColor: "transparent",
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    paddingBottom: 30,
-    borderTopWidth: 1,
-    borderTopColor: C.faintBorder,
+    width: "100%",
+    maxWidth: layout.maxWidth,
+    alignSelf: "center",
+    paddingHorizontal: layout.gutter,
+    paddingTop: space.xl,
+    paddingBottom: space.xxl,
   },
-  selectedLabel: { fontSize: 12, color: C.muted },
-  selectedPart: {
-    fontSize: 21,
-    fontWeight: "700",
-    color: C.blueLight,
-    marginTop: 3,
-    marginBottom: 20,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: C.white,
-    marginBottom: 5,
-  },
-  sectionSubtitle: { fontSize: 13, color: C.muted, marginBottom: 15 },
-  problemList: { flexDirection: "row", flexWrap: "wrap", marginBottom: 20 },
+  selectedLabel: { ...t.label },
+  selectedPart: { ...t.title, marginTop: 2, marginBottom: space.lg },
+  sectionTitle: { ...t.heading, color: color.navy, marginBottom: 2 },
+  sectionSubtitle: { ...t.caption, marginBottom: space.md },
+  problemList: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginBottom: space.xl },
   problemButton: {
-    paddingHorizontal: 15,
-    paddingVertical: 11,
-    borderRadius: 22,
-    backgroundColor: C.faint,
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: space.lg,
+    borderRadius: radius.pill,
+    backgroundColor: color.surface,
     borderWidth: 1,
-    borderColor: C.faintBorder,
-    marginRight: 8,
-    marginBottom: 10,
+    borderColor: color.lineStrong,
   },
-  selectedProblemButton: { backgroundColor: C.blue, borderColor: C.blue },
-  problemText: { fontSize: 14, color: C.muted },
-  selectedProblemText: { color: C.white, fontWeight: "600" },
+  selectedProblemButton: { backgroundColor: color.navy, borderColor: color.navy },
+  problemText: { ...t.body, color: color.ink },
+  selectedProblemText: { color: color.onPrimary, fontFamily: font.semibold },
   otherInput: {
     minHeight: 100,
     borderWidth: 1,
-    borderColor: C.faintBorder,
-    borderRadius: 14,
-    paddingHorizontal: 15,
-    paddingVertical: 13,
-    fontSize: 15,
-    color: C.white,
-    marginBottom: 20,
-    backgroundColor: C.faint,
+    borderColor: color.lineStrong,
+    borderRadius: radius.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.md,
+    fontFamily: font.regular,
+    fontSize: 16,
+    color: color.ink,
+    marginBottom: space.xl,
+    backgroundColor: color.surface,
   },
-  continueButton: {
-    height: 52,
-    borderRadius: 26,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  continueText: { color: C.white, fontSize: 16, fontWeight: "700" },
 });

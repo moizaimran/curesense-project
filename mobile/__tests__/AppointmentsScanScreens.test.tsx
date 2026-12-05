@@ -53,7 +53,7 @@ describe('Appointments screen filters', () => {
     await fireEvent.changeText(search, 'cardio');
     await waitFor(() => expect(getAllByText(/CureSense Clinic/)).toHaveLength(1), { timeout: 2000 });
     expect(getByText('1 of 3 appointments match')).toBeTruthy();
-    expect(getByText(/Cardiology · CureSense/)).toBeTruthy();
+    expect(getByText(/Cardiology, CureSense/)).toBeTruthy();
   });
 
   test('time-of-day filter from the panel, with a removable chip', async () => {
@@ -113,10 +113,18 @@ describe('Scan screen filters', () => {
     expect(queryByText('chest-xray.png')).toBeNull();
   });
 
-  test('delete asks to confirm (works on web) and calls the API', async () => {
+  // Rows no longer carry a bin: removing happens inside the scan's result
+  const openAndRemove = async (r: Awaited<ReturnType<typeof render>>) => {
+    await act(async () => { fireEvent.press((await r.findAllByLabelText(/^blood-report\.png/))[0]); });
+    await act(async () => { fireEvent.press(await r.findByLabelText('Remove from history')); });
+  };
+
+  test('remove (from the result) asks to confirm and calls the API', async () => {
     mockConfirm.mockResolvedValue(true);
-    const { findAllByLabelText, queryByText } = await render(<ScanScreen />);
-    await act(async () => { fireEvent.press((await findAllByLabelText('Remove scan'))[0]); });
+    const r = await render(<ScanScreen />);
+    const { queryByText } = r;
+    expect(r.queryAllByLabelText('Remove scan')).toHaveLength(0);
+    await openAndRemove(r);
     await waitFor(() => expect(mockConfirm).toHaveBeenCalledWith('Remove scan?', expect.any(String), 'Remove'));
     await waitFor(() => expect((fetch as jest.Mock).mock.calls.some((c) => String(c[0]).includes('/delete'))).toBe(true));
     expect(queryByText('blood-report.png')).toBeNull();
@@ -124,10 +132,32 @@ describe('Scan screen filters', () => {
 
   test('cancelled confirm keeps the scan', async () => {
     mockConfirm.mockResolvedValue(false);
-    const { findAllByLabelText, getByText } = await render(<ScanScreen />);
-    await act(async () => { fireEvent.press((await findAllByLabelText('Remove scan'))[0]); });
+    const r = await render(<ScanScreen />);
+    await openAndRemove(r);
     await waitFor(() => expect(mockConfirm).toHaveBeenCalled());
-    expect(getByText('blood-report.png')).toBeTruthy();
+    expect(r.getAllByText('blood-report.png').length).toBeGreaterThan(0);
     expect((fetch as jest.Mock).mock.calls.some((c) => String(c[0]).includes('/delete'))).toBe(false);
+  });
+});
+
+describe('Scan history paging', () => {
+  test('loads older scans 20 at a time when the list reaches its end', async () => {
+    const page1 = Array.from({ length: 20 }, (_, i) => scan(`new-${i}`, 'pdf', 'complete', `2026-11-${String(28 - Math.floor(i / 2)).padStart(2, '0')}T04:00:00Z`));
+    const page2 = [scan('oldest', 'xray', 'complete', '2026-10-01T04:00:00Z')];
+    (global as any).fetch = jest.fn((url: string) => ok(String(url).includes('before=') ? page2 : page1));
+
+    const r = await render(<ScanScreen />);
+    await r.findByText('new-0.png');
+    expect((fetch as jest.Mock).mock.calls[0][0]).toBe('http://api/api/images?limit=20');
+
+    const reachEnd = () => act(async () => { fireEvent(r.getByTestId('scan-history'), 'onEndReached'); });
+    await reachEnd();
+    await waitFor(() => expect((fetch as jest.Mock).mock.calls.some((c) => String(c[0]) === 'http://api/api/images?limit=20&before=new-19')).toBe(true));
+    expect(r.getByLabelText('All, 21')).toBeTruthy();
+
+    // A short page means there's nothing older: no further requests
+    const calls = (fetch as jest.Mock).mock.calls.length;
+    await reachEnd();
+    expect((fetch as jest.Mock).mock.calls.length).toBe(calls);
   });
 });

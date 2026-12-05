@@ -16,7 +16,7 @@ describe('ScaleInput — rendering', () => {
 
   test('submit button shows current value', async () => {
     const { getByText } = await render(<ScaleInput onSubmit={jest.fn()} />);
-    expect(getByText('Submit — 5/10')).toBeTruthy();
+    expect(getByText('Send 5 out of 10')).toBeTruthy();
   });
 
   test('renders all 10 tick marks', async () => {
@@ -31,7 +31,7 @@ describe('ScaleInput — submission', () => {
   test('pressing Submit calls onSubmit("5 out of 10") for default value', async () => {
     const onSubmit = jest.fn();
     const { getByText } = await render(<ScaleInput onSubmit={onSubmit} />);
-    await fireEvent.press(getByText('Submit — 5/10'));
+    await fireEvent.press(getByText('Send 5 out of 10'));
     expect(onSubmit).toHaveBeenCalledWith('5 out of 10');
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
@@ -39,7 +39,7 @@ describe('ScaleInput — submission', () => {
   test('disabled prop prevents submission', async () => {
     const onSubmit = jest.fn();
     const { getByText } = await render(<ScaleInput onSubmit={onSubmit} disabled />);
-    await fireEvent.press(getByText('Submit — 5/10'));
+    await fireEvent.press(getByText('Send 5 out of 10'));
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });
@@ -53,7 +53,7 @@ describe('ScaleInput — slider interaction', () => {
     await fireEvent(slider, 'valueChange', 8);
     expect(getAllByText('8').length).toBeGreaterThanOrEqual(1);
     expect(getByText('Very severe')).toBeTruthy();
-    expect(getByText('Submit — 8/10')).toBeTruthy();
+    expect(getByText('Send 8 out of 10')).toBeTruthy();
   });
 
   test('after slider change, onSubmit receives updated value', async () => {
@@ -61,7 +61,7 @@ describe('ScaleInput — slider interaction', () => {
     const { getByTestId, getByText } = await render(<ScaleInput onSubmit={onSubmit} />);
     const slider = getByTestId('pain-slider');
     await fireEvent(slider, 'valueChange', 3);
-    await fireEvent.press(getByText('Submit — 3/10'));
+    await fireEvent.press(getByText('Send 3 out of 10'));
     expect(onSubmit).toHaveBeenCalledWith('3 out of 10');
   });
 });

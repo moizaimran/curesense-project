@@ -1,104 +1,127 @@
-import {
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import { useState } from 'react';
+// Pick several items from a long list (conditions, allergies). The field shows
+// what's chosen as removable chips; tapping it opens a searchable sheet.
+import { Ionicons } from "@expo/vector-icons";
+import { useState } from "react";
+import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { color, font, layout, radius, space, type } from "@/constants/theme";
 
 interface Props {
-  label:       string;
-  options:     string[];
-  selected:    string[];
-  onChange:    (v: string[]) => void;
+  label: string;
+  options: string[];
+  selected: string[];
+  onChange: (v: string[]) => void;
   placeholder?: string;
 }
 
 export function MultiSelect({ label, options, selected, onChange, placeholder }: Props) {
-  const [open,   setOpen]   = useState(false);
-  const [search, setSearch] = useState('');
+  const insets = useSafeAreaInsets();
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
 
-  const filtered = options.filter(o => o.toLowerCase().includes(search.toLowerCase()));
+  const filtered = options.filter((o) => o.toLowerCase().includes(search.toLowerCase()));
 
   function toggle(item: string) {
-    onChange(selected.includes(item) ? selected.filter(s => s !== item) : [...selected, item]);
+    onChange(selected.includes(item) ? selected.filter((s) => s !== item) : [...selected, item]);
   }
 
   function remove(item: string) {
-    onChange(selected.filter(s => s !== item));
+    onChange(selected.filter((s) => s !== item));
+  }
+
+  function close() {
+    setOpen(false);
+    setSearch("");
   }
 
   return (
-    <View style={s.wrap}>
-      <Text style={s.label}>{label}</Text>
+    <View style={{ gap: 6 }}>
+      <Text style={[type.label, { color: color.inkSoft }]}>{label}</Text>
 
-      {/* Trigger — chips live inside the box */}
-      <TouchableOpacity style={s.trigger} onPress={() => setOpen(true)} activeOpacity={0.8}>
-        <View style={s.triggerInner}>
+      <Pressable
+        style={({ pressed }) => [s.trigger, pressed && { borderColor: color.primary }]}
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`${label}: ${selected.length ? selected.join(", ") : "none selected"}`}
+        accessibilityHint="Opens a list to choose from"
+      >
+        <View style={{ flex: 1 }}>
           {selected.length === 0 ? (
-            <Text style={s.triggerPlaceholder}>{placeholder ?? 'Select…'}</Text>
+            <Text style={[type.body, { color: color.faint }]}>{placeholder ?? "Choose…"}</Text>
           ) : (
             <View style={s.chips}>
-              {selected.map(item => (
+              {selected.map((item) => (
                 <View key={item} style={s.chip}>
                   <Text style={s.chipText} numberOfLines={1}>{item}</Text>
-                  <TouchableOpacity
-                    onPress={(e) => { e.stopPropagation?.(); remove(item); }}
-                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  <Pressable
+                    onPress={() => remove(item)}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${item}`}
                   >
-                    <Text style={s.chipX}>×</Text>
-                  </TouchableOpacity>
+                    <Ionicons name="close" size={16} color={color.navy} />
+                  </Pressable>
                 </View>
               ))}
             </View>
           )}
         </View>
-        <Text style={s.chevron}>▾</Text>
-      </TouchableOpacity>
+        <Ionicons name="chevron-down" size={20} color={color.muted} />
+      </Pressable>
 
-      {/* Modal */}
-      <Modal visible={open} animationType="slide" transparent>
-        <View style={s.overlay}>
-          <View style={s.sheet}>
-            {/* Header */}
-            <View style={s.sheetHeader}>
-              <Text style={s.sheetTitle}>{label}</Text>
-              <TouchableOpacity onPress={() => { setOpen(false); setSearch(''); }}>
-                <Text style={s.sheetDone}>Done</Text>
-              </TouchableOpacity>
-            </View>
+      <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
+        <View style={[s.sheet, { paddingBottom: insets.bottom }]}>
+          <View style={s.sheetHeader}>
+            <Text style={[type.title, { flex: 1 }]} accessibilityRole="header">{label}</Text>
+            <Pressable onPress={close} style={s.done} accessibilityRole="button">
+              <Text style={[type.bodyStrong, { color: color.primary }]}>
+                Done{selected.length ? ` (${selected.length})` : ""}
+              </Text>
+            </Pressable>
+          </View>
 
-            {/* Search */}
+          <View style={s.search}>
+            <Ionicons name="search" size={20} color={color.faint} />
             <TextInput
-              style={s.search}
-              placeholder="Search…"
-              placeholderTextColor="#94A3B8"
+              style={s.searchInput}
+              placeholder="Search"
+              placeholderTextColor={color.faint}
               value={search}
               onChangeText={setSearch}
               autoCorrect={false}
+              accessibilityLabel={`Search ${label.toLowerCase()}`}
             />
-
-            {/* Options */}
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {filtered.map(item => {
-                const checked = selected.includes(item);
-                return (
-                  <TouchableOpacity key={item} style={s.option} onPress={() => toggle(item)} activeOpacity={0.7}>
-                    <View style={[s.checkbox, checked && s.checkboxActive]}>
-                      {checked && <Text style={s.checkMark}>✓</Text>}
-                    </View>
-                    <Text style={s.optionText}>{item}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-              {filtered.length === 0 && (
-                <Text style={s.noResults}>No results for "{search}"</Text>
-              )}
-            </ScrollView>
           </View>
+
+          <FlatList
+            data={filtered}
+            keyExtractor={(item) => item}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingHorizontal: layout.gutter }}
+            ItemSeparatorComponent={() => <View style={s.sep} />}
+            renderItem={({ item }) => {
+              const checked = selected.includes(item);
+              return (
+                <Pressable
+                  style={({ pressed }) => [s.option, pressed && { backgroundColor: color.primarySoft }]}
+                  onPress={() => toggle(item)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked }}
+                >
+                  <View style={[s.checkbox, checked && s.checkboxOn]}>
+                    {checked && <Ionicons name="checkmark" size={16} color={color.onPrimary} />}
+                  </View>
+                  <Text style={[type.body, { flex: 1 }]}>{item}</Text>
+                </Pressable>
+              );
+            }}
+            ListEmptyComponent={
+              <Text style={[type.body, { color: color.muted, textAlign: "center", marginTop: space.xl }]}>
+                Nothing matches "{search}"
+              </Text>
+            }
+          />
         </View>
       </Modal>
     </View>
@@ -106,33 +129,67 @@ export function MultiSelect({ label, options, selected, onChange, placeholder }:
 }
 
 const s = StyleSheet.create({
-  wrap:    { marginBottom: 16 },
-  label:   { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '600', marginBottom: 8 },
+  trigger: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    minHeight: 52,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
+  },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.xs,
+    maxWidth: "100%",
+    paddingVertical: 6,
+    paddingLeft: space.md,
+    paddingRight: space.sm,
+    borderRadius: radius.pill,
+    backgroundColor: color.primaryTint,
+  },
+  chipText: { fontFamily: font.semibold, fontSize: 14, color: color.navy, flexShrink: 1 },
 
-  trigger:           { flexDirection: 'row', alignItems: 'flex-start', backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, minHeight: 50 },
-  triggerInner:      { flex: 1, marginRight: 8 },
-  triggerPlaceholder:{ color: 'rgba(255,255,255,0.30)', fontSize: 15, paddingTop: 2 },
-  chevron:           { color: 'rgba(255,255,255,0.40)', fontSize: 16, paddingTop: 2 },
-
-  chips:   { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip:    { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1D4ED8', borderRadius: 6, paddingVertical: 4, paddingHorizontal: 10, gap: 5, maxWidth: 200 },
-  chipText:{ color: '#FFFFFF', fontSize: 12, fontWeight: '600', flexShrink: 1 },
-  chipX:   { color: 'rgba(255,255,255,0.80)', fontSize: 15, lineHeight: 17 },
-
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
-  sheet:   { backgroundColor: '#0F172A', borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '75%', paddingBottom: 32 },
-
-  sheetHeader:{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.08)' },
-  sheetTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '700' },
-  sheetDone:  { color: '#2563EB', fontSize: 16, fontWeight: '700' },
-
-  search: { margin: 12, backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 14, color: '#FFFFFF', fontSize: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
-
-  option:       { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, paddingHorizontal: 20, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.05)', gap: 14 },
-  checkbox:     { width: 22, height: 22, borderRadius: 6, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.30)', alignItems: 'center', justifyContent: 'center' },
-  checkboxActive:{ backgroundColor: '#2563EB', borderColor: '#2563EB' },
-  checkMark:    { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
-  optionText:   { color: '#E2E8F0', fontSize: 15, flex: 1 },
-
-  noResults: { color: '#64748B', fontSize: 14, textAlign: 'center', paddingVertical: 24 },
+  sheet: { flex: 1, backgroundColor: color.bg },
+  sheetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingLeft: layout.gutter,
+    paddingRight: space.sm,
+    paddingVertical: space.md,
+    borderBottomWidth: 1,
+    borderBottomColor: color.line,
+    backgroundColor: color.surface,
+  },
+  done: { minHeight: layout.tapTarget, paddingHorizontal: space.md, justifyContent: "center" },
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    margin: layout.gutter,
+    paddingHorizontal: space.md,
+    minHeight: 48,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.lineStrong,
+    backgroundColor: color.surface,
+  },
+  searchInput: { flex: 1, fontFamily: font.regular, fontSize: 16, color: color.ink, paddingVertical: 10 },
+  option: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 52, paddingHorizontal: space.xs },
+  sep: { height: 1, backgroundColor: color.line },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: color.lineStrong,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkboxOn: { backgroundColor: color.primary, borderColor: color.primary },
 });

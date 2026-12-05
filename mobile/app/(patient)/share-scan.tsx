@@ -1,6 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Crypto from "expo-crypto";
-import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
@@ -11,13 +10,13 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Avatar, Button, EmptyState, Notice, ScreenHeader, StatusText, TextField } from "@/components/ui";
 import { API_URL } from "@/constants/api";
+import { color, layout, radius, space, type as t } from "@/constants/theme";
 import * as Storage from "@/utils/storage";
 
 type Appointment = {
@@ -46,7 +45,7 @@ function doctorName(a: Appointment) {
 }
 
 function fmtDate(d?: string) {
-  return d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "";
+  return d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
 }
 
 // Share one scan with a chosen doctor: it's posted into that consultation's chat
@@ -114,118 +113,103 @@ export default function ShareScanScreen() {
   }
 
   return (
-    <LinearGradient colors={["#050816", "#08112A", "#101B45"]} style={{ flex: 1 }}>
-      <StatusBar style="light" />
+    <View style={[s.screen, { paddingTop: insets.top }]}>
+      <StatusBar style="dark" />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <View style={[s.header, { paddingTop: insets.top + 12 }]}>
-          <TouchableOpacity onPress={() => router.back()} style={s.back} accessibilityLabel="Back" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Ionicons name="chevron-back" size={22} color="#fff" />
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={s.title}>Share scan</Text>
-            <Text style={s.subtitle} numberOfLines={1}>{label || "Choose the doctor to share it with"}</Text>
-          </View>
+        <View style={s.column}>
+          <ScreenHeader title="Share scan" subtitle={label || "Choose the doctor to share it with"} onBack={() => router.back()} />
         </View>
 
-        <ScrollView contentContainerStyle={[s.body, { paddingBottom: insets.bottom + 32 }]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[s.body, { paddingBottom: insets.bottom + space.xxl }]} keyboardShouldPersistTaps="handled">
           <View style={s.info}>
-            <Ionicons name="lock-closed-outline" size={16} color="#93C5FD" />
-            <Text style={s.infoText}>
-              Only the doctor you choose can see this scan. It's posted into your conversation with them, and you can stop sharing at any time.
+            <Ionicons name="lock-closed" size={18} color={color.navy} />
+            <Text style={[t.body, { flex: 1, color: color.inkSoft }]}>
+              Only the doctor you choose can see this scan. It goes into your conversation with them, and you can stop sharing at any time.
             </Text>
           </View>
 
-          <Text style={s.label}>Add a note (optional)</Text>
-          <TextInput
+          <TextField
+            label="Note for your doctor (optional)"
             value={note}
             onChangeText={setNote}
             maxLength={500}
-            placeholder="e.g. This is the X-ray from last week"
-            placeholderTextColor="rgba(255,255,255,0.3)"
-            style={s.input}
+            placeholder="For example: this is the X-ray from last week"
             multiline
           />
 
-          {!!error && <Text style={s.error}>{error}</Text>}
+          {!!error && <Notice tone="danger">{error}</Notice>}
+
+          <Text style={[t.heading, { color: color.navy, marginTop: space.sm }]} accessibilityRole="header">Your doctors</Text>
 
           {loading ? (
-            <ActivityIndicator color="#60A5FA" style={{ marginTop: 30 }} />
+            <ActivityIndicator color={color.primary} style={{ marginTop: 30 }} accessibilityLabel="Loading your doctors" />
           ) : appointments.length === 0 ? (
-            <View style={s.empty}>
-              <Ionicons name="people-outline" size={28} color="rgba(255,255,255,0.25)" />
-              <Text style={s.emptyText}>
-                You don't have a confirmed appointment yet. Once a doctor's appointment is confirmed, you can share scans with them here.
-              </Text>
-            </View>
+            <EmptyState
+              icon="people-outline"
+              title="No confirmed appointments"
+              message="Once a doctor confirms your appointment, you can share scans with them here."
+            />
           ) : (
             appointments.map((a) => {
               const isShared = sharedWith.has(a._id);
+              const when = fmtDate(a.requested_slot?.date);
               return (
                 <View key={a._id} style={s.card}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.doctor}>{doctorName(a)}</Text>
-                    <Text style={s.meta}>
-                      {[a.doctor_id?.specialty, fmtDate(a.requested_slot?.date), a.status === "completed" ? "Completed" : "Confirmed"].filter(Boolean).join(" · ")}
-                    </Text>
+                  <View style={s.cardTop}>
+                    <Avatar name={doctorName(a)} />
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={t.heading} numberOfLines={1}>{doctorName(a)}</Text>
+                      <Text style={t.caption}>
+                        {[a.doctor_id?.specialty, when].filter(Boolean).join(", ")}
+                      </Text>
+                      <StatusText value={a.status} label={a.status === "completed" ? "Completed" : "Confirmed"} />
+                    </View>
+                  </View>
+                  {isShared && (
+                    <View style={s.sharedRow}>
+                      <Ionicons name="checkmark-circle" size={18} color={color.success} />
+                      <Text style={[t.label, { color: color.successText, flex: 1 }]}>Shared with this doctor</Text>
+                    </View>
+                  )}
+                  <View style={s.actions}>
+                    {isShared ? (
+                      <Button compact variant="danger" label="Stop sharing" loading={busy === a._id} onPress={() => unshare(a)} style={{ flex: 1 }} />
+                    ) : (
+                      <Button compact icon="share-social-outline" label="Share" loading={busy === a._id} disabled={busy !== null} onPress={() => share(a)} style={{ flex: 1 }} />
+                    )}
                     {done === a._id && (
-                      <TouchableOpacity onPress={() => router.push({ pathname: "/(patient)/appointment-detail", params: { appointment_id: a._id } } as any)}>
-                        <Text style={s.link}>Shared — open conversation</Text>
-                      </TouchableOpacity>
+                      <Button
+                        compact
+                        variant="secondary"
+                        label="Open conversation"
+                        onPress={() => router.push({ pathname: "/(patient)/appointment-detail", params: { appointment_id: a._id } } as any)}
+                        style={{ flex: 1 }}
+                      />
                     )}
                   </View>
-                  {busy === a._id ? (
-                    <ActivityIndicator color="#60A5FA" />
-                  ) : isShared ? (
-                    <TouchableOpacity style={[s.btn, s.btnStop]} onPress={() => unshare(a)}>
-                      <Text style={s.btnStopText}>Stop sharing</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <TouchableOpacity style={s.btn} onPress={() => share(a)}>
-                      <Ionicons name="share-social-outline" size={15} color="#fff" />
-                      <Text style={s.btnText}>Share</Text>
-                    </TouchableOpacity>
-                  )}
                 </View>
               );
             })
           )}
         </ScrollView>
       </KeyboardAvoidingView>
-    </LinearGradient>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingBottom: 12 },
-  back: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.06)" },
-  title: { color: "#fff", fontSize: 18, fontWeight: "800" },
-  subtitle: { color: "rgba(255,255,255,0.5)", fontSize: 12.5, marginTop: 2 },
-  body: { paddingHorizontal: 16, gap: 12 },
+  screen: { flex: 1, backgroundColor: color.bg },
+  column: { width: "100%", maxWidth: layout.maxWidth, alignSelf: "center" },
+  body: { width: "100%", maxWidth: layout.maxWidth, alignSelf: "center", paddingHorizontal: layout.gutter, gap: space.lg },
   info: {
-    flexDirection: "row", gap: 8, padding: 12, borderRadius: 12,
-    backgroundColor: "rgba(59,130,246,0.10)", borderWidth: 1, borderColor: "rgba(59,130,246,0.25)",
+    flexDirection: "row", gap: space.sm, padding: space.md, borderRadius: radius.md,
+    backgroundColor: color.primarySoft, borderWidth: 1, borderColor: color.primaryLine,
   },
-  infoText: { flex: 1, color: "rgba(255,255,255,0.75)", fontSize: 12.5, lineHeight: 18 },
-  label: { color: "rgba(255,255,255,0.6)", fontSize: 12, fontWeight: "700", marginTop: 4 },
-  input: {
-    minHeight: 60, borderRadius: 12, borderWidth: 1, borderColor: "rgba(255,255,255,0.12)",
-    backgroundColor: "rgba(255,255,255,0.05)", color: "#fff", padding: 12, fontSize: 14, textAlignVertical: "top",
-  },
-  error: { color: "#FCA5A5", fontSize: 12.5 },
-  empty: { alignItems: "center", gap: 10, padding: 24 },
-  emptyText: { color: "rgba(255,255,255,0.5)", fontSize: 13, textAlign: "center", lineHeight: 19 },
   card: {
-    flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)",
+    gap: space.md, padding: space.lg, borderRadius: radius.lg,
+    backgroundColor: color.surface, borderWidth: 1, borderColor: color.line,
   },
-  doctor: { color: "#fff", fontSize: 15, fontWeight: "700" },
-  meta: { color: "rgba(255,255,255,0.5)", fontSize: 12, marginTop: 2 },
-  link: { color: "#60A5FA", fontSize: 12.5, fontWeight: "700", marginTop: 6 },
-  btn: {
-    flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 9, paddingHorizontal: 14,
-    borderRadius: 10, backgroundColor: "#2563EB",
-  },
-  btnText: { color: "#fff", fontSize: 13, fontWeight: "700" },
-  btnStop: { backgroundColor: "rgba(248,113,113,0.12)", borderWidth: 1, borderColor: "rgba(248,113,113,0.35)" },
-  btnStopText: { color: "#FCA5A5", fontSize: 13, fontWeight: "700" },
+  cardTop: { flexDirection: "row", alignItems: "center", gap: space.md },
+  sharedRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  actions: { flexDirection: "row", gap: space.sm },
 });
