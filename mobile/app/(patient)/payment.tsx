@@ -1,8 +1,7 @@
 // =============================================================================
 // Patient checkout — pay the consultation fee in advance.
-//   · Card: confirmed by the payment gateway (sandbox: test cards only)
-//   · EasyPaisa / JazzCash: send the fee to the CureSense admin wallet shown
-//     here, then submit the transaction ID; the admin verifies it on approval.
+//   · Card only (Visa / Mastercard): confirmed by the payment gateway
+//     (sandbox: test cards only). Mobile wallets are not accepted.
 // All fees go to the CureSense admin account, never to the doctor directly.
 // =============================================================================
 import * as Storage from "@/utils/storage";
@@ -28,33 +27,20 @@ import { API_URL } from "@/constants/api";
 import { color, font, layout, radius, space, type as t } from "@/constants/theme";
 import { formatExpiry, formatPKR, groupCardNumber, luhnValid } from "@/utils/payment";
 
-type Method = "card" | "easypaisa" | "jazzcash";
-
 interface Payment {
   required: boolean;
   amount: number;
   currency: string;
   status: string;
-  method: Method | null;
+  method: "card" | null;
   due_by: string | null;
   card_brand?: string;
   card_last4?: string;
-  transaction_id?: string;
-  rejection_reason?: string;
-}
-
-interface WalletAccount {
-  account_title: string;
-  account_number: string;
 }
 
 interface Accounts {
   card: { enabled: boolean; sandbox: boolean };
-  easypaisa: WalletAccount | null;
-  jazzcash: WalletAccount | null;
 }
-
-const METHOD_LABEL: Record<Method, string> = { card: "Card", easypaisa: "EasyPaisa", jazzcash: "JazzCash" };
 
 const TEST_CARDS = [
   { number: "4242 4242 4242 4242", note: "Visa · succeeds" },
@@ -88,7 +74,6 @@ export default function PaymentScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
-  const [method, setMethod] = useState<Method>("card");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<Payment | null>(null);
@@ -100,10 +85,6 @@ export default function PaymentScreen() {
   const [expiry, setExpiry] = useState("");
   const [cvc, setCvc] = useState("");
   const [cardName, setCardName] = useState("");
-
-  // Wallet fields
-  const [tid, setTid] = useState("");
-  const [payerNumber, setPayerNumber] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -120,8 +101,7 @@ export default function PaymentScreen() {
     };
   }, [appointment_id]);
 
-  const wallet = method !== "card" && accounts ? accounts[method] : null;
-  const canPay = payment && ["unpaid", "rejected"].includes(payment.status);
+  const canPay = payment?.status === "unpaid";
 
   function goToAppointment() {
     router.replace({ pathname: "/(patient)/appointment-detail", params: { appointment_id } } as any);
@@ -166,36 +146,25 @@ export default function PaymentScreen() {
 
   async function submit() {
     setError("");
-    if (method === "card") {
-      const digits = cardNumber.replace(/\s/g, "");
-      const [mm, yy] = expiry.split("/");
-      if (!luhnValid(digits)) return setError("Please check the card number.");
-      if (!mm || !yy || Number(mm) < 1 || Number(mm) > 12 || yy.length !== 2) return setError("Enter the expiry as MM/YY.");
-      if (!/^\d{3,4}$/.test(cvc)) return setError("CVC must be 3 or 4 digits.");
-      if (!cardName.trim()) return setError("Enter the name on the card.");
-    } else {
-      if (!/^[A-Za-z0-9]{8,20}$/.test(tid.trim())) return setError("Enter the transaction ID exactly as shown in your SMS.");
-      if (!/^03\d{9}$/.test(payerNumber.replace(/[\s-]/g, ""))) return setError("Enter the mobile number you paid from, e.g. 03001234567.");
-    }
+    const digits = cardNumber.replace(/\s/g, "");
+    const [mm, yy] = expiry.split("/");
+    if (!luhnValid(digits)) return setError("Please check the card number.");
+    if (!mm || !yy || Number(mm) < 1 || Number(mm) > 12 || yy.length !== 2) return setError("Enter the expiry as MM/YY.");
+    if (!/^\d{3,4}$/.test(cvc)) return setError("CVC must be 3 or 4 digits.");
+    if (!cardName.trim()) return setError("Enter the name on the card.");
 
     setSubmitting(true);
     try {
-      const data =
-        method === "card"
-          ? await authedFetch(`/api/appointments/${appointment_id}/payment/card`, {
-              method: "POST",
-              body: JSON.stringify({
-                card_number: cardNumber.replace(/\s/g, ""),
-                exp_month: Number(expiry.split("/")[0]),
-                exp_year: Number(expiry.split("/")[1]),
-                cvc,
-                name_on_card: cardName.trim(),
-              }),
-            })
-          : await authedFetch(`/api/appointments/${appointment_id}/payment/wallet`, {
-              method: "POST",
-              body: JSON.stringify({ method, transaction_id: tid.trim(), payer_number: payerNumber }),
-            });
+      const data = await authedFetch(`/api/appointments/${appointment_id}/payment/card`, {
+        method: "POST",
+        body: JSON.stringify({
+          card_number: digits,
+          exp_month: Number(mm),
+          exp_year: Number(yy),
+          cvc,
+          name_on_card: cardName.trim(),
+        }),
+      });
       // Clear card details from memory as soon as the gateway has answered
       setCardNumber("");
       setCvc("");
@@ -239,9 +208,7 @@ export default function PaymentScreen() {
                 {done.status === "paid" ? "Payment successful" : "Payment submitted"}
               </Text>
               <Text style={[t.body, { color: color.inkSoft, textAlign: "center" }]}>
-                {done.status === "paid"
-                  ? `${formatPKR(done.amount)} paid with ${done.card_brand} ending ${done.card_last4}. An admin will now review and confirm your appointment.`
-                  : `We'll check your ${METHOD_LABEL[done.method as Method]} transaction (${done.transaction_id}) and confirm your appointment once it's verified.`}
+                {`${formatPKR(done.amount)} paid with ${done.card_brand} ending ${done.card_last4}. An admin will now review and confirm your appointment.`}
               </Text>
               <Button label="View appointment" onPress={goToAppointment} style={{ alignSelf: "stretch" }} />
             </View>
@@ -255,9 +222,7 @@ export default function PaymentScreen() {
               <Text style={t.body}>
                 {payment.status === "paid" || payment.status === "verified"
                   ? "This appointment has already been paid."
-                  : payment.status === "submitted"
-                    ? "Your payment has been submitted and is waiting for admin verification."
-                    : "This appointment can no longer be paid. Please book again."}
+                  : "This appointment can no longer be paid. Please book again."}
               </Text>
               <Button label="View appointment" onPress={goToAppointment} />
             </View>
@@ -278,34 +243,7 @@ export default function PaymentScreen() {
                 )}
               </View>
 
-              {payment.status === "rejected" && (
-                <Notice tone="danger">
-                  Your last payment couldn't be verified: {payment.rejection_reason}. Please try again.
-                </Notice>
-              )}
-
-              {/* Method tabs — only shown when there is more than one way to pay */}
-              {(["card"] as Method[]).length > 1 && (
-                <View style={s.tabs} accessibilityRole="tablist">
-                  {(["card"] as Method[]).map((m) => (
-                    <Pressable
-                      key={m}
-                      style={[s.tab, method === m && s.tabActive]}
-                      onPress={() => {
-                        setMethod(m);
-                        setError("");
-                      }}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: method === m }}
-                    >
-                      <Text style={[t.bodyStrong, { color: method === m ? color.onPrimary : color.inkSoft }]}>{METHOD_LABEL[m]}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              )}
-
-              {method === "card" ? (
-                accounts?.card.sandbox ? (
+              {accounts?.card.sandbox ? (
                   // ── Sandbox test card form (dev only) ───────────────────────
                   <View style={s.card}>
                     <View style={s.sandbox}>
@@ -370,41 +308,16 @@ export default function PaymentScreen() {
                       You enter your card details on Safepay's page. CureSense never sees them.
                     </Text>
                   </View>
-                )
-              ) : wallet ? (
-                <View style={s.card}>
-                  <Text style={t.bodyStrong}>1. Send {formatPKR(payment.amount)} from your {METHOD_LABEL[method]} app to:</Text>
-                  <View style={s.accountBox}>
-                    <Text style={s.accountNumber} selectable>{wallet.account_number}</Text>
-                    <Text style={t.label}>{wallet.account_title}</Text>
-                  </View>
-                  <Text style={t.bodyStrong}>2. Enter the transaction ID from the confirmation SMS:</Text>
-                  <TextField label="Transaction ID (TID)" value={tid} onChangeText={(v) => setTid(v.replace(/\s/g, ""))}
-                    placeholder="For example 31234567890" autoCapitalize="characters" maxLength={20} />
-                  <TextField label="Mobile number you paid from" value={payerNumber} onChangeText={setPayerNumber}
-                    placeholder="03001234567" keyboardType="phone-pad" maxLength={13} />
-                  <Text style={t.caption}>An admin will match this transaction before confirming your appointment.</Text>
-                </View>
-              ) : (
-                <View style={s.card}>
-                  <Text style={t.body}>{METHOD_LABEL[method]} is not available right now. Please pay by card.</Text>
-                </View>
-              )}
+                )}
 
               {error ? <Notice tone="danger">{error}</Notice> : null}
 
-              {!safepayPending && (method === "card" || wallet) && (
+              {!safepayPending && (
                 <Button
                   icon="lock-closed"
                   loading={submitting}
-                  onPress={method === "card" && !accounts?.card.sandbox ? submitSafepay : submit}
-                  label={
-                    method === "card"
-                      ? accounts?.card.sandbox
-                        ? `Pay ${formatPKR(payment.amount)}`
-                        : `Pay ${formatPKR(payment.amount)} with Safepay`
-                      : "Submit payment details"
-                  }
+                  onPress={accounts?.card.sandbox ? submit : submitSafepay}
+                  label={accounts?.card.sandbox ? `Pay ${formatPKR(payment.amount)}` : `Pay ${formatPKR(payment.amount)} with Safepay`}
                 />
               )}
             </>
@@ -426,17 +339,9 @@ const s = StyleSheet.create({
   bigIcon: { width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center" },
   amount: { fontFamily: font.bold, fontSize: 34, lineHeight: 40, color: color.navy },
   holdRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  tabs: { flexDirection: "row", gap: space.sm },
-  tab: {
-    flex: 1, minHeight: layout.tapTarget, alignItems: "center", justifyContent: "center",
-    borderRadius: radius.md, borderWidth: 1, borderColor: color.lineStrong, backgroundColor: color.surface,
-  },
-  tabActive: { backgroundColor: color.navy, borderColor: color.navy },
   sandbox: {
     backgroundColor: color.warningSoft, borderColor: color.warning, borderWidth: 1,
     borderRadius: radius.md, padding: space.md, gap: space.xs,
   },
   testCard: { minHeight: layout.tapTarget, justifyContent: "center" },
-  accountBox: { backgroundColor: color.primarySoft, borderRadius: radius.md, padding: space.lg, alignItems: "center", gap: 2 },
-  accountNumber: { fontFamily: font.bold, fontSize: 22, color: color.navy, letterSpacing: 1 },
 });
