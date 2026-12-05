@@ -58,7 +58,7 @@ async function fillAndSubmit(email = "doctor@example.com", password = "password1
   const user = userEvent.setup();
   await user.type(screen.getByPlaceholderText(/@/), email);
   await user.type(screen.getByPlaceholderText("Enter your password"), password);
-  await user.click(screen.getByRole("button", { name: /^login$/i }));
+  await user.click(screen.getByRole("button", { name: /^sign in$/i }));
 }
 
 describe("Login — doctor", () => {
@@ -162,7 +162,7 @@ describe("Login — page", () => {
 
   test("signup and forgot-password links are present", () => {
     mountLogin();
-    expect(screen.getByRole("link", { name: /create account/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /create an account/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /forgot password/i })).toBeInTheDocument();
   });
 });

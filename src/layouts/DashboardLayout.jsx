@@ -1,13 +1,19 @@
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { selectToken, selectUser } from "../features/auth/authSlice";
 import Sidebar from "../components/Sidebar";
 import NavBar from "../components/NavBar/Navbar";
+import BackLink from "../components/common/BackLink";
 
 export default function DashboardLayout() {
     const token = useSelector(selectToken);
     const user = useSelector(selectUser);
     const status = user?.doctor_profile?.status;
+    const { pathname } = useLocation();
+
+    // Every page but the dashboard gets a way back to it. Case pages have
+    // their own Back, which returns to the list they were opened from.
+    const showBack = pathname !== "/" && !pathname.startsWith("/cases/");
 
     if (!token || user?.role !== "doctor") {
         return <Navigate to="/login" replace />;
@@ -37,6 +43,11 @@ export default function DashboardLayout() {
             <div className="flex-1 ml-64 min-h-screen">
                 <NavBar />
                 <main className="p-8">
+                    {showBack && (
+                        <div className="mb-5">
+                            <BackLink to="/" label="Back to dashboard" />
+                        </div>
+                    )}
                     <Outlet />
                 </main>
             </div>

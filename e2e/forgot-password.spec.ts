@@ -17,7 +17,7 @@ test.describe('Forgot password page', () => {
   });
 
   test('Back to Login link navigates to login page', async ({ page }) => {
-    await page.getByRole('link', { name: 'Back to Login' }).click();
+    await page.getByRole('link', { name: 'Back to sign in' }).click();
     await expect(page).toHaveURL('/doctor/login');
   });
 

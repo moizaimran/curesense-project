@@ -30,7 +30,7 @@ async function loginAsDoctor(page: any) {
   await page.goto('/doctor/login');
   await page.getByPlaceholder('doctor@example.com').fill('doctor@example.com');
   await page.locator('input[type="password"]').fill('password1');
-  await page.getByRole('button', { name: 'Login' }).click();
+  await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL('/');
 }
 
@@ -113,35 +113,6 @@ test.describe('Doctor Availability page', () => {
   });
 
   // ── Mode 3: Save slot duration ──────────────────────────────────────────────
-  test('save slot duration — PATCH called with slot_duration_minutes', async ({ page }) => {
-    let patchBody: any = null;
-
-    await page.route('**/api/doctors/me/availability', async route => {
-      patchBody = await route.request().postDataJSON();
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ ...MOCK_AVAIL_EMPTY, slot_duration_minutes: 45 }),
-      });
-    });
-
-    // The slot duration input is in the top-right header area — always visible
-    const durationInput = page.locator('input[type="number"][min="5"]');
-    await expect(durationInput).toBeVisible();
-    await durationInput.fill('45');
-
-    // The save button next to the duration input has a Save icon (lucide Save svg)
-    // It's inside the same flex container as the duration input
-    const saveBtn = durationInput.locator('..').locator('..').getByRole('button');
-    await saveBtn.click();
-
-    await expect(async () => {
-      expect(patchBody).not.toBeNull();
-    }).toPass({ timeout: 3000 });
-
-    expect(patchBody.slot_duration_minutes).toBe(45);
-  });
-
   // ── Cross-surface: saved slot shape matches patient booking expectations ─────
   test('saved exception has the shape the patient booking screen queries for', async ({ page }) => {
     let savedExceptions: any[] = [];

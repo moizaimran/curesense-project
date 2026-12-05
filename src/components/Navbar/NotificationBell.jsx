@@ -10,7 +10,10 @@ export default function NotificationBell({
     return (
 
         <button
+            type="button"
             onClick={() => setShowNotifications(!showNotifications)}
+            aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+            aria-expanded={showNotifications}
             className="relative p-3 rounded-full hover:bg-gray-100 transition"
         >
 

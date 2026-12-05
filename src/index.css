@@ -228,11 +228,9 @@ aside .flex.items-center.gap-1 { gap: 0.75rem; }
 /* "Doctor Dashboard" / "Admin Panel" caption */
 aside > div:first-child > p {
   margin: 0.9rem 0 0 0.125rem;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgba(234, 243, 251, 0.6);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: rgba(234, 243, 251, 0.7);
 }
 
 /* Navigation items */
@@ -289,6 +287,10 @@ nav.bg-white.border-b {
   background-color: rgba(255, 255, 255, 0.92);
   backdrop-filter: saturate(160%) blur(8px);
 }
+
+/* The content column may shrink below its widest child (wide tables scroll
+   inside their own box instead of widening the whole page) */
+.flex-1.ml-64 { min-width: 0; }
 
 /* Doctor layout scrolls the window, so keep its top bar in view */
 .ml-64 > nav.bg-white.border-b {
@@ -432,10 +434,10 @@ label { color: #2E4058; }
 main table { border-collapse: separate; border-spacing: 0; }
 
 main thead th {
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  letter-spacing: 0;
+  text-transform: none;
   color: #64748B;
   background-color: #F8FAFD;
   border-bottom: 1px solid #E2E8F0;
@@ -448,6 +450,18 @@ main tbody td {
 }
 main tbody tr:last-child td { border-bottom: 0; }
 main tbody tr { transition: background-color 140ms ease; }
+
+/* Small labels above values ("Appointment date", "Referred to" …) read in
+   normal case rather than tracked capitals, at a readable size and contrast. */
+main .uppercase,
+.fixed.inset-0 .uppercase {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.8125rem;
+}
+main p.uppercase.text-gray-400,
+main span.uppercase.text-gray-400,
+.fixed.inset-0 p.uppercase.text-gray-400 { color: #64748B; }
 
 /* -----------------------------------------------------------------------------
    10. Status pills (rounded-full + tinted background)
@@ -596,20 +610,9 @@ aside nav a:hover svg { transform: translateX(2px); }
 }
 main > * { animation: cs-enter 240ms cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
 
-/* KPI cards: thin top accent that matches the icon tile colour */
+/* KPI cards: plain white card with a soft shadow; the icon tile carries the colour */
 main .bg-white.rounded-2xl:has(> .rounded-xl.h-12.w-12, > .rounded-xl.h-14.w-14, > .rounded-xl.w-14.h-14) {
-  box-shadow: inset 0 3px 0 var(--kpi-accent, #2563A6), 0 2px 10px rgba(15, 23, 42, 0.04);
-}
-main .bg-white.rounded-2xl:has(> .rounded-xl.bg-green-100, > .rounded-xl.bg-emerald-100)   { --kpi-accent: #16845B; }
-main .bg-white.rounded-2xl:has(> .rounded-xl.bg-yellow-100, > .rounded-xl.bg-amber-100, > .rounded-xl.bg-orange-100) { --kpi-accent: #B7791F; }
-main .bg-white.rounded-2xl:has(> .rounded-xl.bg-red-100)    { --kpi-accent: #C2414B; }
-main .bg-white.rounded-2xl:has(> .rounded-xl.bg-purple-100) { --kpi-accent: #7656B5; }
-/* Month-over-month trend card: accent follows the trend colour */
-main .bg-white.rounded-2xl:has(> .rounded-xl.text-green-700) { --kpi-accent: #16845B; }
-main .bg-white.rounded-2xl:has(> .rounded-xl.text-red-700)   { --kpi-accent: #C2414B; }
-main .bg-white.rounded-2xl:has(> .rounded-xl.text-slate-600) { --kpi-accent: #94A3B8; }
-main .bg-white.rounded-2xl:has(> .rounded-xl.h-12.w-12, > .rounded-xl.h-14.w-14, > .rounded-xl.w-14.h-14):hover {
-  box-shadow: inset 0 3px 0 var(--kpi-accent, #2563A6), 0 6px 20px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
 /* Icon tiles get a faint inner highlight */
@@ -1110,7 +1113,16 @@ main span.bg-orange-50.text-orange-700.rounded-lg.text-xs > span.font-semibold {
   main .grid.grid-cols-4:has(> .bg-white.rounded-2xl) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 640px) {
-  main .grid.grid-cols-4:has(> .bg-white.rounded-2xl) { grid-template-columns: minmax(0, 1fr); }
+  main .grid.grid-cols-4:has(> .bg-white.rounded-2xl) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+  main .grid.grid-cols-4 > .bg-white.rounded-2xl.p-6.flex.justify-between.items-center {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 1rem;
+  }
+  main .grid.grid-cols-4 .h-14.w-14.rounded-xl.bg-blue-100 { height: 2.25rem; width: 2.25rem; }
+  main .grid.grid-cols-4 .h-14.w-14.rounded-xl.bg-blue-100 svg { width: 20px; height: 20px; }
+  main .grid.grid-cols-4 h2.text-4xl { font-size: 1.6rem; }
 }
 
 /* Tablets: sidebars collapse to an icon rail. Labels stay in the page
@@ -1141,3 +1153,84 @@ main span.bg-orange-50.text-orange-700.rounded-lg.text-xs > span.font-semibold {
   aside > div:last-child { padding: 0.75rem; }
   aside > div:last-child button { justify-content: center; gap: 0; font-size: 0; }
 }
+
+/* -----------------------------------------------------------------------------
+   15. Phones (≤ 640px)
+   The side rail becomes a bottom navigation bar so content gets the full
+   width. Same links, same order, same handlers; only their position changes.
+   ----------------------------------------------------------------------------- */
+@media (max-width: 640px) {
+  /* Bottom bar shell (doctor + admin) */
+  aside.bg-blue-900,
+  aside.bg-\[\#264296\] {
+    position: fixed;
+    inset: auto 0 0 0;
+    top: auto;
+    z-index: 40;
+    width: 100%;
+    height: auto;
+    flex-direction: row;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-right: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.10);
+    box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.10);
+  }
+  aside.bg-blue-900 > div:first-child,
+  aside.bg-\[\#264296\] > div:first-child { display: none; }
+
+  /* Doctor sign-out lives in the account menu at the top on phones */
+  aside.bg-blue-900 > div:last-child { display: none; }
+
+  aside nav { flex: 1; margin: 0; min-width: 0; }
+  aside nav ul,
+  aside.bg-\[\#264296\] nav {
+    display: flex;
+    gap: 0;
+    padding: 0.25rem;
+    margin: 0;
+  }
+  aside.bg-\[\#264296\] nav {
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* fade at the right edge says "there's more" */
+    mask-image: linear-gradient(90deg, #000 85%, transparent);
+  }
+  aside.bg-\[\#264296\] nav::-webkit-scrollbar { display: none; }
+  aside nav ul > li { flex: 1; min-width: 0; }
+  aside nav ul { padding-inline: 0.25rem; }
+
+  aside nav a,
+  aside nav ul a {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.2rem;
+    min-height: 56px;
+    margin: 0;
+    padding: 0.4rem 0.25rem;
+    font-size: 0.75rem;
+    line-height: 1.15;
+    text-align: center;
+    border-radius: 10px;
+  }
+  aside nav a span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  aside.bg-blue-900 nav a span { white-space: nowrap; }
+  aside.bg-\[\#264296\] nav a { flex: 0 0 84px; }
+  aside nav a svg { width: 22px; height: 22px; }
+  aside nav a:hover svg { transform: none; }
+  aside.bg-blue-900 nav a.bg-blue-50,
+  aside.bg-\[\#264296\] nav a.bg-white { box-shadow: inset 0 3px 0 #2563A6; }
+
+  /* Content uses the full width and clears the bar */
+  .flex-1.ml-64 { margin-left: 0; }
+  main.p-8 { padding: 1rem 1rem calc(5.5rem + env(safe-area-inset-bottom)); }
+
+  /* Top bar */
+  nav.bg-white.border-b { padding-left: 1rem; padding-right: 1rem; gap: 0.75rem; }
+  nav.bg-white.border-b > .flex.items-center.gap-8 { gap: 0.75rem; }
+  .cs-greeting p:first-child { font-size: 1rem; }
+
+  /* Page titles a step smaller */
+  main h1.text-2xl,
+  main h1.text-3xl { font-size: 1.4rem; }
+}
+

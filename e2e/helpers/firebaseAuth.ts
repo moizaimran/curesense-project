@@ -97,5 +97,5 @@ export async function signInThroughForm(page: Page, loginPath: string, email: st
   await page.goto(loginPath);
   await page.getByPlaceholder(loginPath.startsWith('/admin') ? 'admin@curesense.com' : 'doctor@example.com').fill(email);
   await page.locator('input[type="password"]').fill(password);
-  await page.getByRole('button', { name: 'Login' }).click();
+  await page.getByRole('button', { name: 'Sign in' }).click();
 }

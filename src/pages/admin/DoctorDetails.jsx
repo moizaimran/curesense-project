@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import BackLink from "../../components/common/BackLink";
 import { useSelector } from "react-redux";
-import { ArrowLeft, CheckCircle, XCircle, Clock3, ShieldCheck, ShieldAlert, ShieldX, ShieldOff, UserCheck, AlertTriangle, XOctagon } from "lucide-react";
+import { CheckCircle, XCircle, Clock3, ShieldCheck, ShieldAlert, ShieldX, ShieldOff, UserCheck, AlertTriangle, XOctagon } from "lucide-react";
 import doctorPlaceholder from "../../assets/images/doctor-avatar.jpg";
 import { selectToken } from "../../features/auth/authSlice";
 import { api } from "../../utils/api";
@@ -133,7 +134,6 @@ const STATUS_BADGE = {
 
 export default function DoctorDetails() {
     const { id }   = useParams();
-    const navigate = useNavigate();
     const token    = useSelector(selectToken);
 
     const [doctor,           setDoctor]           = useState(null);
@@ -198,10 +198,7 @@ export default function DoctorDetails() {
 
     return (
         <div className="space-y-8">
-            <button type="button" onClick={() => navigate(-1)}
-                className="flex items-center gap-2 text-[#264296] hover:underline">
-                <ArrowLeft size={18} /> Back to Manage Doctors
-            </button>
+            <BackLink history to="/admin/doctors" label="Back to Manage Doctors" className="text-[#264296]" />
 
             <div>
                 <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Doctor Details</h1>

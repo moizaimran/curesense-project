@@ -133,7 +133,11 @@ export default function PatientTable({ search = "", filters = DEFAULT_FILTERS, c
                                 ) : slice.map(appt => {
                                     const p = appt.patient_id;
                                     return (
-                                        <tr key={appt._id} className="border-b border-gray-100 hover:bg-slate-50 transition">
+                                        <tr
+                                            key={appt._id}
+                                            onClick={() => navigate(`/cases/${appt._id}`, { state: { appointment: appt } })}
+                                            className="border-b border-gray-100 hover:bg-slate-50 transition cursor-pointer"
+                                        >
                                             <td className="py-5">
                                                 <div className="flex items-center gap-3">
                                                     <Avatar url={p?.profile_photo_url} name={p?.name} size="w-10 h-10 text-base" />
@@ -157,10 +161,10 @@ export default function PatientTable({ search = "", filters = DEFAULT_FILTERS, c
                                             <td className="py-5">
                                                 <button
                                                     type="button"
-                                                    onClick={() => navigate(`/cases/${appt._id}`, { state: { appointment: appt } })}
-                                                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition"
+                                                    onClick={(e) => { e.stopPropagation(); navigate(`/cases/${appt._id}`, { state: { appointment: appt } }); }}
+                                                    className="inline-flex items-center gap-1 text-blue-700 hover:text-blue-900 font-semibold transition whitespace-nowrap text-sm"
                                                 >
-                                                    Open Case →
+                                                    Open case
                                                 </button>
                                             </td>
                                         </tr>

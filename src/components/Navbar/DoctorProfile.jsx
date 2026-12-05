@@ -60,12 +60,18 @@ export default function DoctorProfile() {
 
             <div
                 onClick={() => setShowMenu(!showMenu)}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setShowMenu(!showMenu); } }}
+                role="button"
+                tabIndex={0}
+                aria-haspopup="menu"
+                aria-expanded={showMenu}
+                aria-label={`Account menu for ${doctorName}`}
                 className="flex items-center gap-3 cursor-pointer"
             >
 
                 <Avatar url={user?.doctor_profile?.photo_url || user?.photo_url} name={doctorName} size="md" className="ring-2 ring-blue-100" />
 
-                <div>
+                <div className="hidden sm:block">
 
                     <h3 className="font-semibold text-slate-800 leading-tight">
                         {doctorName}
@@ -125,7 +131,7 @@ export default function DoctorProfile() {
 
         <div className="border-t border-gray-100"></div>
 
-        {/* Logout */}
+        {/* Sign out */}
 
         <button
             onClick={signOut}
@@ -135,7 +141,7 @@ export default function DoctorProfile() {
             <LogOut size={18} />
 
             <span className="font-medium">
-                Logout
+                Sign out
             </span>
 
         </button>

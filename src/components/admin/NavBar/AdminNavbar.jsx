@@ -29,15 +29,16 @@ export default function AdminNavbar() {
                     </span>
                 </button>
 
-                <span className="h-8 w-px bg-slate-200" aria-hidden="true" />
+                <span className="hidden sm:block h-8 w-px bg-slate-200" aria-hidden="true" />
 
                 <button
                     type="button"
                     onClick={signOut}
+                    aria-label="Sign out"
                     className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-red-600 font-medium hover:bg-red-50 transition"
                 >
                     <LogOut size={17} />
-                    Sign Out
+                    <span className="hidden sm:inline">Sign out</span>
                 </button>
             </div>
         </nav>

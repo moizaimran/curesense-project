@@ -9,13 +9,13 @@ test.describe('Doctor login page', () => {
   });
 
   test('renders the login form', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: 'Welcome Back Doctor' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
     await expect(page.getByPlaceholder('doctor@example.com')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Login' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   });
 
   test('Create Account link navigates to signup', async ({ page }) => {
-    await page.getByRole('link', { name: 'Create Account' }).click();
+    await page.getByRole('link', { name: 'Create an account' }).click();
     await expect(page).toHaveURL('/doctor/signup');
   });
 
@@ -90,7 +90,7 @@ test.describe('Doctor signup page', () => {
   });
 
   test('Login link navigates back to login page', async ({ page }) => {
-    await page.getByRole('link', { name: 'Login' }).click();
+    await page.getByRole('link', { name: 'Sign in' }).click();
     await expect(page).toHaveURL('/doctor/login');
   });
 });
