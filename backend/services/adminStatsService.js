@@ -7,7 +7,7 @@
 // Money terms (PKR):
 //   received        → payments confirmed as in our account: card "paid"
 //                     (gateway-confirmed) + "verified" (admin-approved)
-//   awaiting review → paid / submitted payments on appointments the admin
+//   awaiting review → card-paid appointments the admin
 //                     hasn't approved yet ("pending payment verifications")
 //   refund due      → money we owe back (appointment rejected/cancelled)
 // =============================================================================
@@ -78,10 +78,10 @@ async function summary({ doctorId = null, timeZone = TIMEZONE, month } = {}) {
             },
           },
           awaiting_count: {
-            $sum: { $cond: [{ $and: [{ $eq: ["$status", "pending_admin_review"] }, { $in: ["$payment.status", ["paid", "submitted"]] }] }, 1, 0] },
+            $sum: { $cond: [{ $and: [{ $eq: ["$status", "pending_admin_review"] }, { $eq: ["$payment.status", "paid"] }] }, 1, 0] },
           },
           awaiting_amount: {
-            $sum: { $cond: [{ $and: [{ $eq: ["$status", "pending_admin_review"] }, { $in: ["$payment.status", ["paid", "submitted"]] }] }, "$payment.amount", 0] },
+            $sum: { $cond: [{ $and: [{ $eq: ["$status", "pending_admin_review"] }, { $eq: ["$payment.status", "paid"] }] }, "$payment.amount", 0] },
           },
           refund_due_count:  { $sum: { $cond: [{ $eq: ["$payment.status", "refund_due"] }, 1, 0] } },
           refund_due_amount: { $sum: { $cond: [{ $eq: ["$payment.status", "refund_due"] }, "$payment.amount", 0] } },

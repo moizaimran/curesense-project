@@ -62,6 +62,7 @@ async function book(f, slot = SLOT, report = f.report) {
 
 const payWallet = (f, id, body) =>
   request(app).post(`/api/appointments/${id}/payment/wallet`).set("Authorization", auth(f.patientUser._id)).send(body);
+// (the wallet route no longer exists — used only to prove it's gone)
 const payCard   = (f, id, card = GOOD_CARD) =>
   request(app).post(`/api/appointments/${id}/payment/card`).set("Authorization", auth(f.patientUser._id)).send(card);
 const review    = (f, id, body) =>
@@ -209,100 +210,38 @@ describe("card payment (sandbox)", () => {
   });
 });
 
-// ── Wallets ──────────────────────────────────────────────────────────────────
+// ── Card only ────────────────────────────────────────────────────────────────
 
-describe("EasyPaisa / JazzCash", () => {
-  const WALLET = { method: "easypaisa", transaction_id: "ep12345678", payer_number: "0300 1234567" };
-  const WALLET_SETTINGS = {
-    easypaisaAccountTitle: "CureSense Pvt", easypaisaAccountNumber: "03111111111",
-    jazzcashAccountTitle: "CureSense Pvt", jazzcashAccountNumber: "03222222222",
-  };
-  beforeEach(async () => { await Settings.create(WALLET_SETTINGS); });
-
-  test("TID submission → submitted (normalised), awaiting admin verification", async () => {
+describe("card is the only payment method", () => {
+  test("mobile wallet payments (EasyPaisa / JazzCash) are not accepted", async () => {
     const f = await fixture();
     const { body } = await book(f);
-    const res = await payWallet(f, body.appointment._id, WALLET);
-    expect(res.status).toBe(200);
-    expect(res.body.payment).toMatchObject({ status: "submitted", method: "easypaisa", transaction_id: "EP12345678", payer_number: "03001234567" });
+    const res = await payWallet(f, body.appointment._id, { method: "easypaisa", transaction_id: "EP12345678", payer_number: "03001234567" });
+    expect(res.status).toBe(404);
+    expect((await Appointment.findById(body.appointment._id)).payment.status).toBe("unpaid");
   });
 
-  test.each([
-    ["unknown method", { method: "paypal" }],
-    ["short TID", { transaction_id: "123" }],
-    ["TID with symbols", { transaction_id: "AB-12345678" }],
-    ["bad phone", { payer_number: "12345" }],
-  ])("validation: %s → 400", async (_l, patch) => {
-    const f = await fixture();
-    const { body } = await book(f);
-    expect((await payWallet(f, body.appointment._id, { ...WALLET, ...patch })).status).toBe(400);
-  });
-
-  test("a wallet the admin hasn't set up can't be used", async () => {
-    await Settings.updateOne({}, { $set: { jazzcashAccountNumber: "" } });
-    const f = await fixture();
-    const { body } = await book(f);
-    const res = await payWallet(f, body.appointment._id, { ...WALLET, method: "jazzcash" });
-    expect(res.status).toBe(409);
-  });
-
-  test("the same transaction ID cannot pay for two appointments", async () => {
-    const f = await fixture();
-    const first = await book(f);
-    await payWallet(f, first.body.appointment._id, WALLET);
-
-    const report2 = await Report.create({ session_id: new mongoose.Types.ObjectId(), patient_id: f.patient._id });
-    const second = await book(f, SLOT2, report2);
-    const res = await payWallet(f, second.body.appointment._id, WALLET);
-    expect(res.status).toBe(409);
-  });
-
-  test("admin rejects a TID → patient can pay again", async () => {
-    const f = await fixture();
-    const { body } = await book(f);
-    const id = body.appointment._id;
-    await payWallet(f, id, WALLET);
-
-    const rej = await request(app).patch(`/api/appointments/admin/${id}/payment`).set("Authorization", auth(f.adminUser._id))
-      .send({ decision: "reject", reason: "TID not found in EasyPaisa statement" });
-    expect(rej.status).toBe(200);
-    expect(rej.body.payment).toMatchObject({ status: "rejected", rejection_reason: "TID not found in EasyPaisa statement" });
-
-    const retry = await payWallet(f, id, { ...WALLET, transaction_id: "EP99999999" });
-    expect(retry.status).toBe(200);
-    expect(retry.body.payment.status).toBe("submitted");
-  });
-
-  test("approving a submitted wallet payment verifies it", async () => {
-    const f = await fixture();
-    const { body } = await book(f);
-    await payWallet(f, body.appointment._id, { method: "jazzcash", transaction_id: "JC12345678", payer_number: "03001234567" });
-    const res = await review(f, body.appointment._id, { decision: "approve" });
-    expect(res.status).toBe(200);
-    expect((await Appointment.findById(body.appointment._id)).payment.status).toBe("verified");
-  });
-
-  test("checkout shows card + the admin's wallet accounts", async () => {
+  test("checkout offers card only", async () => {
     const f = await fixture();
     const res = await request(app).get("/api/payments/accounts").set("Authorization", auth(f.patientUser._id));
     expect(res.status).toBe(200);
-    expect(res.body.card).toEqual({ enabled: true, sandbox: true });
-    expect(res.body.easypaisa).toEqual({ account_title: "CureSense Pvt", account_number: "03111111111" });
-    expect(res.body.jazzcash).toEqual({ account_title: "CureSense Pvt", account_number: "03222222222" });
+    expect(res.body).toEqual({ currency: "PKR", payment_window_minutes: expect.any(Number), card: { enabled: true, sandbox: true } });
   });
-});
 
-describe("payment settings", () => {
-  test("admin saves wallet accounts; unset wallets are hidden at checkout", async () => {
+  test("wallet account settings are ignored", async () => {
     const f = await fixture();
     const save = await request(app).patch("/api/auth/settings").set("Authorization", auth(f.adminUser._id))
       .send({ jazzcashAccountTitle: "CureSense", jazzcashAccountNumber: "03222222222" });
     expect(save.status).toBe(200);
-    expect(save.body.jazzcashAccountNumber).toBe("03222222222");
+    expect(save.body.jazzcashAccountNumber).toBeUndefined();
+  });
 
-    const res = await request(app).get("/api/payments/accounts").set("Authorization", auth(f.patientUser._id));
-    expect(res.body.jazzcash).toEqual({ account_title: "CureSense", account_number: "03222222222" });
-    expect(res.body.easypaisa).toBeNull();
+  test("the admin's only payment decision is marking a refund", async () => {
+    const f = await fixture();
+    const { body } = await book(f);
+    const res = await request(app).patch(`/api/appointments/admin/${body.appointment._id}/payment`).set("Authorization", auth(f.adminUser._id))
+      .send({ decision: "reject", reason: "x" });
+    expect(res.status).toBe(400);
   });
 });
 

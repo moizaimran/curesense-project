@@ -6,11 +6,6 @@ const payByCard = asyncHandler(async (req, res) => {
   res.json(await paymentService.payByCard(req.params.id, req.user, req.body));
 });
 
-// POST /api/appointments/:id/payment/wallet (patient, EasyPaisa / JazzCash TID)
-const payByWallet = asyncHandler(async (req, res) => {
-  res.json(await paymentService.payByWallet(req.params.id, req.user, req.body));
-});
-
 // POST /api/appointments/:id/payment/safepay (patient — get Safepay checkout URL)
 const safepaySession = asyncHandler(async (req, res) => {
   res.json(await paymentService.createSafepaySession(req.params.id, req.user, req.body));
@@ -39,4 +34,4 @@ const getPaymentAccounts = asyncHandler(async (req, res) => {
   res.json(await paymentService.getPaymentAccounts());
 });
 
-module.exports = { payByCard, payByWallet, safepaySession, safepayVerify, safepayWebhook, adminPaymentDecision, getPaymentAccounts };
+module.exports = { payByCard, safepaySession, safepayVerify, safepayWebhook, adminPaymentDecision, getPaymentAccounts };

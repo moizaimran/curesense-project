@@ -7,14 +7,12 @@
 //    goes to admin review, and the admin verifies the payment while approving.
 //  · All money goes to the CureSense admin accounts — never to the doctor.
 //
-// Methods
-//  · card       → SANDBOX gateway. Only well-known test card numbers are
-//                 accepted; real card numbers are refused and nothing but the
-//                 brand + last 4 digits is ever stored. Swap `chargeCard` for a
-//                 real gateway (Safepay / PayFast / bank) once merchant keys exist.
-//  · easypaisa / jazzcash → patient sends the fee to the CureSense admin wallet
-//                 shown at checkout and submits the transaction ID (TID); the
-//                 admin checks it in the wallet statement while approving.
+// Method
+//  · card only (Visa / Mastercard) → SANDBOX gateway or Safepay hosted checkout.
+//                 In sandbox, only well-known test card numbers are accepted;
+//                 real card numbers are refused and nothing but the brand +
+//                 last 4 digits is ever stored. Mobile wallets (EasyPaisa /
+//                 JazzCash) are not accepted.
 //
 // Unpaid bookings hold the slot for PAYMENT_WINDOW_MINUTES, then are released.
 // =============================================================================
@@ -27,7 +25,6 @@ const activity      = require("./activityNotifications");
 
 const PAYMENT_WINDOW_MINUTES = Number(process.env.PAYMENT_WINDOW_MINUTES) || 30;
 const CARD_GATEWAY           = process.env.PAYMENT_CARD_GATEWAY || "sandbox";
-const WALLET_METHODS         = ["easypaisa", "jazzcash"];
 
 // ── Sandbox card gateway ─────────────────────────────────────────────────────
 
@@ -107,14 +104,14 @@ function initialPayment(doctor) {
 
 // Is the payment good enough for the admin to approve?
 function isReadyForApproval(payment) {
-  return !payment?.required || ["paid", "submitted"].includes(payment.status);
+  return !payment?.required || payment.status === "paid";
 }
 
 // Payment status after the appointment is rejected or cancelled.
 function statusAfterRelease(payment) {
   if (!payment?.required) return payment?.status || "not_required";
-  if (["paid", "submitted", "verified"].includes(payment.status)) return "refund_due";
-  if (["unpaid", "rejected"].includes(payment.status)) return "void";
+  if (["paid", "verified"].includes(payment.status)) return "refund_due";
+  if (payment.status === "unpaid") return "void";
   return payment.status;
 }
 
@@ -123,7 +120,7 @@ function statusAfterRelease(payment) {
 async function expireUnpaidAppointments({ doctorId } = {}) {
   const filter = {
     status: "pending_admin_review",
-    "payment.status": { $in: ["unpaid", "rejected"] },
+    "payment.status": "unpaid",
     "payment.due_by": { $lt: new Date() },
   };
   if (doctorId) filter.doctor_id = doctorId;
@@ -133,7 +130,7 @@ async function expireUnpaidAppointments({ doctorId } = {}) {
 
   const ids = expired.map((a) => a._id);
   await Appointment.updateMany(
-    { _id: { $in: ids }, "payment.status": { $in: ["unpaid", "rejected"] } },
+    { _id: { $in: ids }, "payment.status": "unpaid" },
     { $set: { status: "cancelled", "payment.status": "void", rejection_reason: "Payment not received in time" } }
   );
   // Free the report for re-booking; drop never-approved first-visit assignments
@@ -157,8 +154,8 @@ async function loadPayableAppointment(appointmentId, user) {
   if (!p?.required) throw new AppError("No payment is required for this appointment", 409);
   if (appointment.status !== "pending_admin_review")
     throw new AppError(`This appointment is already ${appointment.status}`, 409);
-  if (!["unpaid", "rejected"].includes(p.status))
-    throw new AppError(["paid", "submitted"].includes(p.status)
+  if (p.status !== "unpaid")
+    throw new AppError(["paid", "verified"].includes(p.status)
       ? "Payment has already been made for this appointment"
       : `Payment cannot be made (status: ${p.status})`, 409);
   if (p.due_by && p.due_by < new Date()) {
@@ -182,99 +179,38 @@ async function payByCard(appointmentId, user, body) {
     gateway:     CARD_GATEWAY,
     gateway_ref: charge.gateway_ref,
     paid_at:     new Date(),
-    transaction_id: "",
-    payer_number:   "",
-    rejection_reason: "",
   });
   await appointment.save();
   activity.cardPaymentReceived(appointment);
   return { payment: appointment.payment };
 }
 
-// POST /api/appointments/:id/payment/wallet
-async function payByWallet(appointmentId, user, body) {
-  const { method, transaction_id, payer_number } = body || {};
-  if (!WALLET_METHODS.includes(method))
-    throw new AppError(`method must be one of: ${WALLET_METHODS.join(", ")}`, 400);
-
-  const tid = String(transaction_id || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{8,20}$/.test(tid))
-    throw new AppError("Transaction ID should be 8–20 letters/numbers, exactly as shown in your SMS/app", 400);
-
-  const phone = String(payer_number || "").replace(/[\s-]/g, "").replace(/^\+92/, "0");
-  if (!/^03\d{9}$/.test(phone))
-    throw new AppError("Enter the mobile number you paid from, e.g. 03001234567", 400);
-
-  const appointment = await loadPayableAppointment(appointmentId, user);
-
-  const accounts = await getPaymentAccounts();
-  if (!accounts[method]) throw new AppError(`${method === "easypaisa" ? "EasyPaisa" : "JazzCash"} payments are not available right now`, 409);
-
-  // The same transaction can't pay for two appointments
-  const reused = await Appointment.exists({
-    _id: { $ne: appointment._id },
-    "payment.method": method,
-    "payment.transaction_id": tid,
-  });
-  if (reused) throw new AppError("This transaction ID has already been used for another appointment", 409);
-
-  Object.assign(appointment.payment, {
-    status:         "submitted",
-    method,
-    transaction_id: tid,
-    payer_number:   phone,
-    submitted_at:   new Date(),
-    card_brand: "", card_last4: "", gateway: "", gateway_ref: "",
-    rejection_reason: "",
-  });
-  await appointment.save();
-  activity.walletPaymentSubmitted(appointment);
-  return { payment: appointment.payment };
-}
-
-// GET /api/payments/accounts — enabled methods + admin wallets for checkout
+// GET /api/payments/accounts — what checkout offers (card only)
 async function getPaymentAccounts() {
-  const Settings = require("../models/Settings");
-  const st = (await Settings.findOne({ _key: "singleton" }).lean()) || {};
-  const wallet = (title, number) => (number ? { account_title: title || "CureSense", account_number: number } : null);
   return {
     currency: "PKR",
     payment_window_minutes: PAYMENT_WINDOW_MINUTES,
     card: { enabled: true, sandbox: CARD_GATEWAY === "sandbox" },
-    easypaisa: wallet(st.easypaisaAccountTitle, st.easypaisaAccountNumber),
-    jazzcash:  wallet(st.jazzcashAccountTitle,  st.jazzcashAccountNumber),
   };
 }
 
 // ── Admin actions ────────────────────────────────────────────────────────────
 
 // PATCH /api/appointments/admin/:id/payment
-//   { decision: "reject", reason } — wallet TID not found; patient may pay again
-//   { decision: "refunded" }       — a refund_due payment has been refunded
-async function adminPaymentDecision(appointmentId, { decision, reason } = {}, adminUserId) {
+//   { decision: "refunded" } — a refund_due payment has been refunded
+async function adminPaymentDecision(appointmentId, { decision } = {}, adminUserId) {
   const appointment = await Appointment.findById(appointmentId);
   if (!appointment) throw new AppError("Appointment not found", 404);
   const p = appointment.payment;
   if (!p?.required) throw new AppError("This appointment has no payment", 409);
 
-  if (decision === "reject") {
-    if (p.status !== "submitted") throw new AppError("Only submitted wallet payments can be rejected", 409);
-    if (!String(reason || "").trim()) throw new AppError("reason is required", 400);
-    p.status = "rejected";
-    p.rejection_reason = String(reason).trim();
-    // Give the patient a fresh window to pay again
-    p.due_by = new Date(Date.now() + PAYMENT_WINDOW_MINUTES * 60 * 1000);
-  } else if (decision === "refunded") {
-    if (p.status !== "refund_due") throw new AppError("This payment is not waiting for a refund", 409);
-    p.status = "refunded";
-    p.refunded_at = new Date();
-  } else {
-    throw new AppError("decision must be 'reject' or 'refunded'", 400);
-  }
+  if (decision !== "refunded") throw new AppError("decision must be 'refunded'", 400);
+  if (p.status !== "refund_due") throw new AppError("This payment is not waiting for a refund", 409);
+  p.status = "refunded";
+  p.refunded_at = new Date();
   p.verified_by = adminUserId;
   await appointment.save();
-  if (decision === "reject") activity.paymentRejected(appointment);
-  else activity.paymentRefunded(appointment);
+  activity.paymentRefunded(appointment);
   return { payment: appointment.payment };
 }
 
@@ -370,7 +306,6 @@ async function verifySafepayPayment(appointmentId, user) {
     paid_at:          new Date(),
     card_brand:       txn?.card?.scheme    || "",
     card_last4:       txn?.card?.last_four || "",
-    rejection_reason: "",
   });
   await appointment.save();
   activity.cardPaymentReceived(appointment);
@@ -400,7 +335,6 @@ async function handleSafepayWebhook(payload, rawBody, signature) {
     paid_at:          new Date(),
     card_brand:       data?.transaction?.card?.scheme     || "",
     card_last4:       data?.transaction?.card?.last_four  || "",
-    rejection_reason: "",
   });
   await appointment.save();
   activity.cardPaymentReceived(appointment);
@@ -414,7 +348,6 @@ module.exports = {
   statusAfterRelease,
   expireUnpaidAppointments,
   payByCard,
-  payByWallet,
   getPaymentAccounts,
   adminPaymentDecision,
   createSafepaySession,

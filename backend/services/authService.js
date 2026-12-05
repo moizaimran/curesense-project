@@ -561,8 +561,6 @@ async function updateSettings(body) {
     "aiConfidence", "aiDiagnosis", "imageAnalysis",
     "sessionTimeout", "twoFactorAuth",
     "doctorApprovalEmails", "patientRegistrationEmails", "systemAlerts",
-    "easypaisaAccountTitle", "easypaisaAccountNumber",
-    "jazzcashAccountTitle", "jazzcashAccountNumber",
   ];
   const update = {};
   for (const key of allowed) {
