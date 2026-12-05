@@ -327,7 +327,8 @@ async function getDoctorAvailableDates(doctorProfileId) {
         };
       }
 
-      return { date: ex.date, capacity_mode: false, start_time: startTime, end_time: endTime, full: false };
+      // Online hours with no patient limit
+      return { date: ex.date, capacity_mode: true, start_time: startTime, end_time: endTime, max_patients: null, spots_left: null, full: false };
     })
   );
 
@@ -360,8 +361,13 @@ async function getDoctorAvailability(doctorProfileId, queryDate) {
   if (exception && !exception.available)
     return { date: requestedDate, slots: [], reason: "Doctor unavailable on this date" };
 
-  // Capacity mode
-  if (exception?.max_patients && exception.custom_hours) {
+  if (!exception?.custom_hours)
+    return { date: requestedDate, slots: [], reason: "Not a working day" };
+
+  const window = { start_time: exception.custom_hours.start_time, end_time: exception.custom_hours.end_time };
+
+  // Optional daily patient limit
+  if (exception.max_patients) {
     const bookedCount = await Appointment.countDocuments({
       doctor_id: doctorProfileId,
       "requested_slot.date": requestedDate,
@@ -370,48 +376,10 @@ async function getDoctorAvailability(doctorProfileId, queryDate) {
     const spotsLeft = exception.max_patients - bookedCount;
     if (spotsLeft <= 0)
       return { date: requestedDate, slots: [], full: true, reason: "This day is fully booked — please choose another date" };
-    return {
-      date: requestedDate,
-      slots: [{ start_time: exception.custom_hours.start_time, end_time: exception.custom_hours.end_time }],
-      capacity_mode: true, spots_left: spotsLeft, max_patients: exception.max_patients,
-    };
+    return { date: requestedDate, slots: [window], capacity_mode: true, spots_left: spotsLeft, max_patients: exception.max_patients };
   }
 
-  const schedule = exception?.custom_hours
-    ? [{ start_time: exception.custom_hours.start_time, end_time: exception.custom_hours.end_time }]
-    : [];
-
-  if (!schedule.length)
-    return { date: requestedDate, slots: [], reason: "Not a working day" };
-
-  const dur = Number(avail.slot_duration_minutes);
-  if (!dur || dur <= 0) throw new AppError("Invalid slot duration configured for doctor", 500);
-
-  const allSlots = [];
-  for (const window of schedule) {
-    if (!window.start_time || !window.end_time) continue;
-    const [sh, sm] = window.start_time.split(":").map(Number);
-    const [eh, em] = window.end_time.split(":").map(Number);
-    let cur        = sh * 60 + sm;
-    const end      = eh * 60 + em;
-    while (cur + dur <= end) {
-      allSlots.push({
-        start_time: `${String(Math.floor(cur / 60)).padStart(2, "0")}:${String(cur % 60).padStart(2, "0")}`,
-        end_time:   `${String(Math.floor((cur + dur) / 60)).padStart(2, "0")}:${String((cur + dur) % 60).padStart(2, "0")}`,
-      });
-      cur += dur;
-    }
-  }
-
-  const booked = await Appointment.find({
-    doctor_id: doctorProfileId,
-    "requested_slot.date": requestedDate,
-    status: { $in: ["confirmed", "pending_admin_review"] },
-  });
-  const bookedTimes = new Set(booked.map(a => a.requested_slot?.start_time).filter(Boolean));
-  const openSlots   = allSlots.filter(s => !bookedTimes.has(s.start_time));
-
-  return { date: requestedDate, slots: openSlots, slot_duration_minutes: dur };
+  return { date: requestedDate, slots: [window], capacity_mode: true, spots_left: null, max_patients: null };
 }
 
 // ── PATCH /api/doctors/me/availability ────────────────────────────────────────

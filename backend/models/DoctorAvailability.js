@@ -5,7 +5,8 @@
 // weekly_schedule: recurring weekly windows (day_of_week 0=Sunday … 6=Saturday).
 // exceptions:      one-off overrides — a holiday (available:false) or an extra
 //                  session on a normally-off day (available:true, custom_hours).
-// slot_duration_minutes: default booking slot length.
+// slot_duration_minutes: legacy, unused — patients book the day's online hours
+//                        (custom_hours), optionally capped by max_patients.
 // =============================================================================
 const mongoose = require("mongoose");
 
