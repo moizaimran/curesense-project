@@ -2,6 +2,7 @@ const axios            = require("axios");
 const storage          = require("./storageService");
 const { AppError }     = require("../utils/errors");
 const { canAccessPatient } = require("../middleware/auth");
+const { canSeeSession, sessionListFilter } = require("./reportAccessService");
 const Session          = require("../models/Session");
 const Report           = require("../models/Report");
 const Patient          = require("../models/Patient");
@@ -273,10 +274,13 @@ async function transcribeAudio(sessionId, body, user) {
 
 // ── GET /api/sessions/:id ─────────────────────────────────────────────────────
 
+// Doctors only see sessions (transcripts) whose report belongs to one of their
+// own approved consultations — see reportAccessService.js.
+
 async function getSession(sessionId, user) {
   const session = await Session.findById(sessionId);
   if (!session || session.is_deleted) throw new AppError("Session not found", 404);
-  if (!(await canAccessPatient(user, session.patient_id))) throw new AppError("Access denied", 403);
+  if (!(await canSeeSession(user, session))) throw new AppError("Access denied", 403);
   return session;
 }
 
@@ -284,14 +288,16 @@ async function getSession(sessionId, user) {
 
 async function getSessionsForPatient(patientId, user) {
   if (!(await canAccessPatient(user, patientId))) throw new AppError("Access denied", 403);
-  return Session.find({ patient_id: patientId, is_deleted: { $ne: true } }).sort({ last_activity_at: -1 });
+  return Session.find({ patient_id: patientId, is_deleted: { $ne: true }, ...(await sessionListFilter(user, patientId)) })
+    .sort({ last_activity_at: -1 });
 }
 
 // ── GET /api/sessions/patient/:patientId/latest ───────────────────────────────
 
 async function getLatestSession(patientId, user) {
   if (!(await canAccessPatient(user, patientId))) throw new AppError("Access denied", 403);
-  return Session.findOne({ patient_id: patientId, is_deleted: { $ne: true } }).sort({ started_at: -1 }) ?? null;
+  return Session.findOne({ patient_id: patientId, is_deleted: { $ne: true }, ...(await sessionListFilter(user, patientId)) })
+    .sort({ started_at: -1 }) ?? null;
 }
 
 // ── PATCH /api/sessions/:id/delete ───────────────────────────────────────────
