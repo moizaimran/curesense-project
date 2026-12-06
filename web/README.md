@@ -1,124 +1,165 @@
 # CureSense Web Dashboard
 
-Doctor and admin interface for CureSense. Doctors review AI-generated patient reports, manage appointments, and run the clinical workflow. Admins verify doctor registrations, approve/reject appointments, and manage staff accounts.
+The doctor and admin web portal for CureSense.
 
-Built with React 19 + Vite + Tailwind CSS + Redux Toolkit. State persistence via localStorage (no cookie/session dependency).
+- **Doctors** review AI-generated patient reports, chat with patients, write prescriptions and manage their availability.
+- **Admins** verify doctor registrations, review appointments and payments, and manage staff and settings.
 
-## After you pull
+Built with React 19, Vite, Tailwind CSS 4 and Redux Toolkit. Live updates use Socket.io.
+
+## Contents
+
+- [Prerequisites](#prerequisites)
+- [Setup](#setup)
+- [Scripts](#scripts)
+- [Configuration](#configuration)
+- [Project structure](#project-structure)
+- [Routes](#routes)
+- [Authentication flow](#authentication-flow)
+- [Live chat and PDFs](#live-chat-and-pdfs)
+- [Testing](#testing)
+- [Deployment](#deployment)
+
+## Prerequisites
+
+- Node.js 20 LTS or newer
+- The [backend](../Backend/README.md) running locally (default `http://localhost:5000`), or a deployed backend URL
+
+## Setup
 
 ```bash
-npm install          # new packages land often (e.g. socket.io-client)
+cp .env.example .env.local     # optional: only needed to change the API URL or enable Google sign-in
+npm install
+npm run dev                    # http://localhost:5173 (or the next free port)
 ```
 
-## Run locally
+The first admin account is created in the backend with `node scripts/seed-admin.js`.
 
-```bash
-npm run dev          # Vite dev server → http://localhost:5173 (or the next free port)
-npm run build        # Production build → dist/
-npm run preview      # Preview the production build
-npm test             # Vitest
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Vite dev server with hot reload |
+| `npm run build` | Production build into `dist/` |
+| `npm run preview` | Serves the production build locally |
+| `npm run lint` | ESLint |
+| `npm test` | Vitest unit tests (runs once) |
+| `npm run test:watch` | Vitest in watch mode |
+| `npx playwright test` | End-to-end tests (see [Testing](#testing)) |
+
+## Configuration
+
+Settings live in `.env.local`, which git ignores. The template is [`.env.example`](.env.example).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `VITE_API_URL` | `http://localhost:5000` | Backend base URL |
+| `VITE_GOOGLE_CLIENT_ID` | _(empty)_ | Google OAuth web client ID; when empty, the Google button is hidden |
+
+`VITE_*` values are built into the JavaScript bundle and anyone can read them, so never put a secret here.
+
+For Google sign-in, the web client in Google Cloud Console must list `http://localhost` and `http://localhost:<dev port>` (and the production domain) as Authorized JavaScript origins.
+
+## Project structure
+
+```
+web/
+├── e2e/                         Playwright specs (+ helpers/)
+├── public/                      Static files served as-is
+└── src/
+    ├── main.jsx                 Entry point: restores the session from the refresh cookie, then renders
+    ├── app/store.js             Redux store
+    ├── routes/AppRouter.jsx     Every route, declared in one place
+    ├── layouts/
+    │   ├── DashboardLayout.jsx  Doctor shell (sidebar + navbar); blocks unverified doctors
+    │   └── AdminLayout.jsx      Admin shell
+    ├── pages/
+    │   ├── auth/                Login (doctor/admin toggle), DoctorSignup, DoctorVerifyEmail, ForgotPassword
+    │   ├── adminAuth/           AdminForgotPassword
+    │   ├── admin/               Dashboard, doctors, patients, appointments, reports, admins, settings, profile
+    │   ├── Dashboard.jsx        Doctor home
+    │   ├── CaseDiagnosis.jsx    Case page: AI report, chat, feedback, prescription, complete / cancel
+    │   ├── Availability.jsx     Doctor online hours and days off
+    │   ├── Landing.jsx          Public landing page (/welcome)
+    │   └── Patients.jsx, Notifications.jsx, Profile.jsx
+    ├── components/
+    │   ├── CaseDiagnosis/       Pieces of the case page (QueryPanel chat, PrescriptionModal, …)
+    │   ├── Dashboard/           Summary cards and charts
+    │   ├── Navbar/              Doctor navbar, notification bell, profile menu
+    │   ├── Notification/        Notification list items and dropdown
+    │   ├── Patients/, Profile/, settings/
+    │   ├── admin/               Admin-only pieces (Appointments/PaymentInfo, Doctors, NavBar, Sidebar, Dashboard)
+    │   ├── auth/                AuthLayout, form inputs, Google button
+    │   └── common/              Shared UI: Avatar, PageHeader, PdfDownloadButton, StarRating, …
+    ├── features/                Redux slices: auth, doctor, admin, patients, notifications
+    ├── utils/                   api.js (fetch wrapper + silent refresh), socket.js, payment.js, …
+    ├── data/                    Sample data still read by the admin slice (to be replaced by API calls)
+    └── __tests__/               Vitest unit tests
 ```
 
-The backend must be running on `http://localhost:5000` (or set `VITE_API_URL`).
+> Folder names are matched exactly on Linux. Keep an import's letter case the same as the folder's on disk, or the production build fails even though it works on a Mac.
 
-## Environment variables
+## Routes
 
-Create `.env.local` (git-ignored):
-
-```
-VITE_API_URL=http://localhost:5000
-VITE_GOOGLE_CLIENT_ID=<Google OAuth web client ID>
-```
-
-Without `VITE_API_URL` the app uses `http://localhost:5000`. Without `VITE_GOOGLE_CLIENT_ID` the
-"Continue with Google" button is hidden. For Google sign-in, the web client in Google Cloud Console
-must list `http://localhost` and `http://localhost:<your dev port>` as Authorized JavaScript origins.
-
-## Folder structure
-
-```
-web/src/
-├── app/
-│   └── store.js               Redux store (combines all slice reducers)
-├── assets/
-│   └── images/
-├── components/
-│   ├── CaseDiagnosis/         Sub-components for the case detail page
-│   ├── Dashboard/             SummaryCard, WelcomeSection, etc.
-│   ├── NavBar/                Doctor NavBar + NotificationBell + DoctorProfile
-│   ├── Notifcation/           NotificationDropdown + NotificationItem  ← typo (known)
-│   ├── Notifications/         NotificationCard
-│   ├── Patients/
-│   ├── Profile/
-│   ├── admin/                 Admin-specific components (NavBar, Sidebar, Doctors, Reports)
-│   └── auth/                  Shared AuthLayout and form inputs
-├── data/                      Fake Redux payloads (kept for reference; some pages
-│                              still read from them while awaiting real-API wiring)
-├── features/                  Redux slices (one per domain)
-│   ├── admin/
-│   ├── auth/                  authSlice — token + user, localStorage-persisted
-│   ├── doctor/
-│   ├── notifications/
-│   └── patients/
-├── layouts/
-│   ├── DashboardLayout.jsx    Sidebar + NavBar wrapper; blocks non-verified doctors
-│   └── AdminLayout.jsx        Admin shell
-├── pages/
-│   ├── auth/                  DoctorLogin, DoctorSignup, ForgotPassword
-│   ├── admin/                 AdminDashboard, ManageDoctors, AppointmentReview, …
-│   ├── adminAuth/             AdminLogin, AdminForgotPassword
-│   ├── Dashboard.jsx          Doctor home — summary cards + appointment tables
-│   ├── CaseDiagnosis.jsx      Full case detail, query panel, complete/cancel actions
-│   ├── Availability.jsx       Doctor sets weekly exceptions + slot duration
-│   ├── Patients.jsx
-│   ├── Notifications.jsx
-│   └── Profile.jsx
-├── routes/
-│   └── AppRouter.jsx          createBrowserRouter — all routes declared here
-└── utils/
-    └── api.js                 Thin fetch wrapper (attaches Bearer token, throws on !ok)
-```
-
-### Component directory layout
-
-| Directory | Contents |
-|-----------|----------|
-| `components/NavBar/` | Doctor NavBar — `Navbar.jsx`, `DoctorProfile.jsx`, `NotificationBell.jsx`, `SearchBar.jsx` |
-| `components/Notification/` | `NotificationDropdown.jsx`, `NotificationItem.jsx`, `NotificationCard.jsx` |
-| `components/admin/NavBar/` | Admin NavBar — `AdminNavbar.jsx` |
+| Path | Who | Page |
+|---|---|---|
+| `/welcome` | public | Landing page |
+| `/login` | doctor, admin | Sign-in (Doctor / Admin toggle) |
+| `/doctor/signup`, `/doctor/verify-email`, `/doctor/forgot-password` | doctor | Registration and recovery |
+| `/admin/forgot-password` | admin | Recovery |
+| `/` | doctor | Dashboard |
+| `/cases/:appointmentId` | doctor | Case page |
+| `/patients`, `/notifications`, `/availability`, `/profile` | doctor | — |
+| `/admin` | admin | Dashboard |
+| `/admin/doctors`, `/admin/doctors/:id` | admin | Doctor verification and details |
+| `/admin/patients`, `/admin/patients/:id` | admin | Patients |
+| `/admin/appointments`, `/admin/reports`, `/admin/admins`, `/admin/settings`, `/admin/profile` | admin | — |
 
 ## Authentication flow
 
-1. Doctor registers at `/doctor/signup` (CNIC scan + live selfie) → verifies email → status `pending`
-2. Admin approves at `/admin/doctors` → status `verified` (unapproved doctors can't sign in)
-3. Doctors and admins sign in at `/login` (Doctor / Admin toggle)
-4. The access token is kept in memory only (Redux); the refresh token is an httpOnly cookie.
-   On page load `main.jsx` restores the session from the cookie, and `api.js` refreshes silently on a 401.
-5. All API calls attach `Authorization: Bearer <token>` via `api.js`
-
-Admin accounts are created by an existing admin via `POST /api/auth/staff` (or the Manage Admins UI). The first admin must be bootstrapped with `node scripts/seed-admin.js` in the backend.
+1. A doctor registers at `/doctor/signup` (CNIC scan and live selfie) and verifies their email. Their status becomes `pending`.
+2. An admin approves them at `/admin/doctors`, and the status becomes `verified`. Unapproved doctors can't sign in.
+3. Doctors and admins sign in at `/login`.
+4. The access token is kept only in memory (Redux), and the refresh token is an httpOnly cookie.
+   - On page load, `main.jsx` restores the session from the cookie.
+   - `utils/api.js` refreshes the token silently on a 401 and attaches `Authorization: Bearer <token>`.
+5. Admins are created by an existing admin on the Manage Admins page (`POST /api/auth/staff`).
 
 ## Live chat and PDFs
 
-- The case page chat (`components/CaseDiagnosis/QueryPanel.jsx`) is live over Socket.io (`utils/socket.js`):
-  new messages, image analysis results, shared scans and "Seen" receipts appear without refreshing.
-- PDF downloads (clinical report, patient summary, scan analysis, prescription) use
-  `components/common/PdfDownloadButton.jsx`; prescriptions are written in `PrescriptionModal.jsx`.
+- The case page chat (`components/CaseDiagnosis/QueryPanel.jsx`) updates live over Socket.io (`utils/socket.js`).
+  - New messages, image analysis results, shared scans and "Seen" receipts appear without a refresh.
+- The notification bell refreshes on `notification:new`.
+- PDF downloads use `components/common/PdfDownloadButton.jsx`. These are the clinical report, patient summary, scan analysis and prescription.
+- Prescriptions are written in `PrescriptionModal.jsx`.
 
-## E2E tests (Playwright)
+## Testing
 
 ```bash
-npx playwright test              # headless, all specs
-npx playwright test --ui         # interactive UI mode
-npx playwright test e2e/auth.spec.ts   # single spec
+npm test                              # Vitest unit tests
+npx playwright test                   # E2E, headless; starts Vite automatically
+npx playwright test --ui              # E2E, interactive
+npx playwright test e2e/auth.spec.ts  # one spec
 ```
 
-Specs live in `web/e2e/`. The Playwright config starts Vite automatically and reuses an existing server if already running. All specs intercept API calls — no live backend required.
+The E2E specs intercept every API call, so they don't need a live backend.
 
 | Spec | Coverage |
-|------|----------|
+|---|---|
 | `auth.spec.ts` | Login happy path, wrong password, pending/rejected doctor, role mismatch |
 | `signup.spec.ts` | Registration, duplicate email, weak password, invalid email format |
 | `forgot-password.spec.ts` | Form render, back navigation |
-| `availability.spec.ts` | Save hours, mark off, slot duration, cross-surface slot shape |
+| `availability.spec.ts` | Online hours, days off |
 | `case-lifecycle.spec.ts` | Admin approve/reject, doctor opens case (`doctor_viewed` flip), cancel path |
+
+## Deployment
+
+The build is a static single-page app:
+
+```bash
+VITE_API_URL=https://api.<your-domain> npm run build   # output: dist/
+```
+
+- Host `dist/` on any static host or CDN (S3 + CloudFront, Amplify, Netlify …).
+- Configure the host to serve `index.html` for unknown paths. Routing happens in the browser, so a refresh on `/admin/doctors` must not return 404.
+- Add the web domain to the backend's `CORS_ORIGINS`, and to the Google client's Authorized JavaScript origins.
