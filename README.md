@@ -127,9 +127,16 @@ git push -u origin feat/chat-upload         # 3. push, then open a Pull Request 
 | `mobile/` | `npm test` / `npx tsc --noEmit` / `maestro test .maestro/` | Jest screen tests / type check / Maestro UI flows |
 | `ai-service/` | — | No automated tests yet |
 
+## Deployment
+
+[`deploy/README.md`](deploy/README.md) is the full guide:
+
+- **Backend and web portal** run on one server with `docker compose`. Caddy provides automatic HTTPS for `app.<domain>` and `api.<domain>`.
+- **The AI service** runs on the GPU EC2 instance under systemd ([`ai-service/deploy/`](ai-service/deploy/README.md)).
+
 ## Production checklist
 
-- [ ] Backend: `NODE_ENV=production`, a fresh `JWT_SECRET`, `CORS_ORIGINS` set to the real domain, HTTPS at the load balancer.
+- [ ] Backend: `NODE_ENV=production`, a fresh `JWT_SECRET`, `CORS_ORIGINS` set to the real domain, HTTPS via Caddy (or a load balancer).
 - [ ] Backend AWS keys belong to the restricted `curesense-backend` IAM user, not an admin.
 - [ ] Rotate every key that was ever shared or used in development (AWS, OpenAI, Hugging Face, Safepay, SMTP).
 - [ ] Web is built with the production `VITE_API_URL`, and the host serves `index.html` for every path.

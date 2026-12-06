@@ -1,0 +1,47 @@
+# CureSense — Caddy config (used by docker-compose.yml)
+#
+# Caddy gets and renews HTTPS certificates for both domains automatically and
+# redirects HTTP → HTTPS. Both DNS records must point at this server and ports
+# 80 + 443 must be open before the first start.
+#
+# WEB_DOMAIN and API_DOMAIN come from deploy/.env. Use two subdomains of the
+# same domain (e.g. app.curesense.pk and api.curesense.pk): the web portal's
+# sign-in cookie is SameSite=Strict, which only works within one site.
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+# Web portal: static single-page app
+{$WEB_DOMAIN} {
+	import security_headers
+	root * /srv
+	encode zstd gzip
+
+	# Built assets have content hashes in their names, so they can be cached
+	# for a year; everything else (index.html) must be re-checked each visit.
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@notAssets not path /assets/*
+	header @notAssets Cache-Control "no-cache"
+
+	# Routing happens in the browser: unknown paths get index.html, so a refresh
+	# on /admin/doctors doesn't 404.
+	try_files {path} /index.html
+	file_server
+}
+
+# API: REST + Socket.io (Caddy passes WebSocket upgrades through as-is)
+{$API_DOMAIN} {
+	import security_headers
+	encode zstd gzip
+	request_body {
+		max_size 200MB
+	}
+	reverse_proxy backend:5000
+}
