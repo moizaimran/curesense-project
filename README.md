@@ -1,45 +1,145 @@
 # CureSense Mobile (patient app)
 
-Expo (SDK 57) app for patients: AI interview, reports, scans, appointments, payments and chat with the doctor.
+The Expo (SDK 57) patient app. It covers the AI symptom interview, reports, scan uploads, booking and paying for appointments, and live chat with the doctor.
 
-## After you pull
+## Contents
+
+- [Prerequisites](#prerequisites)
+- [Setup](#setup)
+- [Scripts](#scripts)
+- [Configuration](#configuration)
+- [Running on a device](#running-on-a-device)
+- [Project structure](#project-structure)
+- [How things work](#how-things-work)
+- [Testing](#testing)
+- [Releasing](#releasing)
+
+## Prerequisites
+
+| Tool | Notes |
+|---|---|
+| Node.js 20 LTS or newer | |
+| Expo Go **for SDK 57** | Quickest way to run on an iPhone |
+| EAS CLI (`npm i -g eas-cli`) | Development and release builds; the project is `@curesense/Mobile` |
+| Android Studio / Xcode | Only to run local emulators or simulators |
+| [Backend](../Backend/README.md) | Must be running and reachable from the phone (usually through ngrok) |
+
+> Expo APIs changed in SDK 57. Read the versioned docs (see [`AGENTS.md`](AGENTS.md)) before adding or upgrading an Expo module.
+
+## Setup
 
 ```bash
-npm install          # new packages land often (e.g. socket.io-client)
+cp .env.example .env.local     # set EXPO_PUBLIC_API_URL to your backend
+npm install
+npx expo start                 # then scan the QR code with Expo Go
 ```
 
-## Run
+## Scripts
 
-```bash
-npx expo start       # open in Expo Go
-npm test             # Jest
-npx tsc --noEmit     # type check
+| Command | What it does |
+|---|---|
+| `npx expo start` | Starts the Metro dev server (Expo Go or a development build) |
+| `npm run ios` / `npm run android` | Builds and runs the native app locally |
+| `npm test` | Jest unit and screen tests |
+| `npx tsc --noEmit` | Type check |
+| `maestro test .maestro/` | UI flows on a running simulator (see [Testing](#testing)) |
+
+## Configuration
+
+| Variable | Where | Purpose |
+|---|---|---|
+| `EXPO_PUBLIC_API_URL` | `.env.local` locally; EAS environment variables for builds | Backend base URL |
+| `GOOGLE_SERVICES_JSON` | EAS file variable | Android FCM config, used for push notifications |
+
+- If `EXPO_PUBLIC_API_URL` is missing during development, the app uses the laptop running `npx expo start` (same IP, port 5000), so phone and laptop must share a Wi-Fi network. A **release build without it stops at launch** with a clear error, so set it for every EAS environment (`constants/api.ts`).
+- `EXPO_PUBLIC_*` values ship inside the app, so never put a secret in them.
+- Git ignores these files, and they must stay out of the repo:
+  - `.env.local`
+  - `google-services.json`
+  - `GoogleService-Info.plist`
+  - the generated `ios/` and `android/` folders
+- `app.config.js` reads `google-services.json` locally, or the `GOOGLE_SERVICES_JSON` file on EAS.
+
+## Running on a device
+
+| Goal | How |
+|---|---|
+| iPhone, quick | Expo Go (SDK 57) + `npx expo start`. Push notifications and Google Sign-In don't work in Expo Go |
+| Android, full features | Install the development build (`eas build --profile development --platform android`), then `npx expo start` |
+| iPhone, full features | Needs a paid Apple Developer account for an iOS development build and APNs push |
+
+## Project structure
+
+```
+Mobile/
+├── app/                       Expo Router: the file path is the route
+│   ├── _layout.tsx            Root stack, font loading
+│   ├── index.tsx              Landing screen
+│   ├── (auth)/                login, register, verify-email, forgot-password, complete-profile
+│   └── (patient)/             Signed-in area (its _layout starts push notifications + the socket)
+│       ├── (tabs)/            interview, reports, scan, chat (Appointments), profile
+│       └── appointment-detail, book-appointment, find-doctor, payment, body-map,
+│           share-scan, report-sheet, transcript, settings
+├── components/
+│   ├── ui/                    Design-system primitives (buttons, cards, inputs, AuthLayout)
+│   ├── interview/             Answer inputs: yes/no, MCQ, scale, number
+│   ├── reports/, scans/, appointments/, filters/, settings/
+│   └── ChatAttachment, PdfButton, PrescriptionCard, RateDoctorCard, ShareScanButton …
+├── constants/
+│   ├── api.ts                 Backend URL
+│   └── theme.ts               Colours, type scale and spacing (matches the web palette)
+├── utils/                     storage (tokens), socket, pushNotifications, unreadReplies, payment, filters …
+├── __tests__/                 Jest tests
+├── .maestro/                  Maestro UI flows
+├── assets/                    Icons, splash and images
+├── app.json, app.config.js    Expo config (app.config.js adds the FCM file)
+└── eas.json                   Build profiles: development, preview, production
 ```
 
-Point the app at the backend with `.env.local` (never committed):
+## How things work
 
-```
-EXPO_PUBLIC_API_URL=https://<your-ngrok-domain>
-```
-
-Without it, the app uses the LAN address in `constants/api.ts` (update it if your Wi-Fi IP changes).
-The backend must be running and reachable (ngrok) — the chat also connects to it over Socket.io.
-
-## Things to know
-
-- **Sign-in** uses the backend's own auth: the access token stays in memory and is refreshed from a
-  refresh token kept in SecureStore (`utils/storage.ts` → `getAuthToken()`); use that for every API call.
-- **Live chat** (`utils/socket.ts`) joins the appointment's conversation and receives new messages,
-  image analysis results and read receipts; sends include a `client_id` so retries aren't duplicated.
-- **Sharing scans**: "Share with a doctor" on a scan opens `app/(patient)/share-scan.tsx`; only the chosen
-  doctor can see it, and the patient can stop sharing at any time.
+- **Sign-in.** The app uses the backend's own auth.
+  - The access token stays in memory and is refreshed from a refresh token kept in SecureStore.
+  - Always get a token with `getAuthToken()` from `utils/storage.ts`.
+- **Live chat.** `utils/socket.ts` joins the appointment's conversation and receives new messages, image analysis results and read receipts.
+  - Each send includes a `client_id`, so a retry isn't duplicated.
+- **Attachments.** Users can attach a camera photo, a library image or a PDF, up to 15 MB (`utils/chatAttachment.ts`).
+- **Push notifications** (`utils/pushNotifications.ts`).
+  - After sign-in the app asks for permission and registers the phone's Expo push token with the backend; sign-out removes it.
+  - Tapping a notification opens that consultation.
+  - This needs a development build and FCM (Android) or APNs (iOS) credentials. Without them it quietly does nothing, and patients still get emails.
+- **Unread replies.** The Appointments tab badge counts consultations that have a doctor reply the patient hasn't read (`utils/unreadReplies.ts`).
+  - It updates live and clears when the chat is opened.
+- **Scans** are loaded 20 at a time, and more load as you scroll.
+  - "Share with a doctor" opens `share-scan.tsx`. Only the chosen doctor can see the scan, and the patient can stop sharing at any time.
 - **PDFs** (reports, scans, prescriptions) open in the in-app browser via `components/PdfButton.tsx`.
-- **Push notifications** (`utils/pushNotifications.ts`): after sign-in the app asks permission and sends the
-  phone's Expo push token to the backend; sign-out removes it. Tapping a notification opens that appointment's chat.
-  Needs a development build **and** an EAS project id (`eas init` adds `extra.eas.projectId` to app.json), plus
-  FCM credentials (Android) / an APNs key (iOS, paid Apple account) via `eas credentials`. Without these it does
-  nothing and patients still get emails. Not available in Expo Go on Android.
-- **Unread replies** (`utils/unreadReplies.ts`): the Appointments tab badge counts consultations with a doctor
-  reply the patient hasn't read; it updates live over Socket.io and clears when the chat is opened.
-- Google Sign-In needs a development build — it doesn't work in Expo Go.
-- Expo APIs changed in SDK 57: check the versioned docs (see `AGENTS.md`) before adding Expo modules.
+- **Payments** are card only (Visa / Mastercard).
+
+## Testing
+
+```bash
+npm test                  # Jest (jest-expo preset)
+npx tsc --noEmit          # types
+maestro test .maestro/    # UI flows; needs a running simulator with the app installed
+```
+
+| Maestro flow | Checks |
+|---|---|
+| `01_start_screen` | Landing screen renders |
+| `02_start_to_register` | Landing → Register |
+| `03_forgot_password_validation` | Forgot-password form validation |
+| `04_login_validation` | Empty login form errors |
+| `05_explore_screen` | Explore screen |
+| `06_login_wrong_password` | Wrong password error |
+| `07_register_validation` | Weak password and field errors |
+| `08_register_back_to_sign_in` | Register → Sign in |
+
+## Releasing
+
+```bash
+eas build --profile preview --platform android      # internal test APK
+eas build --profile production --platform all      # store builds (version auto-increments)
+```
+
+- Before a production build, set `EXPO_PUBLIC_API_URL` to the production API for the `production` environment on expo.dev.
+- Upload credentials with `eas credentials`: the FCM V1 key for Android, the APNs key for iOS.
