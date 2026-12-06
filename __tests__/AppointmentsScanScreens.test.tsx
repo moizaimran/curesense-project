@@ -37,7 +37,7 @@ const appt = (id: string, status: string, date: string, start: string, specialty
 
 describe('Appointments screen filters', () => {
   beforeEach(() => {
-    (global as any).fetch = jest.fn(() => ok([
+    (globalThis as any).fetch = jest.fn(() => ok([
       appt('a1', 'completed', '2026-11-22', '09:30'),
       appt('a2', 'completed', '2026-11-22', '18:00', 'Cardiology'),
       appt('a3', 'confirmed', '2026-11-21', '09:30'),
@@ -89,7 +89,7 @@ const scan = (id: string, type: string, status: string, created_at: string) => (
 
 describe('Scan screen filters', () => {
   beforeEach(() => {
-    (global as any).fetch = jest.fn((url: string, init?: { method?: string }) =>
+    (globalThis as any).fetch = jest.fn((url: string, init?: { method?: string }) =>
       init?.method === 'PATCH' ? ok({}) : ok([
         scan('blood-report', 'pdf', 'complete', '2026-11-24T04:00:00Z'),
         scan('chest-xray', 'xray', 'complete', '2026-11-23T04:00:00Z'),
@@ -144,7 +144,7 @@ describe('Scan history paging', () => {
   test('loads older scans 20 at a time when the list reaches its end', async () => {
     const page1 = Array.from({ length: 20 }, (_, i) => scan(`new-${i}`, 'pdf', 'complete', `2026-11-${String(28 - Math.floor(i / 2)).padStart(2, '0')}T04:00:00Z`));
     const page2 = [scan('oldest', 'xray', 'complete', '2026-10-01T04:00:00Z')];
-    (global as any).fetch = jest.fn((url: string) => ok(String(url).includes('before=') ? page2 : page1));
+    (globalThis as any).fetch = jest.fn((url: string) => ok(String(url).includes('before=') ? page2 : page1));
 
     const r = await render(<ScanScreen />);
     await r.findByText('new-0.png');

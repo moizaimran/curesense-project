@@ -44,7 +44,7 @@ const lastUrl = () => {
 };
 
 beforeEach(() => {
-  (global as any).fetch = jest.fn(() => Promise.resolve({
+  (globalThis as any).fetch = jest.fn(() => Promise.resolve({
     ok: true,
     json: () => Promise.resolve({ total: 2, results: [doctor({}), doctor({ _id: 'd2', user_id: { name: 'Bilal' }, profile_photo_url: 'https://cdn/bilal.jpg' })] }),
   }));

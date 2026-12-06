@@ -49,7 +49,7 @@ const historyCalls = () => (fetch as jest.Mock).mock.calls.map((c) => c[0]).filt
 
 beforeEach(() => {
   jest.clearAllMocks();
-  (global as any).fetch = jest.fn((url: string) =>
+  (globalThis as any).fetch = jest.fn((url: string) =>
     Promise.resolve(url.includes('/delete') ? { ok: true, json: () => Promise.resolve({}) } : history(ALL)));
 });
 

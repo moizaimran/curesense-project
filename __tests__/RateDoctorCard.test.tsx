@@ -8,7 +8,7 @@ jest.mock('@/constants/api', () => ({ API_URL: 'http://api' }));
 const okJson = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
 
 beforeEach(() => {
-  (global as any).fetch = jest.fn();
+  (globalThis as any).fetch = jest.fn();
 });
 
 describe('RateDoctorCard', () => {

@@ -5,7 +5,7 @@ import FilterChips from '../components/reports/FilterChips';
 import FilterPanel from '../components/reports/FilterPanel';
 import NoResults from '../components/reports/NoResults';
 import StatusTabs from '../components/reports/StatusTabs';
-import { activeChips, buildQuery, DEFAULT_FILTERS, hasAnyFilter, ReportFilters } from '../utils/reportFilters';
+import { activeChips, buildQuery, DEFAULT_FILTERS, hasAnyFilter, ReportFilters, StatusTab } from '../utils/reportFilters';
 
 const f = (patch: Partial<ReportFilters>): ReportFilters => ({ ...DEFAULT_FILTERS, ...patch });
 const q = (filters: ReportFilters) => Object.fromEntries(new URLSearchParams(buildQuery(filters)));
@@ -45,7 +45,7 @@ describe('components', () => {
   test('StatusTabs: All / Completed / In Progress / Expired with counts', async () => {
     const onChange = jest.fn();
     const { getByLabelText } = await render(
-      <StatusTabs value="all" counts={{ all: 7, completed: 4, in_progress: 1, ended: 2 }} onChange={onChange} />,
+      <StatusTabs<StatusTab> value="all" counts={{ all: 7, completed: 4, in_progress: 1, ended: 2 }} onChange={onChange} />,
     );
     expect(getByLabelText('All, 7')).toBeTruthy();
     expect(getByLabelText('In Progress, 1')).toBeTruthy();

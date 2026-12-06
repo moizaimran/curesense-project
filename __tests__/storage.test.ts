@@ -110,7 +110,7 @@ describe('session tokens', () => {
     SS.setItemAsync.mockImplementation(async (k: string, v: string) => { secure[k] = v; });
     SS.deleteItemAsync.mockImplementation(async (k: string) => { delete secure[k]; });
     fetchMock.mockReset();
-    (global as any).fetch = fetchMock;
+    (globalThis as any).fetch = fetchMock;
     storage = require('../utils/storage');
   });
 
