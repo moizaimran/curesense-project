@@ -2,7 +2,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { selectToken, selectUser } from "../features/auth/authSlice";
 import Sidebar from "../components/Sidebar";
-import NavBar from "../components/NavBar/Navbar";
+import NavBar from "../components/Navbar/Navbar";
 import BackLink from "../components/common/BackLink";
 
 export default function DashboardLayout() {
