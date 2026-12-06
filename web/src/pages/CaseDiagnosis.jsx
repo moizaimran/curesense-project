@@ -757,10 +757,12 @@ export default function CaseDiagnosis() {
     );
 
     const [report, setReport] = useState(null);
-    const [reportError, setReportError] = useState(false);
     // Set when the appointment has a report — until it arrives we show a
     // loading placeholder, not "No AI report linked".
     const linkedReportId = appt?.report_id?._id || appt?.report_id || null;
+    // Which report failed to load (so a different report id starts clean)
+    const [failedReportId, setFailedReportId] = useState(null);
+    const reportError = !!linkedReportId && failedReportId === linkedReportId;
 
     const [images, setImages] = useState([]);
 
@@ -995,7 +997,6 @@ export default function CaseDiagnosis() {
 
         if (!linkedReportId || !token) return;
 
-        setReportError(false);
         api.get(
             `/api/reports/${linkedReportId}`,
             token
@@ -1003,7 +1004,7 @@ export default function CaseDiagnosis() {
             .then((data) => {
                 setReport(data);
             })
-            .catch(() => setReportError(true));
+            .catch(() => setFailedReportId(linkedReportId));
 
     }, [linkedReportId, token]);
 
