@@ -46,7 +46,7 @@ Flask on EC2  (gunicorn, api/run_ec2.py)
 | Method and path | Called when | Returns |
 |---|---|---|
 | `POST /interview/turn` | Each patient answer | The next question and its input type, or `complete` |
-| `POST /interview/checkpoint` | After turns 4 and 8 | Interim likely diseases, which steer the next questions |
+| `POST /interview/checkpoint` | After turns 6 and 10 | Interim likely diseases, which steer the next questions |
 | `POST /pipeline/finalize` | Interview finished | Entities, ranked diagnoses, emergency flags, doctor report, patient summary |
 | `POST /images/analyze-pdf` | A PDF or lab report is uploaded | Summary, findings, abnormal flag, impression |
 | `POST /images/correlate-with-report` | A scan is linked to an AI report | How the scan relates to the reported symptoms |
