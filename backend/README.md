@@ -72,7 +72,7 @@ Every setting is listed, with comments, in [`.env.example`](.env.example). Copy 
 ## Project structure
 
 ```
-Backend/
+backend/
 ├── server.js          Entry point: loads .env, checks JWT_SECRET, connects to the DB, starts HTTP + Socket.io
 ├── app.js             Express app: security middleware, routes, error handler (tests import this file)
 ├── config/            Database connection, Safepay client

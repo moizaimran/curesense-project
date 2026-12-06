@@ -60,8 +60,8 @@ Errors: `400` for a missing input, `422` for an image that isn't medical or can'
 ### On EC2 (production)
 
 ```bash
-git clone -b hassan-branch https://github.com/moizaimran/curesense-project.git curesense-ai
-cd curesense-ai
+git clone https://github.com/moizaimran/curesense-project.git curesense
+cd curesense/ai-service
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.lock.txt   # exact versions; use requirements.txt only if the lock doesn't exist yet
 cp .env.example .env                   # fill in, then:
@@ -72,6 +72,10 @@ gunicorn -w 1 -b 0.0.0.0:5001 --timeout 300 api.run_ec2:app
 - `run_ec2.py` loads GLiNER and both FAISS indexes once at startup, then serves Flask. Use one worker, because the models live in memory.
 - The EC2 instance role provides AWS credentials for SageMaker. Don't store AWS keys on the box.
 - In the backend `.env`, point both `AI_SERVICE_URL` and `MEDGEMMA_SERVICE_URL` at `http://<ec2-host>:5001`.
+- **The current EC2 instance predates the monorepo.** Its code is in `/home/ubuntu/curesense-ai`, cloned from the old `hassan-branch`, which is now frozen. It keeps working as it is. Next time you update it:
+  1. Clone `main` as above.
+  2. Copy over `.env`, and either move the index folders or point `RAG_INDEX_DIR` and `DISEASE_INDEX_DIR` at them.
+  3. Start gunicorn from `curesense/ai-service`.
 
 ### Pinned versions
 

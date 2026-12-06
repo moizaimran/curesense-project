@@ -22,7 +22,7 @@ The Expo (SDK 57) patient app. It covers the AI symptom interview, reports, scan
 | Expo Go **for SDK 57** | Quickest way to run on an iPhone |
 | EAS CLI (`npm i -g eas-cli`) | Development and release builds; the project is `@curesense/Mobile` |
 | Android Studio / Xcode | Only to run local emulators or simulators |
-| [Backend](../Backend/README.md) | Must be running and reachable from the phone (usually through ngrok) |
+| [Backend](../backend/README.md) | Must be running and reachable from the phone (usually through ngrok) |
 
 > Expo APIs changed in SDK 57. Read the versioned docs (see [`AGENTS.md`](AGENTS.md)) before adding or upgrading an Expo module.
 

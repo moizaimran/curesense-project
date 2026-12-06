@@ -4,7 +4,7 @@
 # Deploy MedGemma 1.5-4B to a SageMaker real-time endpoint using raw boto3.
 # No dependency on sagemaker.huggingface (removed in sagemaker 3.x).
 #
-# Run from /home/ubuntu/curesense-ai/:
+# Run from the ai-service/ folder of the repo:
 #   export HF_TOKEN=hf_...
 #   python sagemaker_medgemma/deploy.py
 #

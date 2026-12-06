@@ -23,7 +23,7 @@ Built with React 19, Vite, Tailwind CSS 4 and Redux Toolkit. Live updates use So
 ## Prerequisites
 
 - Node.js 20 LTS or newer
-- The [backend](../Backend/README.md) running locally (default `http://localhost:5000`), or a deployed backend URL
+- The [backend](../backend/README.md) running locally (default `http://localhost:5000`), or a deployed backend URL
 
 ## Setup
 

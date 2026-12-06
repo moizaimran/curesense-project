@@ -1,0 +1,23 @@
+# Repo-wide safety net. Each folder (backend/, web/, mobile/, ai-service/)
+# also has its own .gitignore for its tooling.
+
+# Secrets — the commented templates (.env.example) are committed
+.env
+.env.*
+!.env.example
+*.pem
+*.p8
+*.p12
+*.key
+google-services.json
+GoogleService-Info.plist
+
+# Dependencies and build output
+node_modules/
+dist/
+__pycache__/
+.venv/
+
+# OS / editor
+.DS_Store
+.idea/
