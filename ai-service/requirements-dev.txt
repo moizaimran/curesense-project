@@ -1,0 +1,12 @@
+# Development-only packages: the Kaggle / Colab notebooks (ngrok tunnel, local
+# Whisper) and the laptop MedGemma runner (scripts/run_local_medgemma.sh).
+# Never installed on the production server.
+#
+#   pip install -r requirements-dev.txt
+-r requirements-build.txt
+pyngrok
+openai-whisper
+fastapi
+uvicorn
+pydantic
+pandas
