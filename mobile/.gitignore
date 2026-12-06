@@ -30,8 +30,10 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# local env files (the template .env.example is committed)
+.env
+.env.*
+!.env.example
 
 # Firebase — contains project identifiers, keep off remote
 GoogleService-Info.plist
