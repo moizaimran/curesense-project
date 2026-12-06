@@ -13,7 +13,7 @@ import ProfilePhotoPicker, { initialsOf } from '../components/settings/ProfilePh
 
 beforeEach(() => {
   jest.clearAllMocks();
-  (global as any).fetch = jest.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ photo_url: 'https://cdn/p.png' }) }));
+  (globalThis as any).fetch = jest.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ photo_url: 'https://cdn/p.png' }) }));
 });
 
 describe('photo rules', () => {
@@ -61,7 +61,7 @@ describe('ProfilePhotoPicker', () => {
   });
 
   test('with a photo: shows it, and Remove clears it', async () => {
-    (global as any).fetch = jest.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ photo_url: '' }) }));
+    (globalThis as any).fetch = jest.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ photo_url: '' }) }));
     const onChange = jest.fn();
     const { getByLabelText, getByText } = await render(<ProfilePhotoPicker photoUrl="https://cdn/p.png" name="Ali" onChange={onChange} />);
     expect(getByLabelText('Your profile photo')).toBeTruthy();
