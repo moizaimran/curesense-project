@@ -1,0 +1,8 @@
+# Extra packages for building the FAISS indexes
+# (glinker/rag/corpus.py, glinker/rag/ingestion.py, scripts/build_disease_index.py).
+#
+#   pip install -r requirements-build.txt
+-r requirements.txt
+datasets
+tiktoken
+rapidfuzz
