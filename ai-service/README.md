@@ -85,6 +85,7 @@ gunicorn -w 1 -b 0.0.0.0:5001 --timeout 300 api.run_ec2:app
 | `requirements.lock.txt` | **Exact** versions of every package, including indirect ones | Installing production, so every install is identical |
 | `requirements-build.txt` | `requirements.txt` + `datasets`, `tiktoken`, `rapidfuzz` | Rebuilding the FAISS indexes |
 | `requirements-dev.txt` | All of the above + `pyngrok`, `openai-whisper`, `fastapi`, `uvicorn` | Notebooks and the laptop MedGemma runner, never production |
+| `requirements-test.txt` | A light set (Flask, NumPy, FAISS, Pillow, pydicom …), with no models | Running the tests locally and in CI |
 
 The lock file is generated from a working EC2 instance. Run this on the box, then commit the file:
 
@@ -116,6 +117,22 @@ DISEASE_INDEX_DIR=./disease_index python scripts/build_disease_index.py
 
 The RAG index is built with `glinker/rag/corpus.py` and `glinker/rag/ingestion.py`. That takes about 60–90 minutes on a GPU.
 Rebuild both indexes whenever the embedding model changes.
+
+### Tests
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-test.txt
+python -m pytest -q
+```
+
+The tests in `tests/` need no GPU, models, AWS or OpenAI, because every model and SageMaker call is faked. They cover:
+- **Scan preprocessing:** CT windowing, MRI scaling, the 4-slice montage, ZIP and DICOM handling (largest series, slice order).
+- **MedGemma output parsing:** special tokens, reasoning before the JSON, non-medical images.
+- **The HTTP endpoints:** input validation, the turn cap, the minimum-turn rule, differential/closing phases, and 400/422/502 errors.
+- **The LLM JSON helper.**
+
+CI runs them on every pull request that touches `ai-service/`.
 
 ## Configuration
 
