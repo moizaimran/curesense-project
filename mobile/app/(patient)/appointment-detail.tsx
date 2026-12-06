@@ -269,7 +269,8 @@ export default function AppointmentDetailScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
-  const { appointment_id } = useLocalSearchParams<{ appointment_id: string }>();
+  // `tab` is set when opened from a notification (e.g. a new prescription → details)
+  const { appointment_id, tab: requestedTab } = useLocalSearchParams<{ appointment_id: string; tab?: string }>();
 
   const [appt, setAppt] = useState<Appointment | null>(null);
   const [loading, setLoading] = useState(true);
@@ -315,7 +316,8 @@ export default function AppointmentDetailScreen() {
       setAppt(data);
       if (!tabChosen.current) {
         tabChosen.current = true;
-        setTab(data.status === "confirmed" ? "chat" : "details");
+        const asked = requestedTab === "chat" || requestedTab === "details" ? requestedTab : null;
+        setTab(asked ?? (data.status === "confirmed" ? "chat" : "details"));
       }
     } catch (e: any) {
       setError(e.message ?? "Could not load appointment");

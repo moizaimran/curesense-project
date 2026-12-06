@@ -19,3 +19,11 @@ test('a tapped message notification opens that appointment chat', () => {
   expect(routeForNotification(response)).toEqual({ pathname: '/(patient)/appointment-detail', params: { appointment_id: 'a1' } });
   expect(routeForNotification(null)).toBeNull();
 });
+
+test('a tapped prescription notification opens the Details tab, where the prescription is', () => {
+  const response: any = { notification: { request: { content: { data: { type: 'prescription', appointment_id: 'a2' } } } } };
+  expect(routeForNotification(response)).toEqual({
+    pathname: '/(patient)/appointment-detail',
+    params: { appointment_id: 'a2', tab: 'details' },
+  });
+});
