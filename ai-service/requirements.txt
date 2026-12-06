@@ -1,0 +1,34 @@
+# CureSense AI service — runtime packages for the EC2 service (api/run_ec2.py).
+#
+#   pip install -r requirements.txt
+#
+# Building indexes needs requirements-build.txt; notebooks and the laptop
+# MedGemma runner need requirements-dev.txt.
+# Exact versions for production live in requirements.lock.txt once it is
+# generated from the running EC2 instance (see README → "Pinned versions").
+
+# Web server
+flask
+gunicorn
+requests
+
+# LLM
+openai
+
+# NLP / retrieval
+gliner
+sentence-transformers==2.7.0
+transformers>=4.40.0
+faiss-cpu
+rank_bm25
+nltk
+numpy
+
+# Documents and images
+Pillow>=10.4.0,<11.0
+pdfplumber
+pypdfium2
+pydicom
+
+# MedGemma on SageMaker
+boto3
