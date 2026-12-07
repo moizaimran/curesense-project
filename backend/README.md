@@ -140,6 +140,27 @@ npx jest tests/payment.test.js    # one suite
 - **Known failures:** 4 "Adaptive checkpoint" tests in `tests/session.test.js`, which predate the current work.
 - **Flaky:** a messaging socket test can fail when the whole suite runs, but passes when run alone.
 
+## Load test
+
+`scripts/load-test.js` simulates many doctors and patients at once:
+- each one loops through opening the appointment, reading the AI report, sending a chat message and listing notifications;
+- it prints p50/p95/p99 response times and errors for each step;
+- it fails if p95 is above 800 ms or errors are above 1%.
+
+It needs no extra tools.
+
+```bash
+LOAD_TEST=1 PORT=5055 node scripts/e2e-system-server.js &   # disposable server + in-memory DB + seeded data
+node scripts/load-test.js --users 50 --seconds 30
+```
+
+- **`LOAD_TEST=1` turns off the per-IP rate limits,** but only on that throwaway server. Otherwise one machine just measures the limiter (sign-in: 20 / 15 min; writes: 60 / 15 min per IP).
+- **Against a staging server,** pass `--url` and `--seed`. Never run it against production: it writes chat messages.
+
+**Baseline (Dec 2026, one laptop running server, database and load):**
+- 50 users, 0 errors, about 150 requests/s, p95 about 0.6 s.
+- **Known limit:** opening an appointment returns its whole chat history. With about 900 messages in one case, that's about 270 KB per request, and p95 rises above 1 s. Paging the messages would fix it.
+
 ## Deployment
 
 The supported setup is the [`Dockerfile`](Dockerfile), run by the root `docker-compose.yml` behind Caddy, which provides HTTPS. The step-by-step guide is in [`deploy/README.md`](../deploy/README.md).
