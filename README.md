@@ -149,6 +149,13 @@ The AI's medical quality is checked separately with the evaluation set in `ai-se
 - **Backend and web portal** run on one server with `docker compose`. Caddy provides automatic HTTPS for `app.<domain>` and `api.<domain>`.
 - **The AI service** runs on the GPU EC2 instance under systemd ([`ai-service/deploy/`](ai-service/deploy/README.md)).
 
+## Before each release
+
+1. **CI must be green.** It covers unit, API, screen, browser and full-system tests, plus contracts.
+2. **Run the AI evaluation set** in full mode (`ai-service/eval`).
+3. **Run the load test** against staging (`backend/scripts/load-test.js`).
+4. **Work through the [manual test checklist](docs/MANUAL_TEST_CHECKLIST.md)** on a real iPhone, a real Android phone and a laptop.
+
 ## Production checklist
 
 - [ ] Backend: `NODE_ENV=production`, a fresh `JWT_SECRET`, `CORS_ORIGINS` set to the real domain, HTTPS via Caddy (or a load balancer).

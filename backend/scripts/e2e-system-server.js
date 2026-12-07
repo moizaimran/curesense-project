@@ -85,7 +85,10 @@ async function seed() {
   process.env.MONGODB_URI = mongod.getUri();
   process.env.MONGODB_DB  = "cs_system_test";
   process.env.PORT        = process.env.PORT || "5055";
-  process.env.NODE_ENV    = "development";
+  // LOAD_TEST=1: switch off the per-IP rate limits (they are skipped when NODE_ENV=test)
+  // so a load test from ONE machine measures capacity, not the limiter. This server
+  // is disposable (in-memory database); never do this on a real deployment.
+  process.env.NODE_ENV    = process.env.LOAD_TEST === "1" ? "test" : "development";
   process.env.JWT_SECRET  = process.env.JWT_SECRET || crypto.randomBytes(48).toString("hex");
   process.env.FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5174";
   process.env.PUBLIC_API_URL = `http://localhost:${process.env.PORT}`;
