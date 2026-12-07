@@ -757,6 +757,12 @@ export default function CaseDiagnosis() {
     );
 
     const [report, setReport] = useState(null);
+    // Set when the appointment has a report — until it arrives we show a
+    // loading placeholder, not "No AI report linked".
+    const linkedReportId = appt?.report_id?._id || appt?.report_id || null;
+    // Which report failed to load (so a different report id starts clean)
+    const [failedReportId, setFailedReportId] = useState(null);
+    const reportError = !!linkedReportId && failedReportId === linkedReportId;
 
     const [images, setImages] = useState([]);
 
@@ -989,22 +995,18 @@ export default function CaseDiagnosis() {
 
     useEffect(() => {
 
-        const reportId =
-            appt?.report_id?._id ||
-            appt?.report_id;
-
-        if (!reportId || !token) return;
+        if (!linkedReportId || !token) return;
 
         api.get(
-            `/api/reports/${reportId}`,
+            `/api/reports/${linkedReportId}`,
             token
         )
             .then((data) => {
                 setReport(data);
             })
-            .catch(() => {});
+            .catch(() => setFailedReportId(linkedReportId));
 
-    }, [appt, token]);
+    }, [linkedReportId, token]);
 
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -2064,9 +2066,29 @@ export default function CaseDiagnosis() {
             )}
 
 
-            {/* No report */}
+            {/* Report still loading / failed / genuinely missing */}
 
-            {!report && !loading && (
+            {!report && !loading && linkedReportId && !reportError && (
+
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 space-y-3" role="status" aria-label="Loading AI report">
+                    <div className="h-4 w-1/3 rounded bg-slate-100 animate-pulse" />
+                    <div className="h-3 w-5/6 rounded bg-slate-100 animate-pulse" />
+                    <div className="h-3 w-2/3 rounded bg-slate-100 animate-pulse" />
+                </div>
+
+            )}
+
+            {!report && !loading && linkedReportId && reportError && (
+
+                <div className="bg-white rounded-2xl border border-dashed border-red-200 p-8 text-center text-red-600">
+
+                    The AI report couldn't be loaded. Refresh the page to try again.
+
+                </div>
+
+            )}
+
+            {!report && !loading && !linkedReportId && (
 
                 <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-gray-400">
 

@@ -84,7 +84,10 @@ async function register(N: Notifications): Promise<void> {
 export function routeForNotification(response: Response | null) {
   const data = (response?.notification.request.content.data ?? {}) as Record<string, unknown>;
   if (typeof data.appointment_id === "string" && data.appointment_id) {
-    return { pathname: "/(patient)/appointment-detail", params: { appointment_id: data.appointment_id } };
+    // A new prescription lives on the Details tab; everything else opens the chat as usual
+    const params: Record<string, string> = { appointment_id: data.appointment_id };
+    if (data.type === "prescription") params.tab = "details";
+    return { pathname: "/(patient)/appointment-detail", params };
   }
   return null;
 }
