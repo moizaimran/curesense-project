@@ -360,9 +360,9 @@ const DoctorSignup = () => {
 
                         {/* Specialization */}
                         <div className="mb-4">
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Specialization *</label>
-                            <p className="text-xs text-gray-500 mb-2">Select the specialty that matches your PMDC registration</p>
-                            <select name="specialization" value={formData.specialization} onChange={handleChange}
+                            <label htmlFor="signup-specialization" className="block text-sm font-medium text-gray-700 mb-1">Specialization *</label>
+                            <p id="signup-specialization-hint" className="text-xs text-gray-500 mb-2">Select the specialty that matches your PMDC registration</p>
+                            <select id="signup-specialization" aria-describedby="signup-specialization-hint" name="specialization" value={formData.specialization} onChange={handleChange}
                                 className="w-full px-4 py-3 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500">
                                 <option value="">Select specialization</option>
                                 {specialties.map(s => <option key={s}>{s}</option>)}
@@ -374,8 +374,8 @@ const DoctorSignup = () => {
 
                         {/* Gender */}
                         <div className="mb-4">
-                            <label className="block text-sm font-medium text-gray-700 mb-2">Gender</label>
-                            <select name="gender" value={formData.gender} onChange={handleChange}
+                            <label htmlFor="signup-gender" className="block text-sm font-medium text-gray-700 mb-2">Gender</label>
+                            <select id="signup-gender" name="gender" value={formData.gender} onChange={handleChange}
                                 className="w-full px-4 py-3 border border-gray-300 rounded-xl outline-none focus:ring-2 focus:ring-blue-500">
                                 <option value="">Select gender</option>
                                 <option value="male">Male</option>

@@ -131,12 +131,13 @@ git push -u origin feat/chat-upload         # 3. push, then open a Pull Request 
 
 | Folder | Checks |
 |---|---|
-| `backend/` | Tests |
-| `web/` | Unit tests + production build |
-| `mobile/` | Type check + tests |
-| `ai-service/` | Tests |
+| `backend/` | Tests + coverage floor |
+| `web/` | Lint, unit tests + coverage floor, production build; browser tests (Playwright, with accessibility checks) |
+| `mobile/` | Type check, tests + coverage floor |
+| `ai-service/` | Tests + coverage floor |
+| (all) | Security audit of production packages (report only) |
 
-The web lint and Playwright E2E specs aren't in CI yet: both are out of date after the UI redesign (21 lint errors, 22 failing specs).
+The AI's medical quality is checked separately with the evaluation set in `ai-service/eval/` (run by hand; it calls the real model).
 
 ## Deployment
 

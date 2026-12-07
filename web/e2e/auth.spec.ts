@@ -1,96 +1,99 @@
-import { test, expect } from '@playwright/test';
-import { mockPortalLogin, mockFirebaseSignInError, signInThroughForm } from './helpers/firebaseAuth';
+import { test, expect, type Page } from '@playwright/test';
+import { fakeBackend, DOCTOR, ADMIN, PENDING_DOCTOR, REJECTED_DOCTOR } from './helpers/backend';
 
-// ── Doctor Login (Firebase Authentication) ──────────────────────────────────
+// Sign-in to the doctor and admin portals, session restore, and route guards.
+// The backend is faked (helpers/backend.ts); the real web app runs in Chromium.
 
-test.describe('Doctor login page', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/doctor/login');
+async function signIn(page: Page, role: 'Doctor' | 'Admin', email: string, password = 'Secret@123') {
+  await page.goto('/login');
+  await page.getByRole('button', { name: role, exact: true }).click();
+  await page.getByLabel('Email Address').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+}
+
+test.describe('Sign-in page', () => {
+  test('shows the doctor/admin switch and a labelled form', async ({ page }) => {
+    await fakeBackend(page);
+    await page.goto('/login');
+    await expect(page.getByRole('button', { name: 'Doctor', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Admin', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Email Address')).toBeVisible();
+    await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password');
   });
 
-  test('renders the login form', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-    await expect(page.getByPlaceholder('doctor@example.com')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  test('a wrong password shows the server message and stays on the page', async ({ page }) => {
+    const api = await fakeBackend(page);
+    await signIn(page, 'Doctor', 'sara@example.com', 'wrong');
+    await expect(page.getByText('Invalid email or password')).toBeVisible();
+    await expect(page).toHaveURL('/login');
+    expect(api.calls('POST', '/api/auth/login')[0].body).toEqual({ email: 'sara@example.com', password: 'wrong' });
   });
 
-  test('Create Account link navigates to signup', async ({ page }) => {
-    await page.getByRole('link', { name: 'Create an account' }).click();
-    await expect(page).toHaveURL('/doctor/signup');
-  });
-
-  test('Forgot Password link navigates to forgot-password page', async ({ page }) => {
-    await page.getByRole('link', { name: 'Forgot Password?' }).click();
-    await expect(page).toHaveURL('/doctor/forgot-password');
-  });
-
-  test('wrong password shows an inline error', async ({ page }) => {
-    await mockFirebaseSignInError(page, 'INVALID_LOGIN_CREDENTIALS');
-    await signInThroughForm(page, '/doctor/login', 'bad@example.com', 'wrongpass');
-
-    await expect(page.getByText('Incorrect email or password.')).toBeVisible();
-    await expect(page).toHaveURL('/doctor/login');
-  });
-
-  test('successful login redirects to dashboard', async ({ page }) => {
-    await mockPortalLogin(page, {
-      id: '1', name: 'Dr Test', email: 'doctor@example.com', role: 'doctor',
-      patient_id: null, doctor_profile: { id: 'dp1', status: 'verified' },
-    });
-    await signInThroughForm(page, '/doctor/login', 'doctor@example.com', 'correct');
-
+  test('a verified doctor lands on the doctor dashboard', async ({ page }) => {
+    const api = await fakeBackend(page);
+    api.allowLogin(DOCTOR);
+    await signIn(page, 'Doctor', DOCTOR.email);
     await expect(page).toHaveURL('/');
   });
 
-  test('non-doctor role shows role error', async ({ page }) => {
-    await mockPortalLogin(page, {
-      id: '2', name: 'Patient Joe', email: 'patient@example.com', role: 'patient',
-      patient_id: '99', doctor_profile: null,
-    });
-    await signInThroughForm(page, '/doctor/login', 'patient@example.com', 'pass1234');
+  test('an admin lands on the admin dashboard', async ({ page }) => {
+    const api = await fakeBackend(page);
+    api.allowLogin(ADMIN);
+    await signIn(page, 'Admin', ADMIN.email);
+    await expect(page).toHaveURL('/admin');
+  });
 
+  test('an admin account on the Doctor tab is refused and signed out', async ({ page }) => {
+    const api = await fakeBackend(page);
+    api.allowLogin(ADMIN);
+    await signIn(page, 'Doctor', ADMIN.email);
     await expect(page.getByText('This login is for doctors only')).toBeVisible();
-    await expect(page).toHaveURL('/doctor/login');
+    await expect(page).toHaveURL('/login');
+    expect(api.calls('POST', '/api/auth/logout')).toHaveLength(1);
   });
 
-  test('pending or rejected doctor (Firebase account disabled) shows not-active message', async ({ page }) => {
-    await mockFirebaseSignInError(page, 'USER_DISABLED');
-    await signInThroughForm(page, '/doctor/login', 'pending@example.com', 'password123');
+  test('a doctor still waiting for approval is told so and not signed in', async ({ page }) => {
+    const api = await fakeBackend(page);
+    api.allowLogin(PENDING_DOCTOR);
+    await signIn(page, 'Doctor', PENDING_DOCTOR.email);
+    await expect(page.getByText(/pending admin verification/i)).toBeVisible();
+    await expect(page).toHaveURL('/login');
+  });
 
-    await expect(page.getByText(/not active yet/)).toBeVisible();
-    await expect(page).toHaveURL('/doctor/login');
+  test('a rejected doctor is told the application was not approved', async ({ page }) => {
+    const api = await fakeBackend(page);
+    api.allowLogin(REJECTED_DOCTOR);
+    await signIn(page, 'Doctor', REJECTED_DOCTOR.email);
+    await expect(page.getByText(/not approved/i)).toBeVisible();
+    await expect(page).toHaveURL('/login');
   });
 });
 
-// ── Route guards ─────────────────────────────────────────────────────────────
-
-test.describe('Signed-out access', () => {
-  test('doctor dashboard redirects to the doctor login', async ({ page }) => {
+test.describe('Sessions and route guards', () => {
+  test('signed out: the doctor portal sends you to sign in', async ({ page }) => {
+    await fakeBackend(page);
     await page.goto('/');
-    await expect(page).toHaveURL('/doctor/login');
+    await expect(page).toHaveURL('/login');
   });
 
-  test('admin dashboard redirects to the admin login', async ({ page }) => {
+  test('signed out: the admin portal sends you to sign in', async ({ page }) => {
+    await fakeBackend(page);
+    await page.goto('/admin/doctors');
+    await expect(page).toHaveURL('/login');
+  });
+
+  test('a returning admin is signed back in on reload, deep links included', async ({ page }) => {
+    await fakeBackend(page, { signedInAs: ADMIN });
+    await page.goto('/admin/doctors');
+    await expect(page).toHaveURL('/admin/doctors');
+    await page.reload();
+    await expect(page).toHaveURL('/admin/doctors');
+  });
+
+  test('a doctor cannot open the admin portal', async ({ page }) => {
+    await fakeBackend(page, { signedInAs: DOCTOR });
     await page.goto('/admin');
-    await expect(page).toHaveURL('/admin/login');
-  });
-});
-
-// ── Doctor Signup ─────────────────────────────────────────────────────────────
-
-test.describe('Doctor signup page', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/doctor/signup');
-  });
-
-  test('renders the registration form', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: 'Create Doctor Account' })).toBeVisible();
-    await expect(page.getByPlaceholder('John')).toBeVisible();
-    await expect(page.getByPlaceholder('Smith')).toBeVisible();
-  });
-
-  test('Login link navigates back to login page', async ({ page }) => {
-    await page.getByRole('link', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL('/doctor/login');
+    await expect(page).not.toHaveURL(/\/admin/);
   });
 });
