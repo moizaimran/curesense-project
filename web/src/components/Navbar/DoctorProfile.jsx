@@ -65,7 +65,6 @@ export default function DoctorProfile() {
                 tabIndex={0}
                 aria-haspopup="menu"
                 aria-expanded={showMenu}
-                aria-label={[doctorName, specialty].filter(Boolean).join(' ')}
                 className="flex items-center gap-3 cursor-pointer"
             >
 
