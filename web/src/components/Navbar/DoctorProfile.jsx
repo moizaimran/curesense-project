@@ -65,7 +65,7 @@ export default function DoctorProfile() {
                 tabIndex={0}
                 aria-haspopup="menu"
                 aria-expanded={showMenu}
-                aria-label={`Account menu for ${doctorName}`}
+                aria-label={specialty ? `${doctorName}, ${specialty} — account menu` : `${doctorName} — account menu`}
                 className="flex items-center gap-3 cursor-pointer"
             >
 
