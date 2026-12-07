@@ -126,10 +126,15 @@ describe("GET /api/reports/:id/pdf", () => {
     expect(mockRender).not.toHaveBeenCalled();
   });
 
-  test("assigned doctor gets the clinician copy with full detail", async () => {
+  test("the consultation's doctor gets the clinician copy with full detail", async () => {
     const { patient } = await patientUser();
-    const { user: doc } = await doctorUser({ assignTo: patient });
+    const { user: doc, profile } = await doctorUser({ assignTo: patient });
     const report = await makeReport(patient);
+    await Appointment.create({
+      patient_id: patient._id, doctor_id: profile._id, assignment_id: new mongoose.Types.ObjectId(),
+      requested_slot: { date: "2027-01-04", start_time: "09:00", end_time: "09:30" }, status: "confirmed",
+      report_id: report._id,
+    });
 
     const res = await request(app).get(`/api/reports/${report._id}/pdf`).set("Authorization", auth(doc._id));
     expect(res.status).toBe(200);
@@ -140,6 +145,14 @@ describe("GET /api/reports/:id/pdf", () => {
     expect(html).toContain("Costochondritis");
     expect(html).toContain("INTERNAL-EVIDENCE-SUMMARY");
     expect(html).toContain("FDA drug label");
+  });
+
+  test("an assigned doctor can't download a report from another doctor's consultation", async () => {
+    const { patient } = await patientUser();
+    const { user: doc } = await doctorUser({ assignTo: patient });
+    const report = await makeReport(patient); // booked with nobody / someone else
+    expect((await request(app).get(`/api/reports/${report._id}/pdf`).set("Authorization", auth(doc._id))).status).toBe(403);
+    expect(mockRender).not.toHaveBeenCalled();
   });
 
   test("unassigned doctor is refused", async () => {

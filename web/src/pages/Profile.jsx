@@ -3,7 +3,6 @@ import toast from "react-hot-toast";
 import { useDispatch, useSelector } from "react-redux";
 // Redux fake-data usage commented out — component now uses the real API.
 // import { useDispatch } from "react-redux";
-// import { updateProfile } from "../features/doctor/doctorSlice";
 
 import DoctorProfileCard from "../components/Profile/DoctorProfileCard";
 import PersonalInfo from "../components/Profile/PersonalInfo";

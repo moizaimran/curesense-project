@@ -61,7 +61,10 @@ async function updatePatientProfile(patientId, body, user) {
 async function getPatientReports(patientId, user) {
   if (!(await canAccessPatient(user, patientId))) throw new AppError("Access denied", 403);
   const { viewFor } = require("./reportService");
-  const reports = await Report.find({ patient_id: patientId, is_deleted: { $ne: true } }).sort({ generated_at: -1 });
+  // Doctors only get reports from their own consultations
+  const { reportListFilter } = require("./reportAccessService");
+  const reports = await Report.find({ patient_id: patientId, is_deleted: { $ne: true }, ...(await reportListFilter(user, patientId)) })
+    .sort({ generated_at: -1 });
   return reports.map((r) => viewFor(user, r.toObject()));
 }
 

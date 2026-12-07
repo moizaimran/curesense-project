@@ -30,6 +30,13 @@ const app = express();
 
 // ── Global middleware ─────────────────────────────────────────────────────────
 app.disable("x-powered-by");       // don't advertise Express version to attackers
+// Behind a reverse proxy (Caddy, a load balancer) set TRUST_PROXY to the number of
+// proxies in front (usually 1). Express then reads the real client IP from
+// X-Forwarded-For — otherwise every user shares the proxy's rate-limit bucket.
+if (process.env.TRUST_PROXY) {
+  const hops = Number(process.env.TRUST_PROXY);
+  app.set("trust proxy", Number.isInteger(hops) ? hops : process.env.TRUST_PROXY);
+}
 app.use(requestLogger);             // structured request logging + req.id + req.log
 app.use(helmet());                  // security headers (CSP, nosniff, frame-ancestors, referrer policy…)
 

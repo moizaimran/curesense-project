@@ -140,14 +140,21 @@ npx jest tests/payment.test.js    # one suite
 - **Known failures:** 4 "Adaptive checkpoint" tests in `tests/session.test.js`, which predate the current work.
 - **Flaky:** a messaging socket test can fail when the whole suite runs, but passes when run alone.
 
-## Deployment checklist
+## Deployment
+
+The supported setup is the [`Dockerfile`](Dockerfile), run by the root `docker-compose.yml` behind Caddy, which provides HTTPS. The step-by-step guide is in [`deploy/README.md`](../deploy/README.md).
+
+- The image bundles Chrome and its Linux libraries for PDFs, and runs as a non-root user.
+- It has a health check on `/health`.
+
+Checklist:
 
 - [ ] `NODE_ENV=production`, a fresh `JWT_SECRET`, and `CORS_ORIGINS` set to the real web domain.
-- [ ] HTTPS ends at the load balancer or reverse proxy. The API itself listens on plain HTTP.
+- [ ] HTTPS ends at Caddy (or a load balancer). The API itself listens on plain HTTP.
+- [ ] `TRUST_PROXY=1` behind one proxy (compose sets it), so rate limits see real client IPs.
 - [ ] AWS keys belong to the restricted `curesense-backend` IAM user, not an admin user.
 - [ ] `PUBLIC_API_URL` and `FRONTEND_URL` point at the production domains, not ngrok.
-- [ ] Chrome for Puppeteer is installed on the server (`npm run setup:pdf`, plus Chrome's Linux libraries).
-- [ ] Run with `npm start` under a process manager (pm2 or systemd) that restarts on crash.
+- [ ] Without Docker: Node 26, `npm run setup:pdf`, Chrome's Linux libraries, and `npm start` under pm2 or systemd.
 
 ## Troubleshooting
 

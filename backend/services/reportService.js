@@ -1,6 +1,7 @@
 const { AppError }         = require("../utils/errors");
 const Report               = require("../models/Report");
 const { canAccessPatient } = require("../middleware/auth");
+const { canSeeReport, reportListFilter } = require("./reportAccessService");
 
 // Heavy internal fields not needed when listing multiple reports —
 // only returned on single-report fetch (getReport / getReportForSession)
@@ -36,25 +37,11 @@ function viewFor(user, report) {
 }
 
 // The report, if this user may see it. Shared by the JSON view and the PDF download.
+// Doctors only see reports from their own approved consultations (reportAccessService).
 async function loadAccessibleReport(id, user) {
   const report = await Report.findOne({ _id: id, is_deleted: { $ne: true } });
   if (!report) throw new AppError("Report not found", 404);
-
-  let hasAccess = await canAccessPatient(user, report.patient_id);
-
-  if (!hasAccess && user.role === "doctor" && report.appointment_id) {
-    const DoctorProfile = require("../models/DoctorProfile");
-    const Appointment   = require("../models/Appointment");
-    const profile = await DoctorProfile.findOne({ user_id: user._id }).select("_id");
-    if (profile) {
-      // Only an admin-approved consultation grants access — never a pending or rejected request
-      hasAccess = !!(await Appointment.exists({
-        _id: report.appointment_id, doctor_id: profile._id, status: { $in: ["confirmed", "completed"] },
-      }));
-    }
-  }
-
-  if (!hasAccess) throw new AppError("Access denied", 403);
+  if (!(await canSeeReport(user, report))) throw new AppError("Access denied", 403);
   return report;
 }
 
@@ -77,9 +64,10 @@ async function getReport(id, user) {
 async function getReportsForPatient(patientId, user, { page = 1, limit = 20 } = {}) {
   if (!(await canAccessPatient(user, patientId))) throw new AppError("Access denied", 403);
 
+  const filter = { patient_id: patientId, is_deleted: { $ne: true }, ...(await reportListFilter(user, patientId)) };
   const skip  = (Number(page) - 1) * Number(limit);
-  const total = await Report.countDocuments({ patient_id: patientId, is_deleted: { $ne: true } });
-  const results = await Report.find({ patient_id: patientId, is_deleted: { $ne: true } })
+  const total = await Report.countDocuments(filter);
+  const results = await Report.find(filter)
     .select(LIST_EXCLUDE)
     .sort({ generated_at: -1 })
     .skip(skip)
@@ -91,7 +79,7 @@ async function getReportsForPatient(patientId, user, { page = 1, limit = 20 } = 
 async function getReportForSession(sessionId, user) {
   const report = await Report.findOne({ session_id: sessionId, is_deleted: { $ne: true } });
   if (!report) throw new AppError("Report not found", 404);
-  if (!(await canAccessPatient(user, report.patient_id))) throw new AppError("Access denied", 403);
+  if (!(await canSeeReport(user, report))) throw new AppError("Access denied", 403);
 
   const ImageUpload = require("../models/ImageUpload");
   const scans = await ImageUpload

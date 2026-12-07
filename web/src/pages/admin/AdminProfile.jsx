@@ -2,8 +2,6 @@ import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 // Redux fake-data usage commented out — component now uses the real API.
 // import { useDispatch } from "react-redux";
-// import { updateProfile } from "../../features/admin/adminSlice";
-// const profile = useSelector((state) => state.admin.profile);
 
 import { selectToken, userUpdated } from "../../features/auth/authSlice";
 import ProfilePhoto from "../../components/Profile/ProfilePhoto";

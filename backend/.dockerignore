@@ -1,0 +1,10 @@
+# Keep the image small and free of secrets
+node_modules
+npm-debug.log*
+.env
+.env.*
+!.env.example
+tests
+coverage
+*.md
+.DS_Store
