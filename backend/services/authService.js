@@ -49,7 +49,9 @@ function requireStrongPassword(password) {
 // so they work from a phone as well as a desktop browser.
 function authPageUrl(page, rawToken) {
   const base = (process.env.PUBLIC_API_URL || `http://localhost:${process.env.PORT || 5000}`).replace(/\/+$/, "");
-  return `${base}/auth/${page}?token=${rawToken}`;
+  const url  = `${base}/auth/${page}?token=${rawToken}`;
+  // ngrok free-tier shows a browser interstitial; this param bypasses it (ignored on real domains)
+  return base.includes("ngrok") ? `${url}&ngrok-skip-browser-warning=1` : url;
 }
 
 // ── Email verification ────────────────────────────────────────────────────────

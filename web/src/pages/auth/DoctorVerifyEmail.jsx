@@ -20,6 +20,7 @@ const DoctorVerifyEmail = () => {
         try {
             await api.post("/api/doctors/resend-verification", { email });
             setStatus("sent");
+            setTimeout(() => setStatus("idle"), 5000);
         } catch (err) {
             setError(err.message || "Failed to resend. Please try again.");
             setStatus("error");

@@ -68,7 +68,16 @@ async function createAppointment(body, user) {
   if (!report) throw new AppError("Report not found", 404);
   if (report.patient_id.toString() !== patientId.toString())
     throw new AppError("This report does not belong to you", 403);
-  if (report.appointment_id) throw new AppError("This report is already linked to an appointment", 409);
+  if (report.appointment_id) {
+    const linkedAppt = await Appointment.findById(report.appointment_id).select("status").lean();
+    const terminal = ["cancelled", "rejected", "no_show"];
+    if (linkedAppt && !terminal.includes(linkedAppt.status)) {
+      throw new AppError("This report is already linked to an appointment", 409);
+    }
+    // Stale link (appointment gone or in terminal state) — clean it up silently
+    await Report.findByIdAndUpdate(report._id, { $unset: { appointment_id: "" } });
+    report.appointment_id = null;
+  }
 
   const doctor = await DoctorProfile.findById(doctor_profile_id);
   if (!doctor) throw new AppError("Doctor not found", 404);

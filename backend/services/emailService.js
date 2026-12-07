@@ -48,9 +48,10 @@ function _linkEmailHtml(link, type) {
             <td style="padding:40px 40px 32px;">
               <h1 style="color:#EAF1FF;font-size:22px;font-weight:800;margin:0 0 12px;">${heading}</h1>
               <p style="color:rgba(234,241,255,0.62);font-size:14px;line-height:22px;margin:0 0 28px;">${bodyLine}</p>
-              <div style="text-align:center;margin-bottom:28px;">
+              <div style="text-align:center;margin-bottom:16px;">
                 <a href="${link}" style="display:inline-block;background:linear-gradient(135deg,#1D4ED8,#7C3AED);color:#ffffff;font-size:15px;font-weight:800;text-decoration:none;padding:16px 36px;border-radius:12px;letter-spacing:0.2px;">${btnLabel}</a>
               </div>
+              <p style="color:rgba(234,241,255,0.5);font-size:11px;text-align:center;margin:0 0 20px;">Or copy this link into your browser:<br><a href="${link}" style="color:#93C5FD;word-break:break-all;">${link}</a></p>
               <p style="color:rgba(234,241,255,0.38);font-size:12px;line-height:20px;margin:0;">${warning}</p>
             </td>
           </tr>

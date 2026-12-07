@@ -2,6 +2,7 @@ import * as Storage from "@/utils/storage";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActionSheetIOS,
@@ -60,6 +61,7 @@ interface Report {
 // One row from GET /api/sessions/patient/:id/history
 interface HistoryRow extends Session {
   report: { _id: string; appointment_id: string | null; referral_specialty: string } | null;
+  appointment: { _id: string; status: string; date: string | null; doctor_name: string } | null;
 }
 
 const PAGE_SIZE = 30;
@@ -183,6 +185,11 @@ export default function ReportsScreen() {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  // Refresh when the tab regains focus (e.g. after cancelling an appointment)
+  useFocusEffect(useCallback(() => {
+    fetchData();
+  }, [fetchData]));
 
   function resetFilters() {
     setSearch("");
@@ -423,13 +430,20 @@ export default function ReportsScreen() {
                     <Text style={type.caption}>{fmtDate(sess.completed_at ?? sess.started_at)}</Text>
                   </View>
                 </View>
-                {(report?.patient_summary?.referralSpecialty || report?.appointment_id) && (
+                {(report?.patient_summary?.referralSpecialty || (report?.appointment_id && sess.appointment?.status !== "cancelled")) && (
                   <View style={s.facts}>
                     {!!report?.patient_summary?.referralSpecialty && (
                       <Text style={s.fact}>Referred to {report.patient_summary.referralSpecialty}</Text>
                     )}
-                    {!!report?.appointment_id && (
-                      <Text style={[s.fact, s.factGood]}>Appointment booked</Text>
+                    {!!report?.appointment_id && sess.appointment?.status !== "cancelled" && (
+                      <Pressable onPress={() => router.push({ pathname: "/(patient)/appointment-detail", params: { appointment_id: sess.appointment!._id } } as any)}>
+                        <Text style={[s.fact, s.factGood]}>
+                          {sess.appointment?.status === "confirmed" ? "Appointment confirmed ›" :
+                           sess.appointment?.status === "pending_admin_review" ? "Appointment pending ›" :
+                           sess.appointment?.status === "completed" ? "Appointment completed ›" :
+                           "Appointment booked ›"}
+                        </Text>
+                      </Pressable>
                     )}
                   </View>
                 )}
