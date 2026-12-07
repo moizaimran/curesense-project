@@ -131,8 +131,40 @@ The tests in `tests/` need no GPU, models, AWS or OpenAI, because every model an
 - **MedGemma output parsing:** special tokens, reasoning before the JSON, non-medical images.
 - **The HTTP endpoints:** input validation, the turn cap, the minimum-turn rule, differential/closing phases, and 400/422/502 errors.
 - **The LLM JSON helper.**
+- **Diagnosis safety** (`test_diagnosis_safety.py`, `test_pipeline.py`):
+  - The code-based emergency safety net always fires for a *likely* life-threatening diagnosis, even when the model forgets the warning.
+  - A model failure falls back to safe defaults.
+  - Medication flags are only "verified" with an official label.
+  - Referrals only go to specialties the app offers.
+  - `/pipeline/finalize` keeps working when retrieval, openFDA or a report writer fails.
+- **The evaluation set's format and scoring** (`test_eval_set.py`).
 
-CI runs them on every pull request that touches `ai-service/`.
+CI runs them on every pull request that touches `ai-service/`, and fails if coverage drops below 45%. Legacy, non-production files are excluded; see `.coveragerc`.
+
+### AI evaluation set (medical quality)
+
+The tests above check our **code**. Whether the **model's answers are medically sensible** is checked by the evaluation set in `eval/`.
+
+`eval/cases.json` holds 10 interview cases with expected outcomes:
+- **6 emergencies the system must catch:** heart attack, stroke, meningitis, ectopic pregnancy, appendicitis, pulmonary embolism.
+- **4 everyday problems that must not raise a false alarm:** tension headache, cystitis, common cold, acid reflux.
+
+The expected outcomes are a **draft that needs a doctor's confirmation** (see the generated report).
+
+```bash
+# Full pipeline on the EC2 service (authoritative)
+python eval/run_eval.py --url http://<ec2-host>:5001
+
+# Light mode on this machine: real OpenAI; GLiNER, retrieval and openFDA skipped
+OPENAI_API_KEY=sk-... python eval/run_eval.py --local
+python eval/run_eval.py --local --only E1-heart-attack N4-acid-reflux   # some cases only
+```
+
+Each run writes two files to `eval/results/`:
+- **`<timestamp>.md`**: a report for the doctor, showing each interview, the expected outcome, the AI's diagnoses, emergency warning and referral, the automatic checks, and a space for the doctor's verdict.
+- **`<timestamp>.json`**: everything the AI returned.
+
+A full run makes about 50 model calls. It isn't part of CI, because it costs money and model answers vary slightly between runs. Run it after any change to prompts, models or the pipeline.
 
 ## Configuration
 

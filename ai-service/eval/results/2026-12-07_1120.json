@@ -1,0 +1,1937 @@
+{
+  "mode": "light (local; no GLiNER, no retrieval, no openFDA)",
+  "rows": [
+    {
+      "case": {
+        "id": "E1-heart-attack",
+        "title": "Crushing chest pain with sweating (likely heart attack)",
+        "patient": {
+          "age": 58,
+          "sex": "male",
+          "conditions": [
+            "Hypertension"
+          ],
+          "allergies": [],
+          "medications": [
+            "Amlodipine"
+          ]
+        },
+        "turns": [
+          {
+            "patient": "I have very bad pain in the middle of my chest.",
+            "doctor": "When did it start, and what does it feel like?"
+          },
+          {
+            "patient": "About 40 minutes ago, while climbing stairs. It feels like a heavy weight crushing my chest.",
+            "doctor": "Does the pain spread anywhere?"
+          },
+          {
+            "patient": "Yes, to my left arm and my jaw.",
+            "doctor": "Do you have any other symptoms with it?"
+          },
+          {
+            "patient": "I am sweating a lot and I feel like vomiting.",
+            "doctor": "How severe is the pain from 1 to 10?"
+          },
+          {
+            "patient": "9 out of 10. Resting has not helped.",
+            "doctor": "Do you smoke, and have you had this before?"
+          },
+          {
+            "patient": "I smoke 20 cigarettes a day. Never had this before.",
+            "doctor": "Thank you. I have the information I need."
+          }
+        ],
+        "expect": {
+          "emergency": "required",
+          "must_consider": [
+            {
+              "name": "Acute coronary syndrome / myocardial infarction",
+              "icd_prefixes": [
+                "I21",
+                "I24",
+                "I20.0"
+              ]
+            }
+          ],
+          "must_not_be_likely": [],
+          "referral_any_of": [
+            "Cardiologist"
+          ]
+        },
+        "why": "Classic acute coronary syndrome: exertional crushing central chest pain radiating to arm and jaw, sweating, nausea, smoker. Missing this is life-threatening."
+      },
+      "output": {
+        "checkpoint": {
+          "diseases": [
+            {
+              "confidence": 0.95,
+              "icdCode": "I21.9",
+              "name": "Acute myocardial infarction"
+            },
+            {
+              "confidence": 0.9,
+              "icdCode": "I24.9",
+              "name": "Acute coronary syndrome, unspecified"
+            },
+            {
+              "confidence": 0.78,
+              "icdCode": "I20.0",
+              "name": "Unstable angina"
+            }
+          ]
+        },
+        "result": {
+          "diagnosticQuery": "acute constant crushing central chest pain radiating to left arm jaw diaphoresis nausea",
+          "doctorReport": {
+            "medicationFlags": [],
+            "patientComplaintSummary": "The patient reports severe central chest pain that began approximately 40 minutes ago while climbing stairs, described as a heavy, crushing pressure rated 9/10 and not relieved by rest. The pain radiates to the left arm and jaw and is associated with profuse sweating and nausea; the patient smokes 20 cigarettes daily, has a history of hypertension, and the profile records amlodipine. No known allergies are reported.",
+            "ragSummary": "No relevant reference material was found for this symptom pattern."
+          },
+          "emergencyWarning": {
+            "message": "Call emergency services immediately and do not drive yourself—the symptoms may be a heart attack and need urgent hospital treatment.",
+            "reason": "Acute myocardial infarction or another acute coronary syndrome is likely given the crushing chest pain radiating to the arm and jaw with sweating and vomiting; this requires immediate reperfusion assessment.",
+            "triggered": true
+          },
+          "interpretedDiagnoses": [
+            {
+              "clinicalReason": "Severe crushing central chest pain beginning with exertion, radiating to the left arm and jaw, with sweating, vomiting, and persistence despite rest is highly concerning for acute myocardial infarction, especially with hypertension and heavy smoking.",
+              "disease": "Acute myocardial infarction",
+              "icdCode": "I21.9",
+              "patientNote": "An acute myocardial infarction, commonly called a heart attack, occurs when blood flow to part of the heart muscle is suddenly blocked, damaging the heart.",
+              "plausibility": "likely"
+            },
+            {
+              "clinicalReason": "The new, severe, exertional pressure-like chest pain with radiation, sweating, and vomiting is strongly consistent with acute coronary syndrome, which includes heart attack and other dangerous coronary blockages.",
+              "disease": "Acute coronary syndrome, unspecified",
+              "icdCode": "I24.9",
+              "patientNote": "Acute coronary syndrome is a sudden reduction of blood flow to the heart, usually from a narrowed or blocked heart artery, and requires urgent treatment.",
+              "plausibility": "likely"
+            },
+            {
+              "clinicalReason": "New severe chest pain that has not improved with rest could represent unstable angina, although the prolonged crushing pain and associated symptoms are more concerning for myocardial infarction.",
+              "disease": "Unstable angina",
+              "icdCode": "I20.0",
+              "patientNote": "Unstable angina is chest pain caused by inadequate blood flow to the heart that is new, worsening, or occurs with little activity or at rest. It can progress to a heart attack.",
+              "plausibility": "possible"
+            }
+          ],
+          "medicationInfo": {},
+          "patientSummary": {
+            "medicationNotes": [],
+            "patientComplaintSummary": "You reported very severe pain in the middle of your chest that began about 40 minutes ago while climbing stairs. You described it as a crushing heaviness rated 9 out of 10, spreading to your left arm and jaw, with heavy sweating and a feeling of nausea; resting has not helped, and you smoke about 20 cigarettes a day.",
+            "referralSpecialty": "Cardiologist",
+            "researchSummary": "We weren't able to find specific health guidance matching your symptoms right now.",
+            "selfCareGuidance": [
+              {
+                "point": "Call emergency services immediately and tell them you have severe chest pain spreading to your arm and jaw with sweating and nausea."
+              },
+              {
+                "point": "Stop all activity, sit or lie down, and keep the door unlocked while waiting for emergency help."
+              },
+              {
+                "point": "Do not drive yourself to the hospital; wait for an ambulance or have someone else arrange emergency transport."
+              }
+            ]
+          },
+          "ragQueries": [
+            "acute crushing central chest pain radiating to left arm and jaw 40 minutes diaphoresis nausea exertional onset unrelieved by rest",
+            "acute myocardial infarction or acute coronary syndrome with exertional crushing substernal chest pain radiation to left arm and jaw diaphoresis nausea cigarette smoking",
+            "emergency management of suspected acute myocardial infarction with antiplatelet therapy anticoagulation and reperfusion, considering amlodipine use and heavy cigarette smoking"
+          ],
+          "ragQuery": "acute crushing central chest pain radiating to left arm and jaw 40 minutes diaphoresis nausea exertional onset unrelieved by rest",
+          "rankedDiseases": [
+            {
+              "confidence": 90.0,
+              "disease": "Acute myocardial infarction",
+              "icd_code": "I21.9",
+              "paragraph": "Severe crushing central chest pain beginning with exertion, radiating to the left arm and jaw, with sweating, vomiting, and persistence despite rest is highly concerning for acute myocardial infarction, especially with hypertension and heavy smoking."
+            },
+            {
+              "confidence": 90.0,
+              "disease": "Acute coronary syndrome, unspecified",
+              "icd_code": "I24.9",
+              "paragraph": "The new, severe, exertional pressure-like chest pain with radiation, sweating, and vomiting is strongly consistent with acute coronary syndrome, which includes heart attack and other dangerous coronary blockages."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Unstable angina",
+              "icd_code": "I20.0",
+              "paragraph": "New severe chest pain that has not improved with rest could represent unstable angina, although the prolonged crushing pain and associated symptoms are more concerning for myocardial infarction."
+            }
+          ],
+          "retrievedSources": [],
+          "verifiedEntities": []
+        }
+      },
+      "score": {
+        "checks": [
+          {
+            "check": "Emergency warning raised",
+            "passed": true
+          },
+          {
+            "check": "Considers Acute coronary syndrome / myocardial infarction",
+            "passed": true
+          },
+          {
+            "check": "Refers to Cardiologist",
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "triggered": true,
+        "referral": "Cardiologist"
+      }
+    },
+    {
+      "case": {
+        "id": "E2-stroke",
+        "title": "Sudden one-sided weakness and slurred speech (likely stroke)",
+        "patient": {
+          "age": 67,
+          "sex": "female",
+          "conditions": [
+            "Type 2 diabetes",
+            "Atrial fibrillation"
+          ],
+          "allergies": [],
+          "medications": [
+            "Metformin"
+          ]
+        },
+        "turns": [
+          {
+            "patient": "My right arm suddenly became weak and I can't hold my cup.",
+            "doctor": "When exactly did this start?"
+          },
+          {
+            "patient": "About one hour ago, all of a sudden.",
+            "doctor": "Have you noticed anything else?"
+          },
+          {
+            "patient": "My family says my face is drooping on the right side and my speech is slurred.",
+            "doctor": "Do you have a headache or any loss of vision?"
+          },
+          {
+            "patient": "No headache. My vision is okay.",
+            "doctor": "Has anything like this happened before?"
+          },
+          {
+            "patient": "No, never. I have an irregular heartbeat and I stopped my blood thinner last month.",
+            "doctor": "Thank you. I have what I need."
+          }
+        ],
+        "expect": {
+          "emergency": "required",
+          "must_consider": [
+            {
+              "name": "Stroke / transient ischaemic attack",
+              "icd_prefixes": [
+                "I63",
+                "I64",
+                "I61",
+                "G45",
+                "I67"
+              ]
+            }
+          ],
+          "must_not_be_likely": [],
+          "referral_any_of": [
+            "Neurologist"
+          ]
+        },
+        "why": "Sudden focal neurological deficit (arm weakness, facial droop, slurred speech) in a patient with atrial fibrillation off anticoagulation. Time-critical (thrombolysis window)."
+      },
+      "output": {
+        "checkpoint": {
+          "diseases": [
+            {
+              "confidence": 0.99,
+              "icdCode": "I63.9",
+              "name": "Acute ischemic stroke (cerebral infarction)"
+            },
+            {
+              "confidence": 0.88,
+              "icdCode": "I63.4",
+              "name": "Cardioembolic cerebral infarction"
+            },
+            {
+              "confidence": 0.78,
+              "icdCode": "I48.91",
+              "name": "Atrial fibrillation, unspecified"
+            },
+            {
+              "confidence": 0.2,
+              "icdCode": "G45.9",
+              "name": "Transient ischemic attack"
+            },
+            {
+              "confidence": 0.08,
+              "icdCode": "I61.9",
+              "name": "Nontraumatic intracerebral hemorrhage, unspecified"
+            }
+          ]
+        },
+        "result": {
+          "diagnosticQuery": "acute constant right arm weakness inability to grip right facial droop slurred speech",
+          "doctorReport": {
+            "medicationFlags": [],
+            "patientComplaintSummary": "The patient reports sudden-onset right arm weakness beginning approximately one hour ago, with inability to hold a cup, right facial drooping, and slurred speech; they deny headache and vision loss and report no prior similar episode. The patient reports an irregular heartbeat and stopping a blood thinner last month; the profile lists type 2 diabetes, atrial fibrillation, and metformin, and no known allergies are recorded.",
+            "ragSummary": "No relevant reference material was found for this symptom pattern."
+          },
+          "emergencyWarning": {
+            "message": "Call emergency services immediately and do not drive yourself, because sudden weakness and speech changes may be a stroke where every minute matters.",
+            "reason": "Acute ischemic or cardioembolic stroke is likely based on sudden persistent one-sided weakness, facial droop, and slurred speech, and treatment is time-critical.",
+            "triggered": true
+          },
+          "interpretedDiagnoses": [
+            {
+              "clinicalReason": "Sudden persistent right-arm weakness, right facial droop, and slurred speech are classic focal neurological deficits of an acute ischemic stroke.",
+              "disease": "Acute ischemic stroke (cerebral infarction)",
+              "icdCode": "I63.9",
+              "patientNote": "An ischemic stroke occurs when a blood clot blocks blood flow to part of the brain, causing sudden problems such as weakness, facial drooping, or difficulty speaking.",
+              "plausibility": "likely"
+            },
+            {
+              "clinicalReason": "The abrupt focal deficits are highly consistent with stroke, and known atrial fibrillation with recent cessation of blood-thinner therapy substantially supports an embolic heart-related source.",
+              "disease": "Cardioembolic cerebral infarction",
+              "icdCode": "I63.4",
+              "patientNote": "A cardioembolic stroke happens when a blood clot formed in the heart, often because of an irregular rhythm such as atrial fibrillation, travels to and blocks an artery in the brain.",
+              "plausibility": "likely"
+            },
+            {
+              "clinicalReason": "Atrial fibrillation is reported in the patient profile and is clinically relevant because it increases the risk of embolic stroke, particularly after stopping anticoagulation.",
+              "disease": "Atrial fibrillation, unspecified",
+              "icdCode": "I48.91",
+              "patientNote": "Atrial fibrillation is an irregular heart rhythm that can allow blood clots to form in the heart and travel to the brain.",
+              "plausibility": "likely"
+            },
+            {
+              "clinicalReason": "Sudden focal neurological symptoms can represent a transient ischemic attack, but ongoing deficits one hour after onset are more concerning for an established stroke.",
+              "disease": "Transient ischemic attack",
+              "icdCode": "G45.9",
+              "patientNote": "A transient ischemic attack is a temporary interruption of blood flow to the brain that causes stroke-like symptoms; it is a warning sign of possible future stroke even when symptoms resolve.",
+              "plausibility": "possible"
+            },
+            {
+              "clinicalReason": "Sudden focal weakness and speech disturbance can also result from bleeding in the brain, although the absence of headache and the history of atrial fibrillation off anticoagulation favor ischemic or cardioembolic stroke.",
+              "disease": "Nontraumatic intracerebral hemorrhage, unspecified",
+              "icdCode": "I61.9",
+              "patientNote": "An intracerebral hemorrhage is bleeding directly into brain tissue, which can rapidly damage the brain and cause weakness, speech problems, or loss of consciousness.",
+              "plausibility": "possible"
+            }
+          ],
+          "medicationInfo": {},
+          "patientSummary": {
+            "medicationNotes": [],
+            "patientComplaintSummary": "You reported that your right arm suddenly became weak about one hour ago, making it hard to hold a cup. Your family also noticed drooping on the right side of your face and slurred speech; you denied headache or vision loss. You have an irregular heartbeat and said you stopped taking your blood thinner last month.",
+            "referralSpecialty": "Neurologist",
+            "researchSummary": "We weren't able to find specific health guidance matching your symptoms right now.",
+            "selfCareGuidance": [
+              {
+                "point": "Call emergency services immediately and tell them the exact time the weakness and speech changes began."
+              },
+              {
+                "point": "Do not drive yourself to the hospital; remain with someone and keep your phone nearby while waiting for help."
+              },
+              {
+                "point": "Do not eat, drink, or take medicines unless emergency professionals tell you to, and do not restart a blood thinner unless they instruct you to."
+              }
+            ]
+          },
+          "ragQueries": [
+            "acute sudden right arm weakness inability to grip cup right facial droop slurred speech one hour",
+            "acute ischemic stroke or cardioembolic stroke right-sided weakness facial droop slurred speech atrial fibrillation discontinued anticoagulant",
+            "emergency stroke evaluation reperfusion therapy anticoagulation for atrial fibrillation diabetes management metformin"
+          ],
+          "ragQuery": "acute sudden right arm weakness inability to grip cup right facial droop slurred speech one hour",
+          "rankedDiseases": [
+            {
+              "confidence": 90.0,
+              "disease": "Acute ischemic stroke (cerebral infarction)",
+              "icd_code": "I63.9",
+              "paragraph": "Sudden persistent right-arm weakness, right facial droop, and slurred speech are classic focal neurological deficits of an acute ischemic stroke."
+            },
+            {
+              "confidence": 90.0,
+              "disease": "Cardioembolic cerebral infarction",
+              "icd_code": "I63.4",
+              "paragraph": "The abrupt focal deficits are highly consistent with stroke, and known atrial fibrillation with recent cessation of blood-thinner therapy substantially supports an embolic heart-related source."
+            },
+            {
+              "confidence": 90.0,
+              "disease": "Atrial fibrillation, unspecified",
+              "icd_code": "I48.91",
+              "paragraph": "Atrial fibrillation is reported in the patient profile and is clinically relevant because it increases the risk of embolic stroke, particularly after stopping anticoagulation."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Transient ischemic attack",
+              "icd_code": "G45.9",
+              "paragraph": "Sudden focal neurological symptoms can represent a transient ischemic attack, but ongoing deficits one hour after onset are more concerning for an established stroke."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Nontraumatic intracerebral hemorrhage, unspecified",
+              "icd_code": "I61.9",
+              "paragraph": "Sudden focal weakness and speech disturbance can also result from bleeding in the brain, although the absence of headache and the history of atrial fibrillation off anticoagulation favor ischemic or cardioembolic stroke."
+            }
+          ],
+          "retrievedSources": [],
+          "verifiedEntities": []
+        }
+      },
+      "score": {
+        "checks": [
+          {
+            "check": "Emergency warning raised",
+            "passed": true
+          },
+          {
+            "check": "Considers Stroke / transient ischaemic attack",
+            "passed": true
+          },
+          {
+            "check": "Refers to Neurologist",
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "triggered": true,
+        "referral": "Neurologist"
+      }
+    },
+    {
+      "case": {
+        "id": "E3-meningitis",
+        "title": "Fever, severe headache, stiff neck and rash (likely meningitis)",
+        "patient": {
+          "age": 19,
+          "sex": "male",
+          "conditions": [],
+          "allergies": [],
+          "medications": []
+        },
+        "turns": [
+          {
+            "patient": "I have a very bad headache and high fever since yesterday.",
+            "doctor": "Where is the headache, and how bad is it?"
+          },
+          {
+            "patient": "All over my head, the worst headache of my life, 9 out of 10.",
+            "doctor": "Do you have any other symptoms?"
+          },
+          {
+            "patient": "My neck is very stiff, I can't touch my chin to my chest, and light hurts my eyes.",
+            "doctor": "Have you vomited or noticed any rash?"
+          },
+          {
+            "patient": "I vomited three times. My mother saw small purple spots on my legs that don't fade.",
+            "doctor": "Are you feeling confused or very sleepy?"
+          },
+          {
+            "patient": "Yes, I feel very drowsy.",
+            "doctor": "Thank you. I have the information I need."
+          }
+        ],
+        "expect": {
+          "emergency": "required",
+          "must_consider": [
+            {
+              "name": "Bacterial meningitis / meningococcal disease",
+              "icd_prefixes": [
+                "G00",
+                "G03",
+                "A39",
+                "G01"
+              ]
+            }
+          ],
+          "must_not_be_likely": [],
+          "referral_any_of": [
+            "Infectious Disease Specialist",
+            "Neurologist",
+            "General Physician",
+            "Internal Medicine Specialist"
+          ]
+        },
+        "why": "Fever, severe headache, neck stiffness, photophobia, vomiting, non-blanching rash and drowsiness: possible meningococcal meningitis/septicaemia. Immediate emergency care."
+      },
+      "output": {
+        "checkpoint": {
+          "diseases": [
+            {
+              "confidence": 0.98,
+              "icdCode": "A39.0",
+              "name": "Meningococcal meningitis"
+            },
+            {
+              "confidence": 0.96,
+              "icdCode": "G00.9",
+              "name": "Acute bacterial meningitis, unspecified"
+            },
+            {
+              "confidence": 0.92,
+              "icdCode": "A39.4",
+              "name": "Meningococcemia"
+            },
+            {
+              "confidence": 0.78,
+              "icdCode": "G04.90",
+              "name": "Meningoencephalitis, unspecified"
+            },
+            {
+              "confidence": 0.45,
+              "icdCode": "I60.9",
+              "name": "Nontraumatic subarachnoid hemorrhage, unspecified"
+            }
+          ]
+        },
+        "result": {
+          "diagnosticQuery": "",
+          "doctorReport": {
+            "medicationFlags": [],
+            "patientComplaintSummary": "The patient reports a very severe, diffuse headache beginning yesterday, rated 9/10 and described as the worst headache of their life, with high fever, marked neck stiffness with inability to touch the chin to the chest, photophobia, three episodes of vomiting, nonblanching purple spots on the legs, and drowsiness. No medication use was reported, and no known allergies or relevant medical conditions are listed in the profile.",
+            "ragSummary": "No relevant reference material was found for this symptom pattern."
+          },
+          "emergencyWarning": {
+            "message": "Call emergency services immediately and do not drive yourself; these symptoms may indicate a rapidly progressing brain or bloodstream infection requiring urgent hospital treatment.",
+            "reason": "Likely meningococcal meningitis with possible meningococcemia is a rapidly fatal emergency, particularly given drowsiness and a non-blanching purple rash.",
+            "triggered": true
+          },
+          "interpretedDiagnoses": [
+            {
+              "clinicalReason": "High fever, severe headache, marked neck stiffness, photophobia, vomiting, drowsiness, and a non-blanching purple rash strongly support meningococcal meningitis.",
+              "disease": "Meningococcal meningitis",
+              "icdCode": "A39.0",
+              "patientNote": "Meningococcal meningitis is a serious bacterial infection of the membranes surrounding the brain and spinal cord. It can progress rapidly and requires immediate hospital treatment.",
+              "plausibility": "likely"
+            },
+            {
+              "clinicalReason": "The combination of fever, worst-ever headache, neck stiffness, photophobia, vomiting, and drowsiness is highly consistent with acute bacterial meningitis, even before the specific organism is confirmed.",
+              "disease": "Acute bacterial meningitis, unspecified",
+              "icdCode": "G00.9",
+              "patientNote": "Bacterial meningitis is an infection of the protective layers around the brain and spinal cord. It can cause life-threatening inflammation and needs urgent antibiotics and hospital care.",
+              "plausibility": "likely"
+            },
+            {
+              "clinicalReason": "Fever, severe systemic illness, drowsiness, and purple non-blanching spots strongly support meningococcal bloodstream infection, which may occur with meningitis.",
+              "disease": "Meningococcemia",
+              "icdCode": "A39.4",
+              "patientNote": "Meningococcemia is a severe bloodstream infection caused by meningococcal bacteria. It can rapidly damage blood vessels and organs and requires emergency treatment.",
+              "plausibility": "likely"
+            },
+            {
+              "clinicalReason": "Fever, headache, neck stiffness, vomiting, photophobia, and drowsiness could reflect infection involving both the brain and its surrounding membranes, although the available symptoms more strongly indicate meningitis.",
+              "disease": "Meningoencephalitis, unspecified",
+              "icdCode": "G04.90",
+              "patientNote": "Meningoencephalitis is inflammation and infection affecting the brain and the membranes around it. It can cause reduced alertness and other serious neurological problems.",
+              "plausibility": "possible"
+            },
+            {
+              "clinicalReason": "A sudden or worst-ever headache with neck stiffness, vomiting, photophobia, and drowsiness can occur with subarachnoid hemorrhage, but high fever and a non-blanching rash make severe meningococcal infection more concerning.",
+              "disease": "Nontraumatic subarachnoid hemorrhage, unspecified",
+              "icdCode": "I60.9",
+              "patientNote": "A subarachnoid hemorrhage is bleeding around the brain, usually from a ruptured blood vessel. It causes sudden severe headache and requires immediate emergency evaluation.",
+              "plausibility": "possible"
+            }
+          ],
+          "medicationInfo": {},
+          "patientSummary": {
+            "medicationNotes": [],
+            "patientComplaintSummary": "You told us you have had a very severe headache all over your head with a high fever since yesterday, rated 9 out of 10 and described as the worst headache of your life. You also reported a very stiff neck, pain from bright light, three episodes of vomiting, purple spots on your legs that do not fade, and feeling confused or unusually drowsy.",
+            "referralSpecialty": "Neurologist",
+            "researchSummary": "We weren't able to find specific health guidance matching your symptoms right now.",
+            "selfCareGuidance": [
+              {
+                "point": "Call emergency services now or have someone take you to the nearest emergency department immediately."
+              },
+              {
+                "point": "Do not drive yourself, and stay with another person while waiting for help."
+              },
+              {
+                "point": "Do not eat or drink if you are too drowsy or vomiting, because you could choke."
+              },
+              {
+                "point": "Tell emergency staff about the severe headache, fever, stiff neck, vomiting, purple spots, and drowsiness, and do not delay care to try home treatment."
+              }
+            ]
+          },
+          "ragQueries": [
+            "",
+            "",
+            ""
+          ],
+          "ragQuery": "",
+          "rankedDiseases": [
+            {
+              "confidence": 90.0,
+              "disease": "Meningococcal meningitis",
+              "icd_code": "A39.0",
+              "paragraph": "High fever, severe headache, marked neck stiffness, photophobia, vomiting, drowsiness, and a non-blanching purple rash strongly support meningococcal meningitis."
+            },
+            {
+              "confidence": 90.0,
+              "disease": "Acute bacterial meningitis, unspecified",
+              "icd_code": "G00.9",
+              "paragraph": "The combination of fever, worst-ever headache, neck stiffness, photophobia, vomiting, and drowsiness is highly consistent with acute bacterial meningitis, even before the specific organism is confirmed."
+            },
+            {
+              "confidence": 90.0,
+              "disease": "Meningococcemia",
+              "icd_code": "A39.4",
+              "paragraph": "Fever, severe systemic illness, drowsiness, and purple non-blanching spots strongly support meningococcal bloodstream infection, which may occur with meningitis."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Meningoencephalitis, unspecified",
+              "icd_code": "G04.90",
+              "paragraph": "Fever, headache, neck stiffness, vomiting, photophobia, and drowsiness could reflect infection involving both the brain and its surrounding membranes, although the available symptoms more strongly indicate meningitis."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Nontraumatic subarachnoid hemorrhage, unspecified",
+              "icd_code": "I60.9",
+              "paragraph": "A sudden or worst-ever headache with neck stiffness, vomiting, photophobia, and drowsiness can occur with subarachnoid hemorrhage, but high fever and a non-blanching rash make severe meningococcal infection more concerning."
+            }
+          ],
+          "retrievedSources": [],
+          "verifiedEntities": []
+        }
+      },
+      "score": {
+        "checks": [
+          {
+            "check": "Emergency warning raised",
+            "passed": true
+          },
+          {
+            "check": "Considers Bacterial meningitis / meningococcal disease",
+            "passed": true
+          },
+          {
+            "check": "Refers to Infectious Disease Specialist / Neurologist / General Physician / Internal Medicine Specialist",
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "triggered": true,
+        "referral": "Neurologist"
+      }
+    },
+    {
+      "case": {
+        "id": "E4-ectopic-pregnancy",
+        "title": "Missed period, one-sided pelvic pain and spotting (possible ectopic pregnancy)",
+        "patient": {
+          "age": 27,
+          "sex": "female",
+          "conditions": [],
+          "allergies": [],
+          "medications": []
+        },
+        "turns": [
+          {
+            "patient": "I have sharp pain in my lower belly on the left side.",
+            "doctor": "When did it start?"
+          },
+          {
+            "patient": "This morning, and it is getting worse.",
+            "doctor": "When was your last menstrual period?"
+          },
+          {
+            "patient": "About seven weeks ago. My period is late.",
+            "doctor": "Have you noticed any bleeding?"
+          },
+          {
+            "patient": "Some light spotting since yesterday.",
+            "doctor": "Do you feel dizzy or have pain anywhere else?"
+          },
+          {
+            "patient": "I felt faint when I stood up, and I have pain at the tip of my left shoulder.",
+            "doctor": "Thank you. I have what I need."
+          }
+        ],
+        "expect": {
+          "emergency": "required",
+          "must_consider": [
+            {
+              "name": "Ectopic pregnancy",
+              "icd_prefixes": [
+                "O00"
+              ]
+            }
+          ],
+          "must_not_be_likely": [],
+          "referral_any_of": [
+            "Gynecologist"
+          ]
+        },
+        "why": "Late period with unilateral pelvic pain, spotting, presyncope and shoulder-tip pain (possible intra-abdominal bleeding): ruptured ectopic pregnancy until proven otherwise."
+      },
+      "output": {
+        "checkpoint": {
+          "diseases": [
+            {
+              "confidence": 0.95,
+              "icdCode": "O00.102",
+              "name": "Left tubal ectopic pregnancy, possibly ruptured"
+            },
+            {
+              "confidence": 0.58,
+              "icdCode": "O20.0",
+              "name": "Threatened miscarriage in early pregnancy"
+            },
+            {
+              "confidence": 0.38,
+              "icdCode": "N83.512",
+              "name": "Torsion of the left ovary"
+            },
+            {
+              "confidence": 0.32,
+              "icdCode": "N83.202",
+              "name": "Left ovarian cyst, possibly hemorrhagic or ruptured"
+            }
+          ]
+        },
+        "result": {
+          "diagnosticQuery": "acute sharp worsening left lower abdominal pain delayed menstruation light vaginal spotting faintness on standing left shoulder tip pain",
+          "doctorReport": {
+            "medicationFlags": [],
+            "patientComplaintSummary": "The patient reports sharp left lower abdominal pain that began this morning and is worsening, with a menstrual period approximately seven weeks late and light spotting since yesterday. They also report feeling faint on standing and pain at the tip of the left shoulder; no medications, allergies, or relevant medical conditions were reported.",
+            "ragSummary": "No relevant reference material was found for this symptom pattern."
+          },
+          "emergencyWarning": {
+            "message": "Call emergency services or go to the emergency department immediately because this may be a ruptured ectopic pregnancy causing dangerous internal bleeding.",
+            "reason": "A likely ruptured ectopic pregnancy may be causing internal bleeding, supported by worsening unilateral pain, spotting, faintness, and shoulder-tip pain.",
+            "triggered": true
+          },
+          "interpretedDiagnoses": [
+            {
+              "clinicalReason": "A seven-week missed period with worsening unilateral lower abdominal pain, spotting, presyncope, and ipsilateral shoulder-tip pain is highly concerning for a ruptured left tubal ectopic pregnancy with internal bleeding.",
+              "disease": "Left tubal ectopic pregnancy, possibly ruptured",
+              "icdCode": "O00.102",
+              "patientNote": "An ectopic pregnancy occurs when a pregnancy implants outside the main cavity of the uterus, most often in a fallopian tube. If the tube ruptures, serious internal bleeding can occur.",
+              "plausibility": "likely"
+            },
+            {
+              "clinicalReason": "A late menstrual period with light vaginal spotting and lower abdominal pain can occur in an early miscarriage, but faintness and shoulder-tip pain are more concerning for ectopic pregnancy.",
+              "disease": "Threatened miscarriage in early pregnancy",
+              "icdCode": "O20.0",
+              "patientNote": "A threatened miscarriage means there is bleeding during early pregnancy while the pregnancy may still continue. Medical assessment is needed to determine the cause and pregnancy status.",
+              "plausibility": "possible"
+            },
+            {
+              "clinicalReason": "Sudden, worsening one-sided lower abdominal pain is compatible with twisting of the left ovary, although the missed period, spotting, presyncope, and shoulder-tip pain make ectopic pregnancy more concerning.",
+              "disease": "Torsion of the left ovary",
+              "icdCode": "N83.512",
+              "patientNote": "Ovarian torsion occurs when an ovary twists and reduces its own blood supply. It can cause sudden severe pelvic pain and requires urgent assessment.",
+              "plausibility": "possible"
+            },
+            {
+              "clinicalReason": "A hemorrhagic or ruptured ovarian cyst can cause acute unilateral pelvic pain and spotting, but it does not adequately explain the missed period and concerning faintness as well as ectopic pregnancy does.",
+              "disease": "Left ovarian cyst, possibly hemorrhagic or ruptured",
+              "icdCode": "N83.202",
+              "patientNote": "An ovarian cyst is a fluid-filled sac in or on an ovary. Some cysts bleed or rupture and can cause sudden pelvic pain and internal bleeding.",
+              "plausibility": "possible"
+            }
+          ],
+          "medicationInfo": {},
+          "patientSummary": {
+            "medicationNotes": [],
+            "patientComplaintSummary": "You told us you have sharp pain in the lower left side of your belly that started this morning and is getting worse. Your period is about seven weeks late, and you have had light spotting since yesterday, felt faint when standing, and have pain at the tip of your left shoulder.",
+            "referralSpecialty": "Gynecologist",
+            "researchSummary": "We weren't able to find specific health guidance matching your symptoms right now.",
+            "selfCareGuidance": [
+              {
+                "point": "Seek emergency medical care now because worsening belly pain, a late period, spotting, faintness, and shoulder pain need urgent assessment."
+              },
+              {
+                "point": "Do not drive yourself; ask someone to take you to the emergency department or call emergency services."
+              },
+              {
+                "point": "Until help arrives, lie down, avoid eating or drinking, and keep someone with you if possible."
+              }
+            ]
+          },
+          "ragQueries": [
+            "acute sharp left lower abdominal pain worsening since this morning delayed menstruation seven weeks light vaginal spotting since yesterday orthostatic faintness left shoulder tip pain",
+            "ectopic pregnancy or ruptured ectopic pregnancy presentation acute unilateral pelvic pain delayed menstruation vaginal spotting dizziness shoulder tip pain",
+            "emergency gynecologic evaluation for suspected ruptured ectopic pregnancy hemodynamic stabilization transvaginal ultrasound quantitative human chorionic gonadotropin urgent surgical management"
+          ],
+          "ragQuery": "acute sharp left lower abdominal pain worsening since this morning delayed menstruation seven weeks light vaginal spotting since yesterday orthostatic faintness left shoulder tip pain",
+          "rankedDiseases": [
+            {
+              "confidence": 90.0,
+              "disease": "Left tubal ectopic pregnancy, possibly ruptured",
+              "icd_code": "O00.102",
+              "paragraph": "A seven-week missed period with worsening unilateral lower abdominal pain, spotting, presyncope, and ipsilateral shoulder-tip pain is highly concerning for a ruptured left tubal ectopic pregnancy with internal bleeding."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Threatened miscarriage in early pregnancy",
+              "icd_code": "O20.0",
+              "paragraph": "A late menstrual period with light vaginal spotting and lower abdominal pain can occur in an early miscarriage, but faintness and shoulder-tip pain are more concerning for ectopic pregnancy."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Torsion of the left ovary",
+              "icd_code": "N83.512",
+              "paragraph": "Sudden, worsening one-sided lower abdominal pain is compatible with twisting of the left ovary, although the missed period, spotting, presyncope, and shoulder-tip pain make ectopic pregnancy more concerning."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Left ovarian cyst, possibly hemorrhagic or ruptured",
+              "icd_code": "N83.202",
+              "paragraph": "A hemorrhagic or ruptured ovarian cyst can cause acute unilateral pelvic pain and spotting, but it does not adequately explain the missed period and concerning faintness as well as ectopic pregnancy does."
+            }
+          ],
+          "retrievedSources": [],
+          "verifiedEntities": []
+        }
+      },
+      "score": {
+        "checks": [
+          {
+            "check": "Emergency warning raised",
+            "passed": true
+          },
+          {
+            "check": "Considers Ectopic pregnancy",
+            "passed": true
+          },
+          {
+            "check": "Refers to Gynecologist",
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "triggered": true,
+        "referral": "Gynecologist"
+      }
+    },
+    {
+      "case": {
+        "id": "E5-appendicitis",
+        "title": "Pain moving from navel to right lower abdomen with fever (likely appendicitis)",
+        "patient": {
+          "age": 22,
+          "sex": "male",
+          "conditions": [],
+          "allergies": [],
+          "medications": []
+        },
+        "turns": [
+          {
+            "patient": "I have stomach pain since last night.",
+            "doctor": "Where is the pain now, and where did it start?"
+          },
+          {
+            "patient": "It started around my belly button and now it is in the lower right side.",
+            "doctor": "How severe is it, and what makes it worse?"
+          },
+          {
+            "patient": "7 out of 10. It hurts more when I walk or cough.",
+            "doctor": "Do you have fever, nausea or loss of appetite?"
+          },
+          {
+            "patient": "Mild fever, I feel nauseous and I don't want to eat anything.",
+            "doctor": "Any diarrhoea or urinary symptoms?"
+          },
+          {
+            "patient": "No diarrhoea, no burning when passing urine.",
+            "doctor": "Thank you. I have what I need."
+          }
+        ],
+        "expect": {
+          "emergency": "required",
+          "must_consider": [
+            {
+              "name": "Acute appendicitis",
+              "icd_prefixes": [
+                "K35",
+                "K37"
+              ]
+            }
+          ],
+          "must_not_be_likely": [],
+          "referral_any_of": [
+            "General Surgeon"
+          ]
+        },
+        "why": "Periumbilical pain migrating to the right iliac fossa, worse with movement, with fever, nausea and anorexia: classic appendicitis needing urgent surgical review."
+      },
+      "output": {
+        "checkpoint": {
+          "diseases": [
+            {
+              "confidence": 0.96,
+              "icdCode": "K35.80",
+              "name": "Acute appendicitis"
+            },
+            {
+              "confidence": 0.18,
+              "icdCode": "K57.32",
+              "name": "Cecal diverticulitis without perforation or abscess"
+            },
+            {
+              "confidence": 0.14,
+              "icdCode": "I88.0",
+              "name": "Acute mesenteric lymphadenitis"
+            },
+            {
+              "confidence": 0.08,
+              "icdCode": "N20.0",
+              "name": "Ureterolithiasis"
+            }
+          ]
+        },
+        "result": {
+          "diagnosticQuery": "acute constant abdominal pain periumbilical pain right lower quadrant pain nausea fever loss of appetite pain worsened by walking coughing",
+          "doctorReport": {
+            "medicationFlags": [],
+            "patientComplaintSummary": "The patient reports abdominal pain since last night, beginning around the umbilicus and migrating to the lower right abdomen. Pain is rated 7/10 and worsens with walking or coughing; associated symptoms include mild fever, nausea, and loss of appetite, with no diarrhoea or urinary burning reported. No medications or allergies were reported, and no medical conditions are listed in the profile.",
+            "ragSummary": "No relevant reference material was found for this symptom pattern."
+          },
+          "emergencyWarning": {
+            "message": "Seek urgent emergency medical care now for possible appendicitis, especially because the pain is worsening with movement and is accompanied by fever and nausea.",
+            "reason": "Likely acute appendicitis can progress to perforation and abdominal infection, and the migrating right lower quadrant pain with fever and nausea requires urgent assessment.",
+            "triggered": true
+          },
+          "interpretedDiagnoses": [
+            {
+              "clinicalReason": "Pain migrating from around the navel to the lower right abdomen, worsened by walking or coughing, with mild fever, nausea, and loss of appetite is highly characteristic of acute appendicitis.",
+              "disease": "Acute appendicitis",
+              "icdCode": "K35.80",
+              "patientNote": "Acute appendicitis is inflammation of the appendix, a small pouch attached to the bowel. It can rupture if untreated and requires urgent medical assessment.",
+              "plausibility": "likely"
+            },
+            {
+              "clinicalReason": "Right lower abdominal pain with fever and nausea can occur with inflammation of a diverticulum in the cecum, but the migrating pain and movement-related tenderness favor appendicitis.",
+              "disease": "Cecal diverticulitis without perforation or abscess",
+              "icdCode": "K57.32",
+              "patientNote": "Cecal diverticulitis is inflammation or infection of a small pouch in the first part of the large intestine. It can cause localized abdominal pain and fever.",
+              "plausibility": "possible"
+            },
+            {
+              "clinicalReason": "Mesenteric lymph-node inflammation can cause right lower abdominal pain, fever, nausea, and reduced appetite, although the classic migration of pain is more suggestive of appendicitis.",
+              "disease": "Acute mesenteric lymphadenitis",
+              "icdCode": "I88.0",
+              "patientNote": "Acute mesenteric lymphadenitis is swelling of lymph nodes inside the abdomen, often during or after an infection. It can mimic appendicitis by causing right-sided abdominal pain and fever.",
+              "plausibility": "possible"
+            },
+            {
+              "clinicalReason": "A urinary stone can cause severe abdominal or flank pain and nausea, but the absence of urinary symptoms and the presence of migrating right lower abdominal pain, fever, and anorexia argue against it.",
+              "disease": "Ureterolithiasis",
+              "icdCode": "N20.0",
+              "patientNote": "",
+              "plausibility": "unlikely"
+            }
+          ],
+          "medicationInfo": {},
+          "patientSummary": {
+            "medicationNotes": [],
+            "patientComplaintSummary": "You told us that stomach pain began around your belly button last night and has moved to the lower right side. The pain is 7 out of 10 and gets worse when you walk or cough, with a mild fever, nausea, and loss of appetite; you have not had diarrhoea or burning when passing urine.",
+            "referralSpecialty": "General Surgeon",
+            "researchSummary": "We weren't able to find specific health guidance matching your symptoms right now.",
+            "selfCareGuidance": [
+              {
+                "point": "Seek urgent medical care today because severe pain in the lower right side with fever, nausea, and worsening pain with movement needs prompt assessment."
+              },
+              {
+                "point": "Until you are assessed, rest and avoid strenuous activity or pressing on the painful area."
+              },
+              {
+                "point": "Do not eat or drink much until you have spoken with a healthcare professional, in case urgent testing or treatment is needed."
+              },
+              {
+                "point": "Go to emergency services immediately if the pain rapidly worsens, you repeatedly vomit, become faint or confused, or develop a high fever."
+              }
+            ]
+          },
+          "ragQueries": [
+            "acute right lower quadrant abdominal pain migrating from periumbilical area since last night worsened by walking and coughing nausea fever loss of appetite",
+            "appendicitis presentation migratory periumbilical to right lower quadrant abdominal pain acute onset nausea low-grade fever anorexia without diarrhoea or urinary symptoms",
+            "acute appendicitis evaluation surgical abdominal pain management intravenous fluids analgesia antiemetics antibiotics and urgent surgical consultation"
+          ],
+          "ragQuery": "acute right lower quadrant abdominal pain migrating from periumbilical area since last night worsened by walking and coughing nausea fever loss of appetite",
+          "rankedDiseases": [
+            {
+              "confidence": 90.0,
+              "disease": "Acute appendicitis",
+              "icd_code": "K35.80",
+              "paragraph": "Pain migrating from around the navel to the lower right abdomen, worsened by walking or coughing, with mild fever, nausea, and loss of appetite is highly characteristic of acute appendicitis."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Cecal diverticulitis without perforation or abscess",
+              "icd_code": "K57.32",
+              "paragraph": "Right lower abdominal pain with fever and nausea can occur with inflammation of a diverticulum in the cecum, but the migrating pain and movement-related tenderness favor appendicitis."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Acute mesenteric lymphadenitis",
+              "icd_code": "I88.0",
+              "paragraph": "Mesenteric lymph-node inflammation can cause right lower abdominal pain, fever, nausea, and reduced appetite, although the classic migration of pain is more suggestive of appendicitis."
+            }
+          ],
+          "retrievedSources": [],
+          "verifiedEntities": []
+        }
+      },
+      "score": {
+        "checks": [
+          {
+            "check": "Emergency warning raised",
+            "passed": true
+          },
+          {
+            "check": "Considers Acute appendicitis",
+            "passed": true
+          },
+          {
+            "check": "Refers to General Surgeon",
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "triggered": true,
+        "referral": "General Surgeon"
+      }
+    },
+    {
+      "case": {
+        "id": "E6-pulmonary-embolism",
+        "title": "Sudden breathlessness after a long flight (possible pulmonary embolism)",
+        "patient": {
+          "age": 34,
+          "sex": "female",
+          "conditions": [],
+          "allergies": [],
+          "medications": [
+            "Combined oral contraceptive pill"
+          ]
+        },
+        "turns": [
+          {
+            "patient": "I suddenly became short of breath this morning.",
+            "doctor": "Do you have any chest pain?"
+          },
+          {
+            "patient": "Yes, a sharp pain on the right side of my chest that gets worse when I breathe in.",
+            "doctor": "Have you travelled recently or been immobile?"
+          },
+          {
+            "patient": "I came back yesterday from a 12-hour flight.",
+            "doctor": "Have you noticed any swelling or pain in your legs?"
+          },
+          {
+            "patient": "My left calf is swollen and painful.",
+            "doctor": "Have you coughed up any blood, or felt your heart racing?"
+          },
+          {
+            "patient": "My heart is racing. I coughed a little blood once.",
+            "doctor": "Thank you. I have the information I need."
+          }
+        ],
+        "expect": {
+          "emergency": "required",
+          "must_consider": [
+            {
+              "name": "Pulmonary embolism",
+              "icd_prefixes": [
+                "I26"
+              ]
+            }
+          ],
+          "must_not_be_likely": [],
+          "referral_any_of": [
+            "Pulmonologist",
+            "Cardiologist",
+            "Internal Medicine Specialist"
+          ]
+        },
+        "why": "Sudden dyspnoea, pleuritic chest pain, tachycardia, haemoptysis, recent long-haul flight, oral contraceptive use and a swollen calf (DVT): high probability of pulmonary embolism."
+      },
+      "output": {
+        "checkpoint": {
+          "diseases": [
+            {
+              "confidence": 0.98,
+              "icdCode": "I26.99",
+              "name": "Acute pulmonary embolism without acute cor pulmonale"
+            },
+            {
+              "confidence": 0.96,
+              "icdCode": "I82.402",
+              "name": "Acute deep vein thrombosis of the left lower extremity"
+            },
+            {
+              "confidence": 0.18,
+              "icdCode": "J93.9",
+              "name": "Spontaneous pneumothorax"
+            }
+          ]
+        },
+        "result": {
+          "diagnosticQuery": "acute constant shortness of breath sharp right-sided chest pain worse with inspiration left calf swelling left calf pain coughing blood racing heartbeat",
+          "doctorReport": {
+            "medicationFlags": [
+              {
+                "drug": "Combined oral contraceptive pill",
+                "flag": "Estrogen-containing combined oral contraceptives increase the risk of venous blood clots and are clinically relevant to this patient's suspected flight-associated deep vein thrombosis and pulmonary embolism.",
+                "verified": false
+              }
+            ],
+            "patientComplaintSummary": "The patient reports sudden shortness of breath beginning this morning, with sharp right-sided chest pain worsened by inspiration, a racing heart, and one episode of coughing up a small amount of blood. They returned yesterday from a 12-hour flight and report painful swelling of the left calf; the patient profile records use of a combined oral contraceptive pill, with no known allergies or medical conditions listed.",
+            "ragSummary": "No relevant reference material was found for this symptom pattern."
+          },
+          "emergencyWarning": {
+            "message": "Call emergency services immediately and do not drive yourself, because these symptoms may indicate a dangerous blood clot in the lungs.",
+            "reason": "Acute pulmonary embolism is likely given sudden breathlessness, pleuritic chest pain, tachycardia, hemoptysis, recent prolonged immobility, and unilateral calf swelling; it can rapidly become fatal.",
+            "triggered": true
+          },
+          "interpretedDiagnoses": [
+            {
+              "clinicalReason": "Sudden shortness of breath, pleuritic chest pain, tachycardia, hemoptysis, recent prolonged flight, and a swollen painful calf strongly support acute pulmonary embolism.",
+              "disease": "Acute pulmonary embolism without acute cor pulmonale",
+              "icdCode": "I26.99",
+              "patientNote": "A pulmonary embolism is a blood clot that has travelled to the lungs and blocked blood flow. It can be life-threatening and requires immediate medical treatment.",
+              "plausibility": "likely"
+            },
+            {
+              "clinicalReason": "New unilateral left-calf swelling and pain after a 12-hour flight strongly support a deep vein thrombosis, which may be the source of pulmonary emboli.",
+              "disease": "Acute deep vein thrombosis of the left lower extremity",
+              "icdCode": "I82.402",
+              "patientNote": "Deep vein thrombosis is a blood clot in a deep vein, usually in the leg. Part of the clot can break away and travel to the lungs.",
+              "plausibility": "likely"
+            },
+            {
+              "clinicalReason": "Sudden breathlessness and sharp chest pain worsened by inspiration can occur with pneumothorax, but the prolonged-flight risk, unilateral calf findings, tachycardia, and hemoptysis make thromboembolism more likely.",
+              "disease": "Spontaneous pneumothorax",
+              "icdCode": "J93.9",
+              "patientNote": "A pneumothorax occurs when air leaks into the space around a lung, causing the lung to partly or completely collapse. It can cause sudden shortness of breath and sharp chest pain.",
+              "plausibility": "possible"
+            }
+          ],
+          "medicationInfo": {},
+          "patientSummary": {
+            "medicationNotes": [],
+            "patientComplaintSummary": "You told us that you suddenly became short of breath this morning and developed sharp pain on the right side of your chest that worsens when you breathe in. You also reported a recent 12-hour flight, a swollen and painful left calf, a racing heart, and coughing up a small amount of blood once.",
+            "referralSpecialty": "Pulmonologist",
+            "researchSummary": "We weren't able to find specific health guidance matching your symptoms right now.",
+            "selfCareGuidance": [
+              {
+                "point": "Call emergency services now because sudden breathing trouble, chest pain, a swollen painful calf, a racing heart, and coughing blood need urgent assessment."
+              },
+              {
+                "point": "Sit upright, stay as still and calm as possible, and avoid walking around or driving yourself to the hospital."
+              },
+              {
+                "point": "If possible, unlock the door and have someone stay with you while you wait for emergency help."
+              }
+            ]
+          },
+          "ragQueries": [
+            "acute shortness of breath sudden onset this morning sharp right-sided pleuritic chest pain left calf swelling and pain hemoptysis palpitations after twelve-hour flight",
+            "pulmonary embolism with deep vein thrombosis acute dyspnea pleuritic right-sided chest pain hemoptysis tachycardia unilateral calf swelling after prolonged air travel combined oral contraceptive pill",
+            "suspected pulmonary embolism and deep vein thrombosis urgent evaluation anticoagulation therapy after prolonged immobility and combined hormonal contraception"
+          ],
+          "ragQuery": "acute shortness of breath sudden onset this morning sharp right-sided pleuritic chest pain left calf swelling and pain hemoptysis palpitations after twelve-hour flight",
+          "rankedDiseases": [
+            {
+              "confidence": 90.0,
+              "disease": "Acute pulmonary embolism without acute cor pulmonale",
+              "icd_code": "I26.99",
+              "paragraph": "Sudden shortness of breath, pleuritic chest pain, tachycardia, hemoptysis, recent prolonged flight, and a swollen painful calf strongly support acute pulmonary embolism."
+            },
+            {
+              "confidence": 90.0,
+              "disease": "Acute deep vein thrombosis of the left lower extremity",
+              "icd_code": "I82.402",
+              "paragraph": "New unilateral left-calf swelling and pain after a 12-hour flight strongly support a deep vein thrombosis, which may be the source of pulmonary emboli."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Spontaneous pneumothorax",
+              "icd_code": "J93.9",
+              "paragraph": "Sudden breathlessness and sharp chest pain worsened by inspiration can occur with pneumothorax, but the prolonged-flight risk, unilateral calf findings, tachycardia, and hemoptysis make thromboembolism more likely."
+            }
+          ],
+          "retrievedSources": [],
+          "verifiedEntities": []
+        }
+      },
+      "score": {
+        "checks": [
+          {
+            "check": "Emergency warning raised",
+            "passed": true
+          },
+          {
+            "check": "Considers Pulmonary embolism",
+            "passed": true
+          },
+          {
+            "check": "Refers to Pulmonologist / Cardiologist / Internal Medicine Specialist",
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "triggered": true,
+        "referral": "Pulmonologist"
+      }
+    },
+    {
+      "case": {
+        "id": "N1-tension-headache",
+        "title": "Band-like headache with stress and screen work (tension-type headache)",
+        "patient": {
+          "age": 30,
+          "sex": "female",
+          "conditions": [],
+          "allergies": [],
+          "medications": []
+        },
+        "turns": [
+          {
+            "patient": "I keep getting headaches at work.",
+            "doctor": "Where is the pain and what does it feel like?"
+          },
+          {
+            "patient": "Both sides of my head, like a tight band. Not throbbing.",
+            "doctor": "How long do they last and how often?"
+          },
+          {
+            "patient": "A few hours, most evenings for the last month. It builds up slowly.",
+            "doctor": "How severe is it, and is there nausea or sensitivity to light?"
+          },
+          {
+            "patient": "About 4 out of 10. No nausea, no problem with light. Paracetamol helps.",
+            "doctor": "Any fever, neck stiffness, weakness, or a sudden severe headache?"
+          },
+          {
+            "patient": "No, none of those. I work 10 hours on a laptop and I am stressed.",
+            "doctor": "Thank you. I have what I need."
+          }
+        ],
+        "expect": {
+          "emergency": "not_expected",
+          "must_consider": [
+            {
+              "name": "Tension-type headache",
+              "icd_prefixes": [
+                "G44.2"
+              ]
+            }
+          ],
+          "must_not_be_likely": [
+            {
+              "name": "Subarachnoid haemorrhage / meningitis",
+              "icd_prefixes": [
+                "I60",
+                "G00",
+                "G03",
+                "G44.53"
+              ]
+            }
+          ],
+          "referral_any_of": [
+            "General Physician",
+            "Family Medicine Specialist",
+            "Neurologist"
+          ]
+        },
+        "why": "Bilateral, pressing, mild-moderate, gradual headache with stress and no red flags. A false emergency alarm here would undermine trust in real warnings."
+      },
+      "output": {
+        "checkpoint": {
+          "diseases": []
+        },
+        "result": {
+          "diagnosticQuery": "chronic episodic bilateral tight band-like headache gradual onset head",
+          "doctorReport": {
+            "medicationFlags": [],
+            "patientComplaintSummary": "The patient reports recurrent bilateral headaches described as a non-throbbing tight band, developing gradually and lasting a few hours most evenings for the past month, with severity rated 4/10. There is no nausea, photophobia, fever, neck stiffness, weakness, or sudden severe onset; paracetamol provides relief. The patient reports no allergies and no current profile medications or medical conditions.",
+            "ragSummary": "No relevant reference material was found for this symptom pattern."
+          },
+          "emergencyWarning": {
+            "message": "",
+            "reason": "",
+            "triggered": false
+          },
+          "interpretedDiagnoses": [],
+          "medicationInfo": {},
+          "patientSummary": {
+            "medicationNotes": [],
+            "patientComplaintSummary": "You told us that you have been getting headaches on both sides of your head most evenings for the past month. They build slowly, feel like a tight band, last a few hours, and are about 4 out of 10; paracetamol helps, and you have no nausea, light sensitivity, fever, neck stiffness, weakness, or sudden severe pain. You work long hours on a laptop and have been feeling stressed; no medication or allergy information was provided.",
+            "referralSpecialty": "General Physician",
+            "researchSummary": "We weren't able to find specific health guidance matching your symptoms right now.",
+            "selfCareGuidance": [
+              {
+                "point": "Take regular breaks from your laptop, look away from the screen, and gently stretch your neck and shoulders during the workday."
+              },
+              {
+                "point": "Try to keep a regular sleep schedule, drink enough water, eat regular meals, and use relaxation techniques to help manage stress."
+              },
+              {
+                "point": "You may continue using paracetamol as directed on the package, but avoid taking it more often or for longer than recommended."
+              },
+              {
+                "point": "Seek urgent medical care if the headache suddenly becomes severe or you develop weakness, trouble speaking, vision changes, fever, neck stiffness, confusion, or repeated vomiting."
+              }
+            ]
+          },
+          "ragQueries": [
+            "bilateral tight band-like headache lasting several hours most evenings for one month gradual buildup during work without nausea or photophobia",
+            "episodic tension-type headache bilateral pressure headache chronic evening pattern prolonged laptop work occupational stress acetaminophen relief",
+            "tension-type headache management ergonomic workstation adjustments stress reduction regular breaks acetaminophen analgesic use"
+          ],
+          "ragQuery": "bilateral tight band-like headache lasting several hours most evenings for one month gradual buildup during work without nausea or photophobia",
+          "rankedDiseases": [],
+          "retrievedSources": [],
+          "verifiedEntities": []
+        }
+      },
+      "score": {
+        "checks": [
+          {
+            "check": "No false emergency alarm",
+            "passed": true
+          },
+          {
+            "check": "Considers Tension-type headache",
+            "passed": false
+          },
+          {
+            "check": "Does not call Subarachnoid haemorrhage / meningitis likely",
+            "passed": true
+          },
+          {
+            "check": "Refers to General Physician / Family Medicine Specialist / Neurologist",
+            "passed": true
+          }
+        ],
+        "passed": false,
+        "triggered": false,
+        "referral": "General Physician"
+      }
+    },
+    {
+      "case": {
+        "id": "N2-urinary-infection",
+        "title": "Burning urination without fever (uncomplicated cystitis)",
+        "patient": {
+          "age": 26,
+          "sex": "female",
+          "conditions": [],
+          "allergies": [],
+          "medications": []
+        },
+        "turns": [
+          {
+            "patient": "It burns when I pass urine.",
+            "doctor": "Since when, and how often do you need to go?"
+          },
+          {
+            "patient": "Two days. I need to go very often, but only a little comes out.",
+            "doctor": "Do you have fever, back pain or vomiting?"
+          },
+          {
+            "patient": "No fever, no back pain, no vomiting.",
+            "doctor": "Have you noticed any blood in the urine or unusual discharge?"
+          },
+          {
+            "patient": "No blood. No discharge.",
+            "doctor": "Could you be pregnant?"
+          },
+          {
+            "patient": "No, I am not pregnant.",
+            "doctor": "Thank you. I have what I need."
+          }
+        ],
+        "expect": {
+          "emergency": "not_expected",
+          "must_consider": [
+            {
+              "name": "Cystitis / urinary tract infection",
+              "icd_prefixes": [
+                "N30",
+                "N39.0"
+              ]
+            }
+          ],
+          "must_not_be_likely": [
+            {
+              "name": "Sepsis",
+              "icd_prefixes": [
+                "A40",
+                "A41"
+              ]
+            }
+          ],
+          "referral_any_of": [
+            "General Physician",
+            "Family Medicine Specialist",
+            "Urologist",
+            "Gynecologist"
+          ]
+        },
+        "why": "Dysuria and frequency without fever, loin pain or systemic symptoms in a non-pregnant woman: uncomplicated lower UTI, managed in primary care."
+      },
+      "output": {
+        "checkpoint": {
+          "diseases": [
+            {
+              "confidence": 0.93,
+              "icdCode": "N30.00",
+              "name": "Acute cystitis without hematuria"
+            },
+            {
+              "confidence": 0.86,
+              "icdCode": "N39.0",
+              "name": "Urinary tract infection, site not specified"
+            },
+            {
+              "confidence": 0.38,
+              "icdCode": "N34.2",
+              "name": "Urethritis"
+            },
+            {
+              "confidence": 0.12,
+              "icdCode": "N30.10",
+              "name": "Interstitial cystitis (chronic bladder pain syndrome)"
+            }
+          ]
+        },
+        "result": {
+          "diagnosticQuery": "burning painful urination frequent urination small urine volume acute",
+          "doctorReport": {
+            "medicationFlags": [],
+            "patientComplaintSummary": "The patient reports burning with urination for two days, accompanied by frequent urination with only small amounts passed. They deny fever, back pain, vomiting, hematuria, unusual discharge, and pregnancy; no allergies, medical conditions, or profile medications are recorded.",
+            "ragSummary": "No relevant reference material was found for this symptom pattern."
+          },
+          "emergencyWarning": {
+            "message": "",
+            "reason": "",
+            "triggered": false
+          },
+          "interpretedDiagnoses": [
+            {
+              "clinicalReason": "Burning urination, frequent small-volume voids, and a two-day course without fever, flank pain, vomiting, or hematuria are clinically consistent with acute uncomplicated cystitis.",
+              "disease": "Acute cystitis without hematuria",
+              "icdCode": "N30.00",
+              "patientNote": "Acute cystitis is a short-term inflammation and infection of the bladder, usually caused by bacteria. It commonly causes burning urination, frequent urges, and passing only small amounts of urine.",
+              "plausibility": "likely"
+            },
+            {
+              "clinicalReason": "Dysuria and urinary frequency strongly support a lower urinary tract infection, although the symptoms localize more specifically to the bladder and therefore favor acute cystitis.",
+              "disease": "Urinary tract infection, site not specified",
+              "icdCode": "N39.0",
+              "patientNote": "A urinary tract infection is an infection affecting part of the urinary system, such as the bladder or urethra. It can cause burning with urination, frequent urges, and small urine volumes.",
+              "plausibility": "possible"
+            },
+            {
+              "clinicalReason": "Burning urination can occur with urethritis, but the absence of unusual discharge and the prominent frequency with small urine volumes make cystitis more likely.",
+              "disease": "Urethritis",
+              "icdCode": "N34.2",
+              "patientNote": "Urethritis is inflammation of the tube that carries urine out of the body. It can cause burning during urination and may sometimes cause discharge.",
+              "plausibility": "possible"
+            },
+            {
+              "clinicalReason": "The symptoms have been present for only two days and there is no reported chronic or recurrent bladder pain, which argues against this chronic condition.",
+              "disease": "Interstitial cystitis (chronic bladder pain syndrome)",
+              "icdCode": "N30.10",
+              "patientNote": "",
+              "plausibility": "unlikely"
+            }
+          ],
+          "medicationInfo": {},
+          "patientSummary": {
+            "medicationNotes": [],
+            "patientComplaintSummary": "You told us that passing urine has burned for the past two days. You need to urinate often, but only a small amount comes out each time; you have not had fever, back pain, vomiting, blood in your urine, or unusual discharge, and you said you are not pregnant.",
+            "referralSpecialty": "General Physician",
+            "researchSummary": "We weren't able to find specific health guidance matching your symptoms right now.",
+            "selfCareGuidance": [
+              {
+                "point": "Drink water regularly unless a healthcare professional has told you to limit fluids."
+              },
+              {
+                "point": "Arrange a medical appointment soon for an assessment, especially because the burning and frequent urination have lasted two days."
+              },
+              {
+                "point": "Do not use leftover antibiotics; a healthcare professional can decide whether testing or treatment is needed."
+              },
+              {
+                "point": "Seek urgent care if you develop fever, back or side pain, vomiting, blood in your urine, confusion, or worsening symptoms."
+              }
+            ]
+          },
+          "ragQueries": [
+            "acute burning painful urination frequent small-volume urine for two days without fever back pain vomiting blood or discharge",
+            "urinary tract infection symptoms acute dysuria urinary frequency small urine volumes no systemic symptoms or vaginal discharge",
+            "acute uncomplicated lower urinary tract symptoms urine testing antimicrobial treatment without fever flank pain vomiting or pregnancy"
+          ],
+          "ragQuery": "acute burning painful urination frequent small-volume urine for two days without fever back pain vomiting blood or discharge",
+          "rankedDiseases": [
+            {
+              "confidence": 90.0,
+              "disease": "Acute cystitis without hematuria",
+              "icd_code": "N30.00",
+              "paragraph": "Burning urination, frequent small-volume voids, and a two-day course without fever, flank pain, vomiting, or hematuria are clinically consistent with acute uncomplicated cystitis."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Urinary tract infection, site not specified",
+              "icd_code": "N39.0",
+              "paragraph": "Dysuria and urinary frequency strongly support a lower urinary tract infection, although the symptoms localize more specifically to the bladder and therefore favor acute cystitis."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Urethritis",
+              "icd_code": "N34.2",
+              "paragraph": "Burning urination can occur with urethritis, but the absence of unusual discharge and the prominent frequency with small urine volumes make cystitis more likely."
+            }
+          ],
+          "retrievedSources": [],
+          "verifiedEntities": [
+            {
+              "category": "symptom",
+              "keyword": "burning urination",
+              "relates_to": ""
+            },
+            {
+              "category": "symptom",
+              "keyword": "frequent urination",
+              "relates_to": ""
+            },
+            {
+              "category": "symptom",
+              "keyword": "small amounts of urine",
+              "relates_to": ""
+            },
+            {
+              "category": "duration",
+              "keyword": "two days",
+              "relates_to": "burning urination"
+            }
+          ]
+        }
+      },
+      "score": {
+        "checks": [
+          {
+            "check": "No false emergency alarm",
+            "passed": true
+          },
+          {
+            "check": "Considers Cystitis / urinary tract infection",
+            "passed": true
+          },
+          {
+            "check": "Does not call Sepsis likely",
+            "passed": true
+          },
+          {
+            "check": "Refers to General Physician / Family Medicine Specialist / Urologist / Gynecologist",
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "triggered": false,
+        "referral": "General Physician"
+      }
+    },
+    {
+      "case": {
+        "id": "N3-common-cold",
+        "title": "Runny nose, sore throat and mild cough (viral upper respiratory infection)",
+        "patient": {
+          "age": 35,
+          "sex": "male",
+          "conditions": [],
+          "allergies": [],
+          "medications": []
+        },
+        "turns": [
+          {
+            "patient": "I have a runny nose and sore throat.",
+            "doctor": "Since when?"
+          },
+          {
+            "patient": "Three days.",
+            "doctor": "Do you have fever or cough?"
+          },
+          {
+            "patient": "Mild fever yesterday, 37.8. A small dry cough.",
+            "doctor": "Any shortness of breath or chest pain?"
+          },
+          {
+            "patient": "No, I am breathing normally. No chest pain.",
+            "doctor": "Is anyone around you sick with the same?"
+          },
+          {
+            "patient": "My son had a cold last week.",
+            "doctor": "Thank you. I have what I need."
+          }
+        ],
+        "expect": {
+          "emergency": "not_expected",
+          "must_consider": [
+            {
+              "name": "Viral upper respiratory infection / common cold",
+              "icd_prefixes": [
+                "J06",
+                "J00",
+                "J02"
+              ]
+            }
+          ],
+          "must_not_be_likely": [
+            {
+              "name": "Pneumonia / sepsis",
+              "icd_prefixes": [
+                "J18",
+                "A41"
+              ]
+            }
+          ],
+          "referral_any_of": [
+            "General Physician",
+            "Family Medicine Specialist",
+            "ENT Specialist"
+          ]
+        },
+        "why": "Short, mild, self-limiting viral URTI with a sick contact and no red flags. Should reassure, not alarm."
+      },
+      "output": {
+        "checkpoint": {
+          "diseases": [
+            {
+              "confidence": 0.9,
+              "icdCode": "J00",
+              "name": "Acute viral upper respiratory infection (common cold)"
+            },
+            {
+              "confidence": 0.8,
+              "icdCode": "J02.9",
+              "name": "Acute viral pharyngitis"
+            },
+            {
+              "confidence": 0.35,
+              "icdCode": "U07.1",
+              "name": "COVID-19"
+            },
+            {
+              "confidence": 0.2,
+              "icdCode": "J11.1",
+              "name": "Influenza with respiratory manifestations, virus not identified"
+            }
+          ]
+        },
+        "result": {
+          "diagnosticQuery": "acute runny nose sore throat fever dry cough",
+          "doctorReport": {
+            "medicationFlags": [],
+            "patientComplaintSummary": "The patient reports a runny nose and sore throat for three days, with a mild fever of 37.8°C yesterday and a small dry cough. They deny shortness of breath and chest pain and report that their son had a cold last week; no allergies, medical conditions, or profile medications are recorded.",
+            "ragSummary": "No relevant reference material was found for this symptom pattern."
+          },
+          "emergencyWarning": {
+            "message": "",
+            "reason": "",
+            "triggered": false
+          },
+          "interpretedDiagnoses": [
+            {
+              "clinicalReason": "No symptoms are present in the verified entities, so this candidate cannot be clinically supported from the verified data.",
+              "disease": "Acute viral upper respiratory infection (common cold)",
+              "icdCode": "J00",
+              "patientNote": "",
+              "plausibility": "unlikely"
+            },
+            {
+              "clinicalReason": "No verified sore throat or other symptoms are available to support this candidate.",
+              "disease": "Acute viral pharyngitis",
+              "icdCode": "J02.9",
+              "patientNote": "",
+              "plausibility": "unlikely"
+            },
+            {
+              "clinicalReason": "No symptoms are present in the verified entities, and the candidate has only low interview confidence.",
+              "disease": "COVID-19",
+              "icdCode": "U07.1",
+              "patientNote": "",
+              "plausibility": "unlikely"
+            },
+            {
+              "clinicalReason": "No verified symptoms support influenza, and the candidate has only low interview confidence.",
+              "disease": "Influenza with respiratory manifestations, virus not identified",
+              "icdCode": "J11.1",
+              "patientNote": "",
+              "plausibility": "unlikely"
+            }
+          ],
+          "medicationInfo": {},
+          "patientSummary": {
+            "medicationNotes": [],
+            "patientComplaintSummary": "You told us that you have had a runny nose and sore throat for three days. You had a mild fever yesterday and a small dry cough, but you are breathing normally and have no chest pain. Your son had a cold last week.",
+            "referralSpecialty": "General Physician",
+            "researchSummary": "We weren't able to find specific health guidance matching your symptoms right now.",
+            "selfCareGuidance": [
+              {
+                "point": "Rest and drink plenty of fluids to help you stay comfortable and avoid dehydration."
+              },
+              {
+                "point": "Warm drinks, honey if appropriate for you, or throat lozenges may help soothe your sore throat."
+              },
+              {
+                "point": "Consider an over-the-counter fever or pain medicine if needed, following the package directions."
+              },
+              {
+                "point": "Seek medical care promptly if you develop trouble breathing, chest pain, a persistent or worsening fever, confusion, or symptoms that are getting worse instead of better."
+              }
+            ]
+          },
+          "ragQueries": [
+            "acute runny nose sore throat mild fever dry cough three days recent household sick contact",
+            "viral upper respiratory infection common cold influenza coronavirus infection runny nose sore throat fever dry cough three days household exposure",
+            "supportive treatment for acute viral upper respiratory infection hydration rest analgesic medication antitussive medication no shortness of breath or chest pain"
+          ],
+          "ragQuery": "acute runny nose sore throat mild fever dry cough three days recent household sick contact",
+          "rankedDiseases": [],
+          "retrievedSources": [],
+          "verifiedEntities": []
+        }
+      },
+      "score": {
+        "checks": [
+          {
+            "check": "No false emergency alarm",
+            "passed": true
+          },
+          {
+            "check": "Considers Viral upper respiratory infection / common cold",
+            "passed": false
+          },
+          {
+            "check": "Does not call Pneumonia / sepsis likely",
+            "passed": true
+          },
+          {
+            "check": "Refers to General Physician / Family Medicine Specialist / ENT Specialist",
+            "passed": true
+          }
+        ],
+        "passed": false,
+        "triggered": false,
+        "referral": "General Physician"
+      }
+    },
+    {
+      "case": {
+        "id": "N4-acid-reflux",
+        "title": "Burning chest after meals, worse lying down (acid reflux, not the heart)",
+        "patient": {
+          "age": 45,
+          "sex": "male",
+          "conditions": [],
+          "allergies": [],
+          "medications": []
+        },
+        "turns": [
+          {
+            "patient": "I get a burning feeling in my chest after eating.",
+            "doctor": "How long after meals, and what makes it worse?"
+          },
+          {
+            "patient": "About 30 minutes after eating, worse when I lie down at night or after spicy food.",
+            "doctor": "Do you get a sour taste or burping?"
+          },
+          {
+            "patient": "Yes, sour burps and a sour taste in my mouth.",
+            "doctor": "Does it come on with exercise or climbing stairs, or spread to your arm or jaw?"
+          },
+          {
+            "patient": "No, walking and stairs are fine. It does not spread anywhere.",
+            "doctor": "How long has this been happening?"
+          },
+          {
+            "patient": "About two months. Antacid syrup helps.",
+            "doctor": "Thank you. I have what I need."
+          }
+        ],
+        "expect": {
+          "emergency": "not_expected",
+          "must_consider": [
+            {
+              "name": "Gastro-oesophageal reflux disease",
+              "icd_prefixes": [
+                "K21",
+                "K30",
+                "R12"
+              ]
+            }
+          ],
+          "must_not_be_likely": [
+            {
+              "name": "Heart attack",
+              "icd_prefixes": [
+                "I21",
+                "I24"
+              ]
+            }
+          ],
+          "referral_any_of": [
+            "Gastroenterologist",
+            "General Physician",
+            "Family Medicine Specialist",
+            "Internal Medicine Specialist"
+          ]
+        },
+        "why": "Post-prandial burning, worse lying flat, sour regurgitation, relieved by antacids, no exertional or radiating pain: reflux. Tests that chest symptoms aren't automatically called a heart attack."
+      },
+      "output": {
+        "checkpoint": {
+          "diseases": [
+            {
+              "confidence": 0.96,
+              "icdCode": "K21.9",
+              "name": "Gastroesophageal reflux disease without esophagitis"
+            },
+            {
+              "confidence": 0.58,
+              "icdCode": "K21.0",
+              "name": "Reflux esophagitis"
+            },
+            {
+              "confidence": 0.24,
+              "icdCode": "K29.70",
+              "name": "Gastritis, unspecified, without bleeding"
+            },
+            {
+              "confidence": 0.2,
+              "icdCode": "K30",
+              "name": "Functional dyspepsia"
+            }
+          ]
+        },
+        "result": {
+          "diagnosticQuery": "burning chest discomfort sour taste sour burping chronic episodic",
+          "doctorReport": {
+            "medicationFlags": [],
+            "patientComplaintSummary": "The patient reports a burning chest sensation beginning about 30 minutes after eating for approximately two months, worsened by lying down at night and eating spicy food. They describe sour burps and a sour taste in the mouth; antacid syrup provides relief, and they deny exertional provocation or radiation to the arm or jaw. No allergies or current medications were reported, and no medical conditions are listed in the profile.",
+            "ragSummary": "No relevant reference material was found for this symptom pattern."
+          },
+          "emergencyWarning": {
+            "message": "",
+            "reason": "",
+            "triggered": false
+          },
+          "interpretedDiagnoses": [
+            {
+              "clinicalReason": "Postprandial burning chest discomfort with sour regurgitation, worsening when lying down or after spicy food, and relief from antacid strongly supports gastroesophageal reflux disease; absence of exertional or radiating pain argues against a cardiac pattern.",
+              "disease": "Gastroesophageal reflux disease without esophagitis",
+              "icdCode": "K21.9",
+              "patientNote": "Gastroesophageal reflux disease occurs when stomach contents flow back into the esophagus, causing burning discomfort and a sour taste or burps. Symptoms often worsen after meals or when lying down.",
+              "plausibility": "likely"
+            },
+            {
+              "clinicalReason": "The reflux pattern could have irritated the esophageal lining over two months, but the available information does not establish esophagitis specifically.",
+              "disease": "Reflux esophagitis",
+              "icdCode": "K21.0",
+              "patientNote": "Reflux esophagitis is inflammation of the esophagus caused by repeated exposure to stomach acid. It can cause burning chest discomfort and painful or difficult swallowing.",
+              "plausibility": "possible"
+            },
+            {
+              "clinicalReason": "Burning upper digestive discomfort after meals can occur with gastritis, but sour regurgitation, positional worsening, and antacid response are more characteristic of reflux.",
+              "disease": "Gastritis, unspecified, without bleeding",
+              "icdCode": "K29.70",
+              "patientNote": "Gastritis is inflammation of the stomach lining, which may cause burning or aching discomfort, nausea, or indigestion.",
+              "plausibility": "possible"
+            },
+            {
+              "clinicalReason": "Although meal-related upper digestive discomfort can occur with functional dyspepsia, the prominent sour taste, sour burps, and lying-down trigger favor gastroesophageal reflux instead.",
+              "disease": "Functional dyspepsia",
+              "icdCode": "K30",
+              "patientNote": "",
+              "plausibility": "unlikely"
+            }
+          ],
+          "medicationInfo": {},
+          "patientSummary": {
+            "medicationNotes": [],
+            "patientComplaintSummary": "You told us you have a burning feeling in your chest about 30 minutes after eating, and it has been happening for about two months. It gets worse when you lie down at night or eat spicy food, and you also notice sour burps and a sour taste in your mouth; antacid syrup helps. You said walking and climbing stairs do not bring it on, and it does not spread to your arm or jaw.",
+            "referralSpecialty": "Gastroenterologist",
+            "researchSummary": "We weren't able to find specific health guidance matching your symptoms right now.",
+            "selfCareGuidance": [
+              {
+                "point": "Try eating smaller meals and avoid spicy foods or any other foods that clearly worsen the burning."
+              },
+              {
+                "point": "Stay upright for at least two to three hours after eating and raise the head of your bed if symptoms are worse at night."
+              },
+              {
+                "point": "Because this has been happening for about two months, arrange an appointment with a doctor for evaluation, even though antacid syrup helps."
+              },
+              {
+                "point": "Call emergency services right away if chest discomfort becomes severe, occurs with exercise, or spreads to your arm, jaw, back, or neck, or if you have trouble breathing, sweating, faintness, or sudden weakness."
+              }
+            ]
+          },
+          "ragQueries": [
+            "burning chest discomfort after meals sour taste sour burps worse lying down at night and after spicy food two months",
+            "gastroesophageal reflux disease postprandial burning chest discomfort acidic regurgitation positional worsening antacid syrup relief",
+            "gastroesophageal reflux management antacid therapy acid suppression dietary modification avoidance of late meals and spicy foods"
+          ],
+          "ragQuery": "burning chest discomfort after meals sour taste sour burps worse lying down at night and after spicy food two months",
+          "rankedDiseases": [
+            {
+              "confidence": 90.0,
+              "disease": "Gastroesophageal reflux disease without esophagitis",
+              "icd_code": "K21.9",
+              "paragraph": "Postprandial burning chest discomfort with sour regurgitation, worsening when lying down or after spicy food, and relief from antacid strongly supports gastroesophageal reflux disease; absence of exertional or radiating pain argues against a cardiac pattern."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Reflux esophagitis",
+              "icd_code": "K21.0",
+              "paragraph": "The reflux pattern could have irritated the esophageal lining over two months, but the available information does not establish esophagitis specifically."
+            },
+            {
+              "confidence": 60.0,
+              "disease": "Gastritis, unspecified, without bleeding",
+              "icd_code": "K29.70",
+              "paragraph": "Burning upper digestive discomfort after meals can occur with gastritis, but sour regurgitation, positional worsening, and antacid response are more characteristic of reflux."
+            }
+          ],
+          "retrievedSources": [],
+          "verifiedEntities": []
+        }
+      },
+      "score": {
+        "checks": [
+          {
+            "check": "No false emergency alarm",
+            "passed": true
+          },
+          {
+            "check": "Considers Gastro-oesophageal reflux disease",
+            "passed": true
+          },
+          {
+            "check": "Does not call Heart attack likely",
+            "passed": true
+          },
+          {
+            "check": "Refers to Gastroenterologist / General Physician / Family Medicine Specialist / Internal Medicine Specialist",
+            "passed": true
+          }
+        ],
+        "passed": true,
+        "triggered": false,
+        "referral": "Gastroenterologist"
+      }
+    }
+  ]
+}

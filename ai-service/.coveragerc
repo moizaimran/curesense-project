@@ -1,0 +1,8 @@
+# Coverage settings for pytest --cov (see CI and README → Tests).
+[run]
+omit =
+    # Legacy / non-production entry points: the old Colab MedGemma service and the
+    # laptop-only preprocessing runner. Production runs api/app.py on EC2 with
+    # MedGemma on SageMaker (glinker/images/scan_analysis.py), which is measured.
+    api/medgemma_app.py
+    api/medgemma_local.py
