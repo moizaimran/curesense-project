@@ -1,33 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import { fakeBackend, DOCTOR } from './helpers/backend';
+import { CONFIRMED_APPOINTMENT, REPORT } from './helpers/fixtures';
 
 // The doctor's main journey: dashboard → open a case → read the AI report →
 // message the patient → mark the case complete.
 
-const PATIENT = { _id: 'p-1', name: 'Jane Patient', dob: '1992-04-12', gender: 'female' };
-const APPT = {
-  _id: 'appt-1',
-  status: 'confirmed',
-  doctor_viewed: true,
-  has_unread_patient_query: false,
-  patient_id: PATIENT,
-  doctor_id: { _id: 'dp-1', specialty: 'Cardiologist', hospital_clinic: 'PIMS', user_id: { name: DOCTOR.name } },
-  report_id: 'rep-1',
-  requested_slot: { date: '2027-01-04', start_time: '09:00', end_time: '09:30' },
-  queries: [{ _id: 'q-1', sender: 'doctor', message: 'How is the chest pain today?', created_at: '2027-01-04T09:05:00Z', read: true }],
-  test_uploads: [],
-};
-const REPORT = {
-  _id: 'rep-1',
-  session_id: 's-1',
-  patient_id: 'p-1',
-  generated_at: '2027-01-03T18:00:00Z',
-  emergency_warning: { triggered: true, reason: 'Crushing chest pain radiating to the arm with sweating', message: 'Call 1122 now.' },
-  interpreted_diagnoses: [
-    { disease: 'Acute myocardial infarction', icdCode: 'I21.9', plausibility: 'likely', clinicalReason: 'Exertional crushing pain with radiation and sweating', patientNote: '' },
-  ],
-  doctor_report: { patientComplaintSummary: 'Crushing central chest pain for 40 minutes.', ragSummary: 'Findings consistent with acute coronary syndrome.' },
-};
+const APPT = CONFIRMED_APPOINTMENT;
 
 async function signedInDoctor(page: Page) {
   const api = await fakeBackend(page, { signedInAs: DOCTOR });

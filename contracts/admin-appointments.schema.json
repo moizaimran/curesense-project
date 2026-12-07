@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "admin-appointments",
+  "title": "Admin appointment review queue",
+  "type": "object",
+  "required": ["total", "results"],
+  "properties": {
+    "total": { "type": "integer", "minimum": 0 },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["_id", "status", "patient_id", "doctor_id", "requested_slot", "payment"],
+        "properties": {
+          "_id": { "type": "string" },
+          "status": { "type": "string" },
+          "patient_id": { "type": "object", "required": ["_id", "name"] },
+          "doctor_id": {
+            "type": "object",
+            "required": ["_id", "specialty", "user_id"],
+            "properties": { "user_id": { "type": "object", "required": ["name"] } }
+          },
+          "requested_slot": { "type": "object", "required": ["date", "start_time", "end_time"] },
+          "payment": {
+            "type": "object",
+            "required": ["required", "status"],
+            "properties": {
+              "required": { "type": "boolean" },
+              "status": { "enum": ["not_required", "unpaid", "paid", "verified", "void", "refund_due", "refunded"] }
+            }
+          }
+        }
+      }
+    }
+  }
+}

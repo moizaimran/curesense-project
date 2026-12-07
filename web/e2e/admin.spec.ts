@@ -1,17 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import { fakeBackend, ADMIN } from './helpers/backend';
+import { PENDING_APPOINTMENT } from './helpers/fixtures';
 
 // Admin work: the appointment review queue (approve / reject, payment gating,
 // refunds) and verifying a newly registered doctor.
 
-const PENDING = {
-  _id: 'appt-1',
-  status: 'pending_admin_review',
-  patient_id: { _id: 'p-1', name: 'Jane Patient', dob: '1992-04-12', gender: 'female', contact: { email: 'jane@example.com' } },
-  doctor_id: { _id: 'dp-1', specialty: 'Cardiologist', hospital_clinic: 'PIMS', pmdc_number: 'PMDC-001', location: { city: 'Islamabad' }, user_id: { name: 'Dr Sara Ahmed' } },
-  requested_slot: { date: '2027-01-04', start_time: '09:00', end_time: '09:30' },
-  payment: { required: false, amount: 0, status: 'not_required', method: null },
-};
+const PENDING = PENDING_APPOINTMENT;
 
 async function reviewQueue(page: Page, appointments: object[]) {
   const api = await fakeBackend(page, { signedInAs: ADMIN });

@@ -32,3 +32,6 @@ playwright-report/
 
 # Test coverage reports
 coverage/
+
+# Full-system test data written at run time
+e2e-system/.seed.json
