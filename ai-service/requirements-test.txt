@@ -1,0 +1,17 @@
+# Packages for the automated tests (tests/). Deliberately light: the tests fake
+# every model and AWS call, so GLiNER, sentence-transformers and torch aren't
+# needed — CI installs this in seconds instead of the multi-GB runtime set.
+#
+#   pip install -r requirements-test.txt
+#   pytest
+pytest
+flask
+requests
+openai
+numpy
+faiss-cpu
+Pillow>=10.4.0,<11.0
+pydicom
+pdfplumber
+pypdfium2
+boto3

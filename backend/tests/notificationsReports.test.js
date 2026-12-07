@@ -29,7 +29,21 @@ beforeEach(() => jest.spyOn(emailService, "sendNotificationEmail").mockResolvedV
 afterEach(async () => { await clearDatabase(); jest.restoreAllMocks(); });
 
 const auth  = (id) => `Bearer ${jwt.sign({ sub: String(id), tv: 0 }, process.env.JWT_SECRET, { expiresIn: "1d" })}`;
-const flush = () => new Promise((r) => setTimeout(r, 500)); // background notifications; generous under parallel load
+const flush = () => new Promise((r) => setTimeout(r, 300));
+// Notifications are created in the background after the request returns, so a
+// fixed wait is flaky when the whole suite runs in parallel. Retry the check
+// until it passes (or give up after `ms`).
+async function until(check, ms = 5000) {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    try { return await check(); } catch (err) {
+      if (Date.now() > deadline) throw err;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+}
+const doctorNotificationCount = async (w, n) =>
+  expect(await Notification.countDocuments({ user_id: w.doctorUser._id })).toBe(n);
 
 let seq = 0;
 async function world({ emergency = false } = {}) {
@@ -63,7 +77,7 @@ describe("in-app notifications", () => {
   test("approving a case notifies the doctor with a link to the case", async () => {
     const w = await world();
     await approve(w);
-    await flush();
+    await until(() => doctorNotificationCount(w, 1));
     const res = await request(app).get("/api/notifications").set("Authorization", auth(w.doctorUser._id));
     expect(res.status).toBe(200);
     expect(res.body.unread_count).toBe(1);
@@ -73,7 +87,7 @@ describe("in-app notifications", () => {
   test("emergency-flagged reports become an urgent notification", async () => {
     const w = await world({ emergency: true });
     await approve(w);
-    await flush();
+    await until(() => doctorNotificationCount(w, 1));
     const n = await Notification.findOne({ user_id: w.doctorUser._id });
     expect(n.type).toBe("emergency_case");
     expect(n.title).toBe("Urgent case: Sara Ahmed");
@@ -83,12 +97,14 @@ describe("in-app notifications", () => {
   test("patient message and test upload notify the doctor; doctor messages don't", async () => {
     const w = await world();
     await approve(w);
-    await flush();
+    // The approval's own notification must land before we clear it
+    await until(() => doctorNotificationCount(w, 1));
     await Notification.deleteMany({});
 
     await request(app).post(`/api/appointments/${w.appt._id}/queries`).set("Authorization", auth(w.patientUser._id)).send({ message: "Hello" });
     await request(app).post(`/api/appointments/${w.appt._id}/queries`).set("Authorization", auth(w.doctorUser._id)).send({ message: "Hi" });
-    await flush();
+    await until(() => doctorNotificationCount(w, 1));
+    await flush(); // a wrongly created "doctor message" notification would show up by now
     const types = (await Notification.find({ user_id: w.doctorUser._id })).map((n) => n.type);
     expect(types).toEqual(["patient_message"]);
   });
@@ -98,8 +114,7 @@ describe("in-app notifications", () => {
     await request(app).patch("/api/auth/me/notifications").set("Authorization", auth(w.doctorUser._id))
       .send({ email: { appointment_updates: false } });
     await approve(w);
-    await flush();
-    expect(await Notification.countDocuments({ user_id: w.doctorUser._id })).toBe(1);
+    await until(() => doctorNotificationCount(w, 1));
   });
 
   test("mark one read, mark all read; users only touch their own", async () => {
