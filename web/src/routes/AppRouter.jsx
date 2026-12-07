@@ -1,155 +1,70 @@
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import DashboardLayout from "../layouts/DashboardLayout";
-import  Dashboard from '../pages/Dashboard';
-import Notifications from  '../pages/Notifications'
-import Patients from '../pages/Patients'
-import Profile from '../pages/Profile'
-import Login from "../pages/auth/Login";
-import DoctorSignup from "../pages/auth/DoctorSignup";
-import DoctorVerifyEmail from "../pages/auth/DoctorVerifyEmail";
-import ForgotPassword from "../pages/auth/ForgotPassword";
-import CaseDiagnosis from "../pages/CaseDiagnosis";
-import Availability from "../pages/Availability";
 import AdminLayout from "../layouts/AdminLayout";
+import Login from "../pages/auth/Login";
 
-import AdminDashboard from "../pages/admin/AdminDashboard";
-import ManageDoctors from "../pages/admin/ManageDoctors";
-import ManagePatients from "../pages/admin/ManagePatients";
-import Reports from "../pages/admin/Reports";
-import Settings from "../pages/admin/Settings";
-import DoctorDetails from "../pages/admin/DoctorDetails"
-import PatientDetail from "../pages/admin/PatientDetail";
-import AdminProfile from "../pages/admin/AdminProfile";
-import AppointmentReview from "../pages/admin/AppointmentReview";
-import ManageAdmins from "../pages/admin/ManageAdmins";
-import AdminForgotPassword from "../pages/adminAuth/AdminForgotPassword"
-import Landing from "../pages/Landing";
-const router = createBrowserRouter([
-       // Public landing page — the product's front door
-       {
-        path: "/welcome",
-        element: <Landing />
-       },
+// Each page is downloaded the first time it's opened (React Router `lazy`), so
+// the first visit only loads the router, the two layouts and the sign-in page —
+// not every screen in the portal. While a page downloads, the current screen
+// stays visible; on a cold start the small loader below shows instead.
+const page = (load) => async () => ({ Component: (await load()).default });
 
-       // Authentication Routes (NO SIDEBAR / NO NAVBAR)
-
-       {
-        path: "/login",
-        element: <Login />
-       },
-       // Legacy login paths — redirect to unified /login
-       {
-        path: "/admin/login",
-        element: <Navigate to="/login" replace />
-       },
-       {
-        path: "/doctor/login",
-        element: <Navigate to="/login" replace />
-       },
-       {
-        path:"/admin/forgot-password",
-        element:<AdminForgotPassword/>
-       },
-
-
-    {
-        path: "/doctor/signup",
-        element: <DoctorSignup />
-    },
-    {
-        path: "/doctor/verify-email",
-        element: <DoctorVerifyEmail />
-    },
-    {
-    path:"/doctor/forgot-password",
-    element:<ForgotPassword/>
-},
-
-    {
-        path:'/',
-        element:<DashboardLayout/>,
-        children : [
-            {
-                path: "",
-                element:<Dashboard/>
-            },
-            {
-                path: "notifications",
-                element:<Notifications/>
-            },
-            {
-                path: 'patients',
-                element:<Patients/>
-            },
-            {
-                path:'profile',
-                element: <Profile/>
-            },
-            {
-                path: 'cases/:appointmentId',
-                element: <CaseDiagnosis />
-            },
-            {
-                path: 'availability',
-                element: <Availability />
-            },
-            
-            
-
-        
-        
-        
-        ]
-
-},
-{
-    path: '/admin',
-    element : <AdminLayout/>,
-    children: [
-        {
-            index: true,
-            element:<AdminDashboard/>
-        },
-        {
-            path:"doctors",
-            element:<ManageDoctors/>
-        },
-        {
-            path:"patients",
-            element:<ManagePatients/>
-        },
-        {
-            path:"reports",
-            element:<Reports/>
-        },
-        {
-            path:"settings",
-            element:<Settings/>
-        },
-        {
-            path: "doctors/:id",
-            element:<DoctorDetails/>
-        },
-        {
-            path: "patients/:id",
-            element: <PatientDetail/>
-        },
-        {
-          path: "profile",
-          element: <AdminProfile />
-        },
-        {
-          path: "appointments",
-          element: <AppointmentReview />
-        },
-        {
-          path: "admins",
-          element: <ManageAdmins />
-        }
-       
-    ]
-
+function PageLoading() {
+    return (
+        <div className="min-h-screen flex items-center justify-center" role="status" aria-label="Loading">
+            <div className="h-8 w-8 rounded-full border-4 border-slate-200 border-t-blue-600 animate-spin" />
+        </div>
+    );
 }
-])
+const loading = <PageLoading />;
+
+const router = createBrowserRouter([
+    // Public landing page — the product's front door
+    { path: "/welcome", lazy: page(() => import("../pages/Landing")), hydrateFallbackElement: loading },
+
+    // Authentication routes (no sidebar / navbar)
+    { path: "/login", element: <Login /> },
+    // Legacy login paths — redirect to unified /login
+    { path: "/admin/login", element: <Navigate to="/login" replace /> },
+    { path: "/doctor/login", element: <Navigate to="/login" replace /> },
+    { path: "/admin/forgot-password", lazy: page(() => import("../pages/adminAuth/AdminForgotPassword")), hydrateFallbackElement: loading },
+    { path: "/doctor/signup", lazy: page(() => import("../pages/auth/DoctorSignup")), hydrateFallbackElement: loading },
+    { path: "/doctor/verify-email", lazy: page(() => import("../pages/auth/DoctorVerifyEmail")), hydrateFallbackElement: loading },
+    { path: "/doctor/forgot-password", lazy: page(() => import("../pages/auth/ForgotPassword")), hydrateFallbackElement: loading },
+
+    // Doctor portal
+    {
+        path: "/",
+        element: <DashboardLayout />,
+        hydrateFallbackElement: loading,
+        children: [
+            { index: true, lazy: page(() => import("../pages/Dashboard")) },
+            { path: "notifications", lazy: page(() => import("../pages/Notifications")) },
+            { path: "patients", lazy: page(() => import("../pages/Patients")) },
+            { path: "profile", lazy: page(() => import("../pages/Profile")) },
+            { path: "cases/:appointmentId", lazy: page(() => import("../pages/CaseDiagnosis")) },
+            { path: "availability", lazy: page(() => import("../pages/Availability")) },
+        ],
+    },
+
+    // Admin portal
+    {
+        path: "/admin",
+        element: <AdminLayout />,
+        hydrateFallbackElement: loading,
+        children: [
+            { index: true, lazy: page(() => import("../pages/admin/AdminDashboard")) },
+            { path: "doctors", lazy: page(() => import("../pages/admin/ManageDoctors")) },
+            { path: "doctors/:id", lazy: page(() => import("../pages/admin/DoctorDetails")) },
+            { path: "patients", lazy: page(() => import("../pages/admin/ManagePatients")) },
+            { path: "patients/:id", lazy: page(() => import("../pages/admin/PatientDetail")) },
+            { path: "reports", lazy: page(() => import("../pages/admin/Reports")) },
+            { path: "settings", lazy: page(() => import("../pages/admin/Settings")) },
+            { path: "profile", lazy: page(() => import("../pages/admin/AdminProfile")) },
+            { path: "appointments", lazy: page(() => import("../pages/admin/AppointmentReview")) },
+            { path: "admins", lazy: page(() => import("../pages/admin/ManageAdmins")) },
+        ],
+    },
+]);
 
 export default router;
