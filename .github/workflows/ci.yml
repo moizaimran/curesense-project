@@ -67,7 +67,7 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - name: Cache the in-memory MongoDB binary
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/mongodb-binaries
           key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
@@ -148,7 +148,7 @@ jobs:
             backend/package-lock.json
             web/package-lock.json
       - name: Cache the in-memory MongoDB binary
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/mongodb-binaries
           key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
