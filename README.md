@@ -125,7 +125,18 @@ git push -u origin feat/chat-upload         # 3. push, then open a Pull Request 
 | `backend/` | `npm test` | Jest + Supertest on an in-memory MongoDB (~550 tests) |
 | `web/` | `npm test` / `npx playwright test` | Vitest unit tests / Playwright E2E with a mocked API |
 | `mobile/` | `npm test` / `npx tsc --noEmit` / `maestro test .maestro/` | Jest screen tests / type check / Maestro UI flows |
-| `ai-service/` | — | No automated tests yet |
+| `ai-service/` | `python -m pytest -q` (after `pip install -r requirements-test.txt`) | pytest on preprocessing, output parsing and endpoints, with models faked |
+
+**CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs these automatically on every pull request and on `main`, but only for the folders that changed:
+
+| Folder | Checks |
+|---|---|
+| `backend/` | Tests |
+| `web/` | Unit tests + production build |
+| `mobile/` | Type check + tests |
+| `ai-service/` | Tests |
+
+The web lint and Playwright E2E specs aren't in CI yet: both are out of date after the UI redesign (21 lint errors, 22 failing specs).
 
 ## Deployment
 

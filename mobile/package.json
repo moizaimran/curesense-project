@@ -54,6 +54,9 @@
     "web": "expo start --web",
     "test": "jest"
   },
+  "engines": {
+    "node": ">=22"
+  },
   "jest": {
     "preset": "jest-expo"
   },
