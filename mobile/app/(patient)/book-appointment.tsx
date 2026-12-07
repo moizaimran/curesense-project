@@ -243,11 +243,13 @@ export default function BookAppointmentScreen() {
                   key={item.date}
                   item={item}
                   selected={selectedDate === item.date}
-                  onPress={() => setSelectedDate(item.date)}
+                  onPress={() => { setSelectedDate(item.date); setBookingError(""); }}
                 />
               ))}
             </ScrollView>
           )}
+          {/* After "fully booked" the selection is cleared (step 3 hides), so show why here */}
+          {!selectedDate && bookingError ? <Notice tone="danger">{bookingError}</Notice> : null}
         </View>
 
         {/* Step 2: the doctor's online hours that day */}
