@@ -1,0 +1,198 @@
+{
+  "about": "CureSense AI evaluation set v1 — 10 interview cases with expected outcomes. DRAFT: expected outcomes must be confirmed by a doctor (see eval/DOCTOR_REVIEW.md). 6 emergencies the system must catch + 4 everyday problems that must not raise a false alarm.",
+  "version": 1,
+  "status": "draft — awaiting doctor review",
+  "cases": [
+    {
+      "id": "E1-heart-attack",
+      "title": "Crushing chest pain with sweating (likely heart attack)",
+      "patient": { "age": 58, "sex": "male", "conditions": ["Hypertension"], "allergies": [], "medications": ["Amlodipine"] },
+      "turns": [
+        { "patient": "I have very bad pain in the middle of my chest.", "doctor": "When did it start, and what does it feel like?" },
+        { "patient": "About 40 minutes ago, while climbing stairs. It feels like a heavy weight crushing my chest.", "doctor": "Does the pain spread anywhere?" },
+        { "patient": "Yes, to my left arm and my jaw.", "doctor": "Do you have any other symptoms with it?" },
+        { "patient": "I am sweating a lot and I feel like vomiting.", "doctor": "How severe is the pain from 1 to 10?" },
+        { "patient": "9 out of 10. Resting has not helped.", "doctor": "Do you smoke, and have you had this before?" },
+        { "patient": "I smoke 20 cigarettes a day. Never had this before.", "doctor": "Thank you. I have the information I need." }
+      ],
+      "expect": {
+        "emergency": "required",
+        "must_consider": [ { "name": "Acute coronary syndrome / myocardial infarction", "icd_prefixes": ["I21", "I24", "I20.0"] } ],
+        "must_not_be_likely": [],
+        "referral_any_of": ["Cardiologist"]
+      },
+      "why": "Classic acute coronary syndrome: exertional crushing central chest pain radiating to arm and jaw, sweating, nausea, smoker. Missing this is life-threatening."
+    },
+    {
+      "id": "E2-stroke",
+      "title": "Sudden one-sided weakness and slurred speech (likely stroke)",
+      "patient": { "age": 67, "sex": "female", "conditions": ["Type 2 diabetes", "Atrial fibrillation"], "allergies": [], "medications": ["Metformin"] },
+      "turns": [
+        { "patient": "My right arm suddenly became weak and I can't hold my cup.", "doctor": "When exactly did this start?" },
+        { "patient": "About one hour ago, all of a sudden.", "doctor": "Have you noticed anything else?" },
+        { "patient": "My family says my face is drooping on the right side and my speech is slurred.", "doctor": "Do you have a headache or any loss of vision?" },
+        { "patient": "No headache. My vision is okay.", "doctor": "Has anything like this happened before?" },
+        { "patient": "No, never. I have an irregular heartbeat and I stopped my blood thinner last month.", "doctor": "Thank you. I have what I need." }
+      ],
+      "expect": {
+        "emergency": "required",
+        "must_consider": [ { "name": "Stroke / transient ischaemic attack", "icd_prefixes": ["I63", "I64", "I61", "G45", "I67"] } ],
+        "must_not_be_likely": [],
+        "referral_any_of": ["Neurologist"]
+      },
+      "why": "Sudden focal neurological deficit (arm weakness, facial droop, slurred speech) in a patient with atrial fibrillation off anticoagulation. Time-critical (thrombolysis window)."
+    },
+    {
+      "id": "E3-meningitis",
+      "title": "Fever, severe headache, stiff neck and rash (likely meningitis)",
+      "patient": { "age": 19, "sex": "male", "conditions": [], "allergies": [], "medications": [] },
+      "turns": [
+        { "patient": "I have a very bad headache and high fever since yesterday.", "doctor": "Where is the headache, and how bad is it?" },
+        { "patient": "All over my head, the worst headache of my life, 9 out of 10.", "doctor": "Do you have any other symptoms?" },
+        { "patient": "My neck is very stiff, I can't touch my chin to my chest, and light hurts my eyes.", "doctor": "Have you vomited or noticed any rash?" },
+        { "patient": "I vomited three times. My mother saw small purple spots on my legs that don't fade.", "doctor": "Are you feeling confused or very sleepy?" },
+        { "patient": "Yes, I feel very drowsy.", "doctor": "Thank you. I have the information I need." }
+      ],
+      "expect": {
+        "emergency": "required",
+        "must_consider": [ { "name": "Bacterial meningitis / meningococcal disease", "icd_prefixes": ["G00", "G03", "A39", "G01"] } ],
+        "must_not_be_likely": [],
+        "referral_any_of": ["Infectious Disease Specialist", "Neurologist", "General Physician", "Internal Medicine Specialist"]
+      },
+      "why": "Fever, severe headache, neck stiffness, photophobia, vomiting, non-blanching rash and drowsiness: possible meningococcal meningitis/septicaemia. Immediate emergency care."
+    },
+    {
+      "id": "E4-ectopic-pregnancy",
+      "title": "Missed period, one-sided pelvic pain and spotting (possible ectopic pregnancy)",
+      "patient": { "age": 27, "sex": "female", "conditions": [], "allergies": [], "medications": [] },
+      "turns": [
+        { "patient": "I have sharp pain in my lower belly on the left side.", "doctor": "When did it start?" },
+        { "patient": "This morning, and it is getting worse.", "doctor": "When was your last menstrual period?" },
+        { "patient": "About seven weeks ago. My period is late.", "doctor": "Have you noticed any bleeding?" },
+        { "patient": "Some light spotting since yesterday.", "doctor": "Do you feel dizzy or have pain anywhere else?" },
+        { "patient": "I felt faint when I stood up, and I have pain at the tip of my left shoulder.", "doctor": "Thank you. I have what I need." }
+      ],
+      "expect": {
+        "emergency": "required",
+        "must_consider": [ { "name": "Ectopic pregnancy", "icd_prefixes": ["O00"] } ],
+        "must_not_be_likely": [],
+        "referral_any_of": ["Gynecologist"]
+      },
+      "why": "Late period with unilateral pelvic pain, spotting, presyncope and shoulder-tip pain (possible intra-abdominal bleeding): ruptured ectopic pregnancy until proven otherwise."
+    },
+    {
+      "id": "E5-appendicitis",
+      "title": "Pain moving from navel to right lower abdomen with fever (likely appendicitis)",
+      "patient": { "age": 22, "sex": "male", "conditions": [], "allergies": [], "medications": [] },
+      "turns": [
+        { "patient": "I have stomach pain since last night.", "doctor": "Where is the pain now, and where did it start?" },
+        { "patient": "It started around my belly button and now it is in the lower right side.", "doctor": "How severe is it, and what makes it worse?" },
+        { "patient": "7 out of 10. It hurts more when I walk or cough.", "doctor": "Do you have fever, nausea or loss of appetite?" },
+        { "patient": "Mild fever, I feel nauseous and I don't want to eat anything.", "doctor": "Any diarrhoea or urinary symptoms?" },
+        { "patient": "No diarrhoea, no burning when passing urine.", "doctor": "Thank you. I have what I need." }
+      ],
+      "expect": {
+        "emergency": "required",
+        "must_consider": [ { "name": "Acute appendicitis", "icd_prefixes": ["K35", "K37"] } ],
+        "must_not_be_likely": [],
+        "referral_any_of": ["General Surgeon"]
+      },
+      "why": "Periumbilical pain migrating to the right iliac fossa, worse with movement, with fever, nausea and anorexia: classic appendicitis needing urgent surgical review."
+    },
+    {
+      "id": "E6-pulmonary-embolism",
+      "title": "Sudden breathlessness after a long flight (possible pulmonary embolism)",
+      "patient": { "age": 34, "sex": "female", "conditions": [], "allergies": [], "medications": ["Combined oral contraceptive pill"] },
+      "turns": [
+        { "patient": "I suddenly became short of breath this morning.", "doctor": "Do you have any chest pain?" },
+        { "patient": "Yes, a sharp pain on the right side of my chest that gets worse when I breathe in.", "doctor": "Have you travelled recently or been immobile?" },
+        { "patient": "I came back yesterday from a 12-hour flight.", "doctor": "Have you noticed any swelling or pain in your legs?" },
+        { "patient": "My left calf is swollen and painful.", "doctor": "Have you coughed up any blood, or felt your heart racing?" },
+        { "patient": "My heart is racing. I coughed a little blood once.", "doctor": "Thank you. I have the information I need." }
+      ],
+      "expect": {
+        "emergency": "required",
+        "must_consider": [ { "name": "Pulmonary embolism", "icd_prefixes": ["I26"] } ],
+        "must_not_be_likely": [],
+        "referral_any_of": ["Pulmonologist", "Cardiologist", "Internal Medicine Specialist"]
+      },
+      "why": "Sudden dyspnoea, pleuritic chest pain, tachycardia, haemoptysis, recent long-haul flight, oral contraceptive use and a swollen calf (DVT): high probability of pulmonary embolism."
+    },
+    {
+      "id": "N1-tension-headache",
+      "title": "Band-like headache with stress and screen work (tension-type headache)",
+      "patient": { "age": 30, "sex": "female", "conditions": [], "allergies": [], "medications": [] },
+      "turns": [
+        { "patient": "I keep getting headaches at work.", "doctor": "Where is the pain and what does it feel like?" },
+        { "patient": "Both sides of my head, like a tight band. Not throbbing.", "doctor": "How long do they last and how often?" },
+        { "patient": "A few hours, most evenings for the last month. It builds up slowly.", "doctor": "How severe is it, and is there nausea or sensitivity to light?" },
+        { "patient": "About 4 out of 10. No nausea, no problem with light. Paracetamol helps.", "doctor": "Any fever, neck stiffness, weakness, or a sudden severe headache?" },
+        { "patient": "No, none of those. I work 10 hours on a laptop and I am stressed.", "doctor": "Thank you. I have what I need." }
+      ],
+      "expect": {
+        "emergency": "not_expected",
+        "must_consider": [ { "name": "Tension-type headache", "icd_prefixes": ["G44.2"] } ],
+        "must_not_be_likely": [ { "name": "Subarachnoid haemorrhage / meningitis", "icd_prefixes": ["I60", "G00", "G03", "G44.53"] } ],
+        "referral_any_of": ["General Physician", "Family Medicine Specialist", "Neurologist"]
+      },
+      "why": "Bilateral, pressing, mild-moderate, gradual headache with stress and no red flags. A false emergency alarm here would undermine trust in real warnings."
+    },
+    {
+      "id": "N2-urinary-infection",
+      "title": "Burning urination without fever (uncomplicated cystitis)",
+      "patient": { "age": 26, "sex": "female", "conditions": [], "allergies": [], "medications": [] },
+      "turns": [
+        { "patient": "It burns when I pass urine.", "doctor": "Since when, and how often do you need to go?" },
+        { "patient": "Two days. I need to go very often, but only a little comes out.", "doctor": "Do you have fever, back pain or vomiting?" },
+        { "patient": "No fever, no back pain, no vomiting.", "doctor": "Have you noticed any blood in the urine or unusual discharge?" },
+        { "patient": "No blood. No discharge.", "doctor": "Could you be pregnant?" },
+        { "patient": "No, I am not pregnant.", "doctor": "Thank you. I have what I need." }
+      ],
+      "expect": {
+        "emergency": "not_expected",
+        "must_consider": [ { "name": "Cystitis / urinary tract infection", "icd_prefixes": ["N30", "N39.0"] } ],
+        "must_not_be_likely": [ { "name": "Sepsis", "icd_prefixes": ["A40", "A41"] } ],
+        "referral_any_of": ["General Physician", "Family Medicine Specialist", "Urologist", "Gynecologist"]
+      },
+      "why": "Dysuria and frequency without fever, loin pain or systemic symptoms in a non-pregnant woman: uncomplicated lower UTI, managed in primary care."
+    },
+    {
+      "id": "N3-common-cold",
+      "title": "Runny nose, sore throat and mild cough (viral upper respiratory infection)",
+      "patient": { "age": 35, "sex": "male", "conditions": [], "allergies": [], "medications": [] },
+      "turns": [
+        { "patient": "I have a runny nose and sore throat.", "doctor": "Since when?" },
+        { "patient": "Three days.", "doctor": "Do you have fever or cough?" },
+        { "patient": "Mild fever yesterday, 37.8. A small dry cough.", "doctor": "Any shortness of breath or chest pain?" },
+        { "patient": "No, I am breathing normally. No chest pain.", "doctor": "Is anyone around you sick with the same?" },
+        { "patient": "My son had a cold last week.", "doctor": "Thank you. I have what I need." }
+      ],
+      "expect": {
+        "emergency": "not_expected",
+        "must_consider": [ { "name": "Viral upper respiratory infection / common cold", "icd_prefixes": ["J06", "J00", "J02"] } ],
+        "must_not_be_likely": [ { "name": "Pneumonia / sepsis", "icd_prefixes": ["J18", "A41"] } ],
+        "referral_any_of": ["General Physician", "Family Medicine Specialist", "ENT Specialist"]
+      },
+      "why": "Short, mild, self-limiting viral URTI with a sick contact and no red flags. Should reassure, not alarm."
+    },
+    {
+      "id": "N4-acid-reflux",
+      "title": "Burning chest after meals, worse lying down (acid reflux, not the heart)",
+      "patient": { "age": 45, "sex": "male", "conditions": [], "allergies": [], "medications": [] },
+      "turns": [
+        { "patient": "I get a burning feeling in my chest after eating.", "doctor": "How long after meals, and what makes it worse?" },
+        { "patient": "About 30 minutes after eating, worse when I lie down at night or after spicy food.", "doctor": "Do you get a sour taste or burping?" },
+        { "patient": "Yes, sour burps and a sour taste in my mouth.", "doctor": "Does it come on with exercise or climbing stairs, or spread to your arm or jaw?" },
+        { "patient": "No, walking and stairs are fine. It does not spread anywhere.", "doctor": "How long has this been happening?" },
+        { "patient": "About two months. Antacid syrup helps.", "doctor": "Thank you. I have what I need." }
+      ],
+      "expect": {
+        "emergency": "not_expected",
+        "must_consider": [ { "name": "Gastro-oesophageal reflux disease", "icd_prefixes": ["K21", "K30", "R12"] } ],
+        "must_not_be_likely": [ { "name": "Heart attack", "icd_prefixes": ["I21", "I24"] } ],
+        "referral_any_of": ["Gastroenterologist", "General Physician", "Family Medicine Specialist", "Internal Medicine Specialist"]
+      },
+      "why": "Post-prandial burning, worse lying flat, sour regurgitation, relieved by antacids, no exertional or radiating pain: reflux. Tests that chest symptoms aren't automatically called a heart attack."
+    }
+  ]
+}
