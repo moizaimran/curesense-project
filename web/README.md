@@ -142,15 +142,19 @@ npx playwright test --ui              # E2E, interactive
 npx playwright test e2e/auth.spec.ts  # one spec
 ```
 
-The E2E specs intercept every API call, so they don't need a live backend.
+The E2E specs run the real web app in Chromium against a fake backend (`e2e/helpers/backend.ts`), so they need no live backend, database or network. A test can start signed in (`fakeBackend(page, { signedInAs: DOCTOR })`), the way a returning browser restores its session. CI runs them on every pull request that touches `web/`.
 
 | Spec | Coverage |
 |---|---|
-| `auth.spec.ts` | Login happy path, wrong password, pending/rejected doctor, role mismatch |
-| `signup.spec.ts` | Registration, duplicate email, weak password, invalid email format |
-| `forgot-password.spec.ts` | Form render, back navigation |
-| `availability.spec.ts` | Online hours, days off |
-| `case-lifecycle.spec.ts` | Admin approve/reject, doctor opens case (`doctor_viewed` flip), cancel path |
+| `auth.spec.ts` | Sign-in for doctor and admin, wrong password, role mismatch, pending/rejected doctor, session restore on reload, route guards |
+| `signup.spec.ts` | Labelled registration form, CNIC scan fills the names, unreadable CNIC, locked "Create Account" until CNIC + selfie, link back |
+| `forgot-password.spec.ts` | Reset request + confirmation, server error, back link, admin variant |
+| `availability.spec.ts` | Online hours with a patient limit, invalid times, day off, other days kept |
+| `doctor-case.spec.ts` | Dashboard → case page with the AI report, message the patient, mark complete (and cancel) |
+| `admin.spec.ts` | Appointment queue approve / reject with reason, payment gating, verify card payment; approve / reject a new doctor |
+| `accessibility.spec.ts` | axe (WCAG 2.1 AA) on 6 pages: no violations, colour contrast held at or below today's count |
+
+The live-selfie step of signup needs a camera, so it's covered by the manual test checklist.
 
 ## Deployment
 

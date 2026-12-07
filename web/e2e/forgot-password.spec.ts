@@ -1,42 +1,41 @@
 import { test, expect } from '@playwright/test';
+import { fakeBackend } from './helpers/backend';
 
-// ── Forgot Password ───────────────────────────────────────────────────────────
+// Password reset request for doctors (/doctor/forgot-password) and admins.
 
-test.describe('Forgot password page', () => {
-  test.beforeEach(async ({ page }) => {
+test.describe('Forgot password', () => {
+  test('sends the reset request and shows the server confirmation', async ({ page }) => {
+    const api = await fakeBackend(page);
+    api.on('POST', '/api/auth/forgot-password', () => ({ message: 'If that email is registered, a reset link is on its way.' }));
     await page.goto('/doctor/forgot-password');
-  });
-
-  test('renders the forgot password form', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: 'Forgot Password?' })).toBeVisible();
-    await expect(
-      page.getByText('Enter your email and we will help you reset your password.')
-    ).toBeVisible();
-    await expect(page.getByPlaceholder('doctor@example.com')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Send Reset Link' })).toBeVisible();
-  });
-
-  test('Back to Login link navigates to login page', async ({ page }) => {
-    await page.getByRole('link', { name: 'Back to sign in' }).click();
-    await expect(page).toHaveURL('/doctor/login');
-  });
-
-  test('submitting an email requests a reset link and shows the confirmation', async ({ page }) => {
-    let requestedEmail = '';
-    await page.route('**/api/auth/forgot-password', async route => {
-      requestedEmail = route.request().postDataJSON().email;
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ message: 'If an account with that email exists, a reset link has been sent.' }),
-      });
-    });
-
-    await page.getByPlaceholder('doctor@example.com').fill('doctor@example.com');
+    await page.getByLabel('Email Address').fill('  sara@example.com ');
     await page.getByRole('button', { name: 'Send Reset Link' }).click();
+    await expect(page.getByText('If that email is registered, a reset link is on its way.')).toBeVisible();
+    expect(api.calls('POST', '/api/auth/forgot-password')[0].body).toEqual({ email: 'sara@example.com' });
+  });
 
-    await expect(page.getByText('If an account with that email exists, a reset link has been sent.')).toBeVisible();
-    expect(requestedEmail).toBe('doctor@example.com');
-    await expect(page).toHaveURL('/doctor/forgot-password');
+  test('shows the server error when the request fails', async ({ page }) => {
+    const api = await fakeBackend(page);
+    api.on('POST', '/api/auth/forgot-password', () => ({ status: 429, body: { error: 'Too many requests, please try again later.' } }));
+    await page.goto('/doctor/forgot-password');
+    await page.getByLabel('Email Address').fill('sara@example.com');
+    await page.getByRole('button', { name: 'Send Reset Link' }).click();
+    await expect(page.getByText('Too many requests, please try again later.')).toBeVisible();
+  });
+
+  test('"Back to sign in" returns to the sign-in page', async ({ page }) => {
+    await fakeBackend(page);
+    await page.goto('/doctor/forgot-password');
+    await page.getByRole('link', { name: 'Back to sign in' }).click();
+    await expect(page).toHaveURL('/login');
+  });
+
+  test('the admin reset page works the same way', async ({ page }) => {
+    const api = await fakeBackend(page);
+    api.on('POST', '/api/auth/forgot-password', () => ({ message: 'Check your inbox.' }));
+    await page.goto('/admin/forgot-password');
+    await page.getByLabel(/email/i).first().fill('admin@curesense.com');
+    await page.getByRole('button', { name: /send|reset/i }).first().click();
+    await expect(page.getByText('Check your inbox.')).toBeVisible();
   });
 });

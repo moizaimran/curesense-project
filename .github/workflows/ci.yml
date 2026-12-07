@@ -101,6 +101,34 @@ jobs:
       # Building on Linux catches import paths whose letter case doesn't match the file.
       - run: npm run build
 
+  web-e2e:
+    name: Web — browser tests (Playwright)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      # The backend is faked inside the tests (e2e/helpers/backend.ts); Vite is started by playwright.config.ts
+      - run: npx playwright test
+      - name: Upload the Playwright report when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7
+
   ai:
     name: AI service — tests
     needs: changes
