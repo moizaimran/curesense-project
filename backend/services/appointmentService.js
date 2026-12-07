@@ -401,6 +401,11 @@ async function completeAppointment(appointmentId, userId) {
   const updated = await Appointment.findByIdAndUpdate(
     appointment._id, { $set: { status: "completed", completed_at: new Date() } }, { new: true }
   );
+
+  // Fire-and-forget: generate discharge summary asynchronously; never blocks the response.
+  const { generateAndSave } = require("./dischargeSummaryService");
+  generateAndSave(appointment._id.toString()).catch(() => {}); // errors already logged inside
+
   return { appointment: updated };
 }
 
@@ -503,6 +508,26 @@ async function cancelAppointment(appointmentId, user) {
   return { message: "Appointment cancelled and doctor access revoked", appointment };
 }
 
+// ── GET /api/appointments/:id/discharge-summary ───────────────────────────────
+
+async function getAppointmentDischargeSummary(appointmentId, user) {
+  const appt = await Appointment.findById(appointmentId);
+  if (!appt) throw new AppError("Appointment not found", 404);
+
+  if (user.role === "patient") {
+    if (appt.patient_id.toString() !== user.patient_id?.toString())
+      throw new AppError("Access denied", 403);
+  } else if (user.role === "doctor") {
+    const profile = await DoctorProfile.findOne({ user_id: user._id }).select("_id");
+    if (!profile || appt.doctor_id.toString() !== profile._id.toString())
+      throw new AppError("Access denied", 403);
+  }
+
+  const { getForAppointment } = require("./dischargeSummaryService");
+  const doc = await getForAppointment(appointmentId);
+  return { discharge_summary: doc || null };
+}
+
 module.exports = {
   createAppointment,
   getMyAppointments,
@@ -518,4 +543,5 @@ module.exports = {
   markTestUploadsRead,
   completeAppointment,
   cancelAppointment,
+  getAppointmentDischargeSummary,
 };

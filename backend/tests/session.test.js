@@ -409,7 +409,8 @@ describe("POST /api/sessions/:id/turn — processTurn", () => {
 
   test("completion turn — Flask returns complete, report is created", async () => {
     const { patient, token } = await buildPatientUser("T");
-    const session = await Session.create({ patient_id: patient._id });
+    // turn_count:7 so the min-turn guard (requires ≥8) doesn't intercept the AI "complete"
+    const session = await Session.create({ patient_id: patient._id, turn_count: 7 });
 
     // First mock: the turn response (status=complete)
     axios.post.mockResolvedValueOnce({
@@ -495,7 +496,7 @@ describe("POST /api/sessions/:id/turn — processTurn", () => {
 describe("Session end states", () => {
   test("finalize pipeline error on the last turn → session marked failed, final turn kept, 502", async () => {
     const { patient, token } = await buildPatientUser("F");
-    const session = await Session.create({ patient_id: patient._id });
+    const session = await Session.create({ patient_id: patient._id, turn_count: 7 });
 
     axios.post.mockResolvedValueOnce({
       data: {
@@ -522,7 +523,7 @@ describe("Session end states", () => {
 
   test("finalize timeout is not retried (would rerun the whole report) → session failed", async () => {
     const { patient, token } = await buildPatientUser("T");
-    const session = await Session.create({ patient_id: patient._id });
+    const session = await Session.create({ patient_id: patient._id, turn_count: 7 });
 
     axios.post.mockResolvedValueOnce({
       data: {
@@ -804,6 +805,7 @@ describe("Adaptive checkpoint — interview phases", () => {
     const session  = await Session.create({
       patient_id: patient._id,
       interview_diseases: diseases,
+      turn_count: 7,
     });
 
     axios.post.mockResolvedValueOnce({

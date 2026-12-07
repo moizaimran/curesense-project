@@ -115,6 +115,11 @@ const ReportSchema = new mongoose.Schema(
       message:   { type: String,  default: "" },
     },
 
+    // LLM-generated overview of the patient's recent medical history (from prior
+    // discharge summaries).  Empty string for first-time patients or when
+    // no prior summaries exist yet.
+    patient_history_summary: { type: String, default: "" },
+
     is_deleted: { type: Boolean, default: false },
 
     // Generated PDFs cached in S3 ("s3:<key>"); the key carries the template version.

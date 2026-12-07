@@ -8,6 +8,6 @@ module.exports = {
   collectCoverageFrom: ["services/**/*.js", "controllers/**/*.js", "routes/**/*.js", "middleware/**/*.js", "models/**/*.js", "utils/**/*.js", "config/**/*.js", "app.js"],
   coverageReporters: ["text-summary", "json-summary"],
   // Floor just below the measured level: coverage may only go up (raise as tests are added)
-  coverageThreshold: { global: { statements: 82, branches: 69, functions: 84, lines: 85 } },
+  coverageThreshold: { global: { statements: 84, branches: 71, functions: 86, lines: 87 } },
   verbose: true,
 };

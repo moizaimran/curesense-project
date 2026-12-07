@@ -59,6 +59,8 @@ export default function AppointmentDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  const [dischargeSummary, setDischargeSummary] = useState<string | null>(null);
+
   const [messageText, setMessageText] = useState("");
   const [sending, setSending] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -108,6 +110,31 @@ export default function AppointmentDetailScreen() {
       setLoading(false);
     }
   }
+
+  // ── Discharge summary (completed appointments only) ──────────────────────────
+
+  useEffect(() => {
+    if (!appt || appt.status !== "completed" || !appointment_id) return;
+    let cancelled = false;
+
+    async function fetchDischargeSummary() {
+      try {
+        const token = await Storage.getAuthToken();
+        const res = await fetch(
+          `${API_URL}/api/appointments/${appointment_id}/discharge-summary`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        setDischargeSummary(data?.discharge_summary?.summary || null);
+      } catch {
+        // Non-critical — silently skip if unavailable
+      }
+    }
+
+    fetchDischargeSummary();
+    return () => { cancelled = true; };
+  }, [appt?.status, appointment_id]);
 
   // ── Live messages ────────────────────────────────────────────────────────────
 
@@ -969,6 +996,24 @@ export default function AppointmentDetailScreen() {
               >
                 This appointment has been cancelled.
               </Text>
+            </View>
+          )}
+
+          {/* Discharge summary — shown once generated for completed appointments */}
+
+          {isCompleted && (
+            <View style={s.feedbackCard}>
+              <View style={s.feedbackHeader}>
+                <Ionicons name="document-outline" size={16} color={color.navy} />
+                <Text style={s.feedbackTitle}>Discharge summary</Text>
+              </View>
+              {dischargeSummary ? (
+                <Text style={s.feedbackText}>{dischargeSummary}</Text>
+              ) : (
+                <Text style={s.feedbackPending}>
+                  Summary is being prepared and will appear here shortly.
+                </Text>
+              )}
             </View>
           )}
 

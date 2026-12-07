@@ -14,17 +14,23 @@
 #
 # POST /pipeline/finalize
 #   Body:  { full_transcript_text, profile_medications?, profile_allergies?,
-#            profile_conditions?, specialties? }
+#            profile_conditions?, specialties?, prior_discharge_summaries? }
 #   Returns: { verifiedEntities, rankedDiseases, ragQuery, diagnosticQuery,
 #              retrievedSources, medicationInfo,
 #              emergencyWarning, interpretedDiagnoses,
-#              doctorReport, patientSummary }
+#              doctorReport, patientSummary, patientHistorySummary }
+#
+# POST /discharge/generate
+#   Body:  { patient_complaint_summary, session_name?, prescription_items?,
+#            doctor_feedback? }
+#   Returns: { summary }
 #
 # Launch
 # ──────
 # Call launch(port, ngrok_token) from the notebook after loading all secrets.
 # Flask runs in a daemon thread; Ngrok exposes it and returns the public URL.
 # ==============================================================================
+import hmac
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -50,6 +56,22 @@ from glinker.images.correlation             import correlate_image_with_report
 from glinker.images.scan_analysis          import analyze_xray, analyze_ct_mri
 
 app = Flask(__name__)
+
+# ── API key auth ──────────────────────────────────────────────────────────────
+# Set AI_SERVICE_KEY in the EC2 environment (.env / systemd unit).
+# Express must send the same value as X-AI-Service-Key on every request.
+# If the env var is unset (dev without auth) every request is allowed through.
+_UNAUTHENTICATED_PATHS = {"/health", "/"}
+
+@app.before_request
+def _check_api_key():
+    expected = os.environ.get("AI_SERVICE_KEY", "")
+    if not expected or request.path in _UNAUTHENTICATED_PATHS:
+        return
+    received = request.headers.get("X-AI-Service-Key", "")
+    if not hmac.compare_digest(received, expected):
+        return jsonify({"error": "Unauthorized"}), 401
+
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -154,6 +176,17 @@ def interview_turn():
     result = run_interview_turn(full_history, patient_text)
     if not wants_name:
         result["sessionName"] = ""
+
+    # Hard response-level guard — the prompt-level HARD RULE is a soft hint; the LLM
+    # can still return complete on very short patient answers (e.g. a one-line cold
+    # symptom). Block it here unconditionally so no caller can bypass it.
+    if result.get("status") == "complete" and turn_number < MIN_TURNS_BEFORE_COMPLETE:
+        result["status"]  = "continue"
+        result["message"] = (
+            "Could you tell me a bit more about when this started "
+            "and how it has been affecting you?"
+        )
+
     return jsonify(result)
 
 
@@ -196,7 +229,8 @@ def pipeline_finalize():
         "profileMedications": profile_medications,
     }
 
-    interview_diseases  = data.get("interview_diseases", [])
+    interview_diseases       = data.get("interview_diseases", [])
+    prior_discharge_summaries = data.get("prior_discharge_summaries", [])
 
     if not transcript_text:
         return jsonify({"error": "full_transcript_text is required"}), 400
@@ -294,7 +328,17 @@ def pipeline_finalize():
         if d.get("plausibility") != "unlikely"
     ]
 
-    # ── 9. Assemble final response ─────────────────────────────────────────────
+    # ── 9. Patient history summary from prior discharge summaries (non-critical) ─
+    patient_history_summary = ""
+    if prior_discharge_summaries:
+        try:
+            from glinker.diagnosis.patient_history import generate_patient_history_summary
+            patient_history_summary = generate_patient_history_summary(prior_discharge_summaries)
+            print(f"[history_summary] generated ({len(patient_history_summary)} chars)")
+        except Exception as e:
+            print(f"[history_summary] generation failed: {e} — continuing without it.")
+
+    # ── 10. Assemble final response ────────────────────────────────────────────
     # emergencyWarning and interpretedDiagnoses are returned once, at top level;
     # both doctor and patient views are built from them by the backend.
 
@@ -309,9 +353,33 @@ def pipeline_finalize():
         "emergencyWarning"    : assessment.get("emergencyWarning",
                                                {"triggered": False, "reason": "", "message": ""}),
         "interpretedDiagnoses": assessment.get("interpretedDiagnoses", []),
-        "doctorReport"        : doctor_report,
-        "patientSummary"      : patient_summary,
+        "doctorReport"          : doctor_report,
+        "patientSummary"        : patient_summary,
+        "patientHistorySummary" : patient_history_summary,
     })
+
+
+# ── Discharge summary generation ────────────────────────────────────────────
+
+@app.route("/discharge/generate", methods=["POST"])
+def discharge_generate():
+    data     = request.get_json(force=True)
+    complaint = (data.get("patient_complaint_summary") or "").strip()
+    if not complaint:
+        return jsonify({"error": "patient_complaint_summary is required"}), 400
+
+    rx_items     = data.get("prescription_items", [])
+    feedback     = data.get("doctor_feedback")
+    session_name = data.get("session_name", "Consultation")
+
+    from glinker.diagnosis.discharge import generate_discharge_summary
+    try:
+        summary = generate_discharge_summary(complaint, rx_items, feedback, session_name)
+        print(f"[discharge] generated summary ({len(summary)} chars)")
+        return jsonify({"summary": summary})
+    except Exception as e:
+        print(f"[discharge] generate failed: {e}")
+        return jsonify({"error": "Failed to generate discharge summary"}), 502
 
 
 # ── Images: PDF analysis ─────────────────────────────────────────────────────

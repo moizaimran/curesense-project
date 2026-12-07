@@ -18,6 +18,7 @@ const {
   markTestUploadsRead,
   completeAppointment,
   cancelAppointment,
+  getDischargeSummary,
 } = require("../controllers/appointmentController");
 const { submitReview, getAppointmentReviews } = require("../controllers/reviewController");
 const { payByCard, safepaySession, safepayVerify, adminPaymentDecision } = require("../controllers/paymentController");
@@ -71,7 +72,8 @@ router.get( "/:id/payment/safepay/status", protect, authorize("patient"),       
 // Post-case rating & feedback (patient ↔ doctor), only once completed
 router.post("/:id/review",  protect, authorize("patient", "doctor"),          writeLimiter, validateObjectId("id"), submitReview);
 router.get("/:id/reviews",  protect, authorize("patient", "doctor", "admin"),               validateObjectId("id"), getAppointmentReviews);
-router.post("/:id/complete",      protect, authorize("doctor"),                          validateObjectId("id"), completeAppointment);
-router.post("/:id/cancel",        protect, authorize("patient"),                         validateObjectId("id"), cancelAppointment);
+router.post("/:id/complete",           protect, authorize("doctor"),                              validateObjectId("id"), completeAppointment);
+router.post("/:id/cancel",             protect, authorize("patient"),                             validateObjectId("id"), cancelAppointment);
+router.get( "/:id/discharge-summary",  protect, authorize("doctor", "patient"),                   validateObjectId("id"), getDischargeSummary);
 
 module.exports = router;

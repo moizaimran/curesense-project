@@ -70,6 +70,11 @@ const cancelAppointment = asyncHandler(async (req, res) => {
   res.json(result);
 });
 
+const getDischargeSummary = asyncHandler(async (req, res) => {
+  const result = await appointmentService.getAppointmentDischargeSummary(req.params.id, req.user);
+  res.json(result);
+});
+
 module.exports = {
   createAppointment,
   getMyAppointments,
@@ -85,4 +90,5 @@ module.exports = {
   markTestUploadsRead,
   completeAppointment,
   cancelAppointment,
+  getDischargeSummary,
 };

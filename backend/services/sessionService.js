@@ -14,14 +14,21 @@ const ABANDONED_AFTER_HOURS = 48;
 // One automatic retry on network-level failures (Ngrok hiccups).
 // Does NOT retry HTTP errors from Flask — those are logic errors, not transient.
 // Does NOT retry timeouts either — Flask may still be working, and a retry would run the whole job again.
+function _aiHeaders() {
+  const h = { "Content-Type": "application/json" };
+  if (process.env.AI_SERVICE_KEY) h["X-AI-Service-Key"] = process.env.AI_SERVICE_KEY;
+  return h;
+}
+
 async function callAI(url, payload, timeout) {
+  const headers = _aiHeaders();
   try {
-    return await axios.post(url, payload, { timeout });
+    return await axios.post(url, payload, { timeout, headers });
   } catch (err) {
     if (err.response) throw err;
     if (err.code === "ECONNABORTED" || err.code === "ETIMEDOUT") throw err;
     await new Promise(r => setTimeout(r, 2000));
-    return await axios.post(url, payload, { timeout });
+    return await axios.post(url, payload, { timeout, headers });
   }
 }
 
@@ -166,6 +173,13 @@ async function processTurn(sessionId, body, user) {
     }
   }
 
+  // Second line of defence: AI service should enforce this too, but guard here as well
+  // so a direct or misconfigured AI-service call can never finalize prematurely.
+  const MIN_TURNS_BEFORE_COMPLETE = 8;
+  if (status === "complete" && session.turn_count < MIN_TURNS_BEFORE_COMPLETE) {
+    status = "continue";
+  }
+
   if (status === "complete") {
     const fullTranscript = session.transcript
       .flatMap((t) => [`Patient: ${t.patient_corrected}`, `Doctor: ${t.assistant_message}`])
@@ -185,6 +199,15 @@ async function processTurn(sessionId, body, user) {
       }
     } catch (_) { /* non-critical */ }
 
+    // Fetch the last 5 discharge summaries for this patient to give the LLM
+    // historical context (non-critical — always falls back to empty list).
+    let prior_discharge_summaries = [];
+    try {
+      const { getPatientHistory } = require("./dischargeSummaryService");
+      const history = await getPatientHistory(session.patient_id, 5);
+      prior_discharge_summaries = history.map((d) => d.summary).filter(Boolean);
+    } catch (_) { /* non-critical: proceed without history */ }
+
     let result;
     let report;
     try {
@@ -192,31 +215,33 @@ async function processTurn(sessionId, body, user) {
         `${process.env.AI_SERVICE_URL}/pipeline/finalize`,
         // specialties: the AI must choose the referral specialty from this list
         {
-          full_transcript_text: fullTranscript,
-          profile_medications:  profile.medications,
-          profile_allergies:    profile.allergies,
-          profile_conditions:   profile.conditions,
-          specialties:          SPECIALTIES,
-          interview_diseases:   session.interview_diseases,
+          full_transcript_text:      fullTranscript,
+          profile_medications:       profile.medications,
+          profile_allergies:         profile.allergies,
+          profile_conditions:        profile.conditions,
+          specialties:               SPECIALTIES,
+          interview_diseases:        session.interview_diseases,
+          prior_discharge_summaries,
         },
         180_000   // first report after a Kaggle restart has taken ~120 s (model warm-up)
       );
       result = finalizeResp.data;
 
       report = await Report.create({
-        session_id:            session._id,
-        patient_id:            session.patient_id,
-        generated_at:          new Date(),
-        rag_query:             result.ragQuery         || "",
-        diagnostic_query:      result.diagnosticQuery  || "",
-        entities:              result.verifiedEntities || [],
-        disease_ranking:       result.rankedDiseases   || [],
-        retrieved_chunks:      result.retrievedSources || [],
-        openfda_results:       result.medicationInfo   || {},
-        doctor_report:         result.doctorReport         || {},
-        patient_summary:       result.patientSummary       || {},
-        interpreted_diagnoses: result.interpretedDiagnoses || [],
-        emergency_warning:     result.emergencyWarning      || {},
+        session_id:             session._id,
+        patient_id:             session.patient_id,
+        generated_at:           new Date(),
+        rag_query:              result.ragQuery         || "",
+        diagnostic_query:       result.diagnosticQuery  || "",
+        entities:               result.verifiedEntities || [],
+        disease_ranking:        result.rankedDiseases   || [],
+        retrieved_chunks:       result.retrievedSources || [],
+        openfda_results:        result.medicationInfo   || {},
+        doctor_report:          result.doctorReport         || {},
+        patient_summary:        result.patientSummary       || {},
+        interpreted_diagnoses:  result.interpretedDiagnoses || [],
+        emergency_warning:      result.emergencyWarning      || {},
+        patient_history_summary: result.patientHistorySummary || "",
       });
     } catch (err) {
       // Interview finished but no report could be produced — keep the final turn and end the session.

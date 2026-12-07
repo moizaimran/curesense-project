@@ -53,6 +53,7 @@ LLM_CONFIG = {
     "diagnose_max_tokens"      : 2000,
     "checkpoint_max_tokens"    : 600,
     "interview_max_turns"      : 15,
+    "discharge_max_tokens"     : 600,   # discharge summary + patient history (short outputs)
 }
 
 # ── GLiNER label set ──────────────────────────────────────────────────────────

@@ -7,16 +7,22 @@ export default defineConfig({
     globals:      true,
     environment:  "jsdom",
     setupFiles:   "./src/test-setup.js",
-    include:      ["src/**/*.test.{js,jsx}"],
+    include:      ["src/**/*.test.{js,jsx,ts,tsx}"],
     css:          false,
     // npm run test:coverage → summary in the terminal + coverage/coverage-summary.json
     coverage: {
       provider: "v8",
       reporter: ["text-summary", "json-summary"],
-      include:  ["src/**/*.{js,jsx}"],
-      exclude:  ["src/**/*.test.{js,jsx}", "src/__tests__/**", "src/test-*.{js,jsx}", "src/main.jsx"],
+      include:  ["src/**/*.{js,jsx,ts,tsx}"],
+      exclude:  [
+        "src/**/*.test.{js,jsx,ts,tsx}",
+        "src/__tests__/**",
+        "src/test-*.{js,jsx,ts,tsx}",
+        "src/main.jsx",
+        "src/**/*.d.ts",
+      ],
       // Floor just below the measured level: coverage may only go up (raise as tests are added)
-      thresholds: { statements: 33, branches: 30, functions: 27, lines: 35 },
+      thresholds: { statements: 35, branches: 32, functions: 29, lines: 37 },
     },
   },
 });

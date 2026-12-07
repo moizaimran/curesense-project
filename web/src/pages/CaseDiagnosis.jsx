@@ -1032,6 +1032,7 @@ export default function CaseDiagnosis() {
                     )}
                 </ReportRow>
 
+
             </article>
 
 
@@ -1488,6 +1489,7 @@ export default function CaseDiagnosis() {
                     patientId={patientId}
                     patientName={patient?.name}
                     doctorProfileId={profileId}
+                    patientHistorySummary={report?.patient_history_summary || ""}
                     token={token}
                     onClose={() =>
                         setShowHistory(false)
