@@ -45,3 +45,6 @@ google-services.json
 # generated native folders
 /ios
 /android
+
+# Test coverage reports
+coverage/

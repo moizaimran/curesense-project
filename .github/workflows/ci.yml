@@ -70,10 +70,14 @@ jobs:
           path: ~/.cache/mongodb-binaries
           key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
       - run: npm ci
-      - run: npx jest --ci
+      # Tests + coverage; fails if coverage drops below the floor in jest.config.js
+      - run: npx jest --ci --coverage
+      - name: Coverage summary
+        if: always()
+        run: node ../.github/scripts/coverage-summary.js "Backend"
 
   web:
-    name: Web — unit tests and build
+    name: Web — lint, unit tests and build
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
@@ -88,7 +92,12 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
-      - run: npm test
+      - run: npm run lint
+      # Tests + coverage; fails if coverage drops below the floor in vitest.config.js
+      - run: npx vitest run --coverage
+      - name: Coverage summary
+        if: always()
+        run: node ../.github/scripts/coverage-summary.js "Web"
       # Building on Linux catches import paths whose letter case doesn't match the file.
       - run: npm run build
 
@@ -108,7 +117,8 @@ jobs:
           cache: pip
           cache-dependency-path: ai-service/requirements-test.txt
       - run: pip install -r requirements-test.txt
-      - run: python -m pytest -q
+      # Tests + coverage; fails if coverage drops below the floor
+      - run: python -m pytest -q --cov=api --cov=glinker --cov-report=term --cov-report=markdown-append:$GITHUB_STEP_SUMMARY --cov-fail-under=22
 
   mobile:
     name: Mobile — types and tests
@@ -127,4 +137,36 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
       - run: npx tsc --noEmit
-      - run: npx jest --ci
+      # Tests + coverage; fails if coverage drops below the floor in package.json
+      - run: npx jest --ci --coverage
+      - name: Coverage summary
+        if: always()
+        run: node ../.github/scripts/coverage-summary.js "Mobile"
+
+  security:
+    name: Security audit (report only)
+    runs-on: ubuntu-latest
+    # Report-only: known issues in Puppeteer/sharp/socket.io-client/Expo need planned
+    # major upgrades. Dependabot (.github/dependabot.yml) proposes fixes as PRs.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: npm audit (production dependencies)
+        run: |
+          {
+            echo "### Security audit — production dependencies"
+            echo ""
+            echo "| part | critical | high | moderate | low |"
+            echo "|---|---|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for d in backend web mobile; do
+            (cd "$d" && npm audit --package-lock-only --omit=dev --json > ../audit-$d.json || true)
+            node -e '
+              const v = require("./audit-" + process.argv[1] + ".json").metadata?.vulnerabilities || {};
+              console.log(`| ${process.argv[1]} | ${v.critical || 0} | ${v.high || 0} | ${v.moderate || 0} | ${v.low || 0} |`);
+            ' "$d" >> "$GITHUB_STEP_SUMMARY"
+          done
+          cat "$GITHUB_STEP_SUMMARY"

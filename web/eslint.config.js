@@ -17,5 +17,12 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+    rules: {
+      // Flags the "setLoading(true) → fetch → setData" pattern every page uses to
+      // load data. It works correctly, so it's a warning (still shown on every
+      // run) rather than an error, until those effects are refactored one page
+      // at a time under test.
+      'react-hooks/set-state-in-effect': 'warn',
+    },
   },
 ])

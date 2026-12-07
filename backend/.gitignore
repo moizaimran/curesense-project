@@ -13,3 +13,6 @@ node_modules/
 # Firebase service account key — never commit
 curesense-service-account.json
 *service-account*.json
+
+# Test coverage reports
+coverage/
