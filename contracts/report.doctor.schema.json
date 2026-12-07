@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "report.doctor",
+  "title": "AI report as the doctor's case page reads it",
+  "type": "object",
+  "required": ["_id", "emergency_warning", "interpreted_diagnoses", "doctor_report"],
+  "properties": {
+    "_id": { "type": "string" },
+    "emergency_warning": {
+      "type": "object",
+      "required": ["triggered"],
+      "properties": { "triggered": { "type": "boolean" }, "reason": { "type": "string" }, "message": { "type": "string" } }
+    },
+    "interpreted_diagnoses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["disease", "icdCode", "plausibility"],
+        "properties": {
+          "disease": { "type": "string" },
+          "icdCode": { "type": "string" },
+          "plausibility": { "enum": ["likely", "possible", "unlikely"] },
+          "clinicalReason": { "type": "string" }
+        }
+      }
+    },
+    "doctor_report": {
+      "type": "object",
+      "properties": { "patientComplaintSummary": { "type": "string" }, "ragSummary": { "type": "string" } }
+    }
+  }
+}

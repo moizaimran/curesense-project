@@ -133,9 +133,12 @@ git push -u origin feat/chat-upload         # 3. push, then open a Pull Request 
 |---|---|
 | `backend/` | Tests + coverage floor |
 | `web/` | Lint, unit tests + coverage floor, production build; browser tests (Playwright, with accessibility checks) |
+| `backend/` + `web/` | **Full system:** the real backend + database + web app play a whole consultation (`web/e2e-system`) |
 | `mobile/` | Type check, tests + coverage floor |
 | `ai-service/` | Tests + coverage floor |
 | (all) | Security audit of production packages (report only) |
+
+API response shapes the web relies on are pinned by shared **contracts** ([`contracts/`](contracts/README.md)), checked by both the backend and the web tests.
 
 The AI's medical quality is checked separately with the evaluation set in `ai-service/eval/` (run by hand; it calls the real model).
 

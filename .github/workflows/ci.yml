@@ -37,9 +37,11 @@ jobs:
             backend:
               - *shared
               - 'backend/**'
+              - 'contracts/**'
             web:
               - *shared
               - 'web/**'
+              - 'contracts/**'
             mobile:
               - *shared
               - 'mobile/**'
@@ -126,6 +128,46 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
+          path: web/playwright-report
+          retention-days: 7
+
+  system:
+    name: System — real backend + web together (Playwright)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            web/package-lock.json
+      - name: Cache the in-memory MongoDB binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-binaries-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
+      - run: npm ci
+        working-directory: backend
+      - run: npm ci
+        working-directory: web
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+        working-directory: web
+      # Starts the real backend (in-memory MongoDB + seeded data) and the web app, then
+      # plays a whole consultation: approve → AI report → chat (live) → complete
+      - run: npx playwright test -c playwright.system.config.ts
+        working-directory: web
+      - name: Upload the Playwright report when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: system-playwright-report
           path: web/playwright-report
           retention-days: 7
 

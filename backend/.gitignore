@@ -16,3 +16,6 @@ curesense-service-account.json
 
 # Test coverage reports
 coverage/
+
+# Full-system test data written at run time
+.e2e-seed.json

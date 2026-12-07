@@ -156,6 +156,25 @@ The E2E specs run the real web app in Chromium against a fake backend (`e2e/help
 
 The live-selfie step of signup needs a camera, so it's covered by the manual test checklist.
 
+### Full-system tests (real backend)
+
+```bash
+npx playwright test -c playwright.system.config.ts
+```
+
+These start the **real backend**, with an in-memory MongoDB and seeded data (`backend/scripts/e2e-system-server.js`, API on port 5055), and the web app on port 5174. Then they play a whole consultation:
+1. The admin approves the booking.
+2. The doctor reads the real AI report and messages the patient.
+3. The patient (through the API, like the mobile app) replies.
+4. The reply appears **live** over Socket.io.
+5. The doctor completes the case.
+
+Only the AI is replaced: its report is seeded.
+
+### API contracts
+
+The fake API data in `e2e/helpers/fixtures.ts` is checked against the shared schemas in [`../contracts`](../contracts/README.md) (`src/__tests__/contracts.test.js`). The backend checks its real responses against the same schemas, so a changed response shape fails a test on one side or the other.
+
 ## Deployment
 
 The build is a static single-page app:
