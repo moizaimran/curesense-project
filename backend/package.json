@@ -9,6 +9,9 @@
     "test": "jest",
     "setup:pdf": "puppeteer browsers install chrome"
   },
+  "engines": {
+    "node": ">=22"
+  },
   "dependencies": {
     "@aws-sdk/client-rekognition": "^3.1184.0",
     "@aws-sdk/client-s3": "^3.1184.0",
