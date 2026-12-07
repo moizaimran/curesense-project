@@ -4,7 +4,6 @@ import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 // Redux fake-data usage commented out — component now uses the real API.
 // import { useSelector } from "react-redux";
-// const patients = useSelector((state) => state.patients.patients);
 
 import { selectToken } from "../../features/auth/authSlice";
 import { api } from "../../utils/api";
