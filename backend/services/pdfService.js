@@ -19,8 +19,12 @@ const waiting = [];
 function getBrowser() {
   // Puppeteer's own signal handlers close Chrome but keep Node alive, which
   // blocks restarts; server.js closes the browser and exits instead.
+  // Inside a standard Docker container Chrome can't start its own sandbox; the
+  // image sets PDF_CHROME_NO_SANDBOX=true. Acceptable here because pages run
+  // with JavaScript off and every network request blocked (see above).
+  const args = process.env.PDF_CHROME_NO_SANDBOX === "true" ? ["--no-sandbox", "--disable-setuid-sandbox"] : [];
   browserPromise ??= puppeteer.launch({
-    headless: true, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
+    headless: true, args, handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
   }).then((browser) => {
     browser.on("disconnected", () => { browserPromise = null; });
     return browser;

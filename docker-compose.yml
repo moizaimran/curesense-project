@@ -1,0 +1,44 @@
+# CureSense — backend + web portal on one server (see deploy/README.md)
+#
+#   cp deploy/.env.example deploy/.env       # domains + public build settings
+#   cp backend/.env.example backend/.env     # backend secrets (production values)
+#   docker compose --env-file deploy/.env up -d --build
+#
+# MongoDB (Atlas), S3 and the AI service (EC2 + SageMaker) run elsewhere.
+
+services:
+  backend:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      NODE_ENV: production
+      TRUST_PROXY: "1" # Caddy sits in front
+    restart: unless-stopped
+    expose:
+      - "5000"
+
+  web:
+    build:
+      context: ./web
+      args:
+        VITE_API_URL: https://${API_DOMAIN:?set API_DOMAIN in deploy/.env}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN:?set WEB_DOMAIN in deploy/.env}
+      API_DOMAIN: ${API_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates — keep across restarts
+      - caddy_config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:
