@@ -1,0 +1,42 @@
+appId: com.curesense.patient
+# Full patient journey on a REAL backend (not part of CI — needs a simulator,
+# a development build and a running backend + AI service):
+#   sign in → start an AI consultation → answer the first question → see the
+#   next question → open Appointments.
+# Prerequisites: a verified patient account. Pass its credentials:
+#   maestro test -e EMAIL=patient@example.com -e PASSWORD='...' .maestro/09_patient_journey.yaml
+---
+- launchApp:
+    clearState: true
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: ".*Open debugger to view warnings.*"
+    commands:
+      - tapOn:
+          point: "92%,93%"
+- tapOn: "you@example.com"
+- inputText: ${EMAIL}
+- tapOn: "Enter your password"
+- inputText: ${PASSWORD}
+- tapOn: ".*Enter your details to continue.*"
+- tapOn: "Sign In,.*"
+- extendedWaitUntil:
+    visible: "Start consultation"
+    timeout: 20000
+- takeScreenshot: 09a_signed_in
+- tapOn: "Start consultation"
+- extendedWaitUntil:
+    visible: ".*What's been bothering you lately.*"
+    timeout: 15000
+- tapOn: "Your answer"
+- inputText: "I have had a headache for three days"
+- tapOn: "Send answer"
+# The AI answers with the next question (any text that ends in "?")
+- extendedWaitUntil:
+    visible: ".*\\?"
+    timeout: 60000
+- assertNotVisible: ".*What's been bothering you lately.*"
+- takeScreenshot: 09b_next_question
+- tapOn: "Appointments"
+- takeScreenshot: 09c_appointments

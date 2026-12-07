@@ -133,6 +133,15 @@ maestro test .maestro/    # UI flows; needs a running simulator with the app ins
 | `06_login_wrong_password` | Wrong password error |
 | `07_register_validation` | Weak password and field errors |
 | `08_register_back_to_sign_in` | Register → Sign in |
+| `09_patient_journey` | Sign in → start an AI consultation → answer → next question → Appointments. Needs a real backend + AI service and a verified patient: `maestro test -e EMAIL=… -e PASSWORD=… .maestro/09_patient_journey.yaml` |
+
+**Screen tests** (`__tests__/`, Jest) cover the money and medical screens:
+- **Interview:** start, text and button answers, the emergency banner, finish, an interview that expired.
+- **Booking:** free and paid flows, full days, a day that fills up mid-booking, no report.
+- **Payment:** a valid card, 4 kinds of invalid input caught before sending, a declined card, an already-paid appointment.
+- **Appointment chat:** send, live replies over Socket.io, read receipts, the notification tab, send failures.
+
+Coverage is measured with `npm run test:coverage`, and CI fails if it drops below the floor in `package.json`.
 
 ## Releasing
 
