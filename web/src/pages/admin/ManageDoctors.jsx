@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { Eye, Search, CheckCircle, XCircle, Clock3, Users, UserCheck, UserX, ShieldCheck, ShieldAlert, ShieldX, ShieldOff } from "lucide-react";
+import { Eye, Search, Clock3, Users, UserCheck, UserX, ShieldCheck, ShieldAlert, ShieldX, ShieldOff } from "lucide-react";
 
 const PMDC_BADGE = {
     auto_approved: { label: "PMDC: Auto Approved", cls: "bg-green-100 text-green-700",   Icon: ShieldCheck },

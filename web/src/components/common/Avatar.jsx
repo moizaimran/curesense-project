@@ -1,9 +1,6 @@
 // Round avatar: the person's photo, or their initial on a coloured circle.
-// "Dr. Sara" → "S" (titles are skipped).
-export function initialOf(name, fallback = "?") {
-    const clean = String(name || "").replace(/^\s*(dr|mr|mrs|ms)\.?\s+/i, "").trim();
-    return (clean.charAt(0) || fallback).toUpperCase();
-}
+// "Dr. Sara" → "S" (titles are skipped; see utils/initials.js).
+import { initialOf } from "../../utils/initials";
 
 const SIZES = {
     sm: "w-9 h-9 text-sm",

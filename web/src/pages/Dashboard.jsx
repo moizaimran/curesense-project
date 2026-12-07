@@ -9,7 +9,7 @@ import PatientsTreatedChart from "../components/Dashboard/PatientsTreatedChart";
 import CaseOverview from "../components/Dashboard/CaseOverview";
 import { selectToken, selectUser } from "../features/auth/authSlice";
 import { api } from "../utils/api";
-import React, { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function calcAge(dob) {

@@ -21,3 +21,6 @@ __pycache__/
 # OS / editor
 .DS_Store
 .idea/
+
+# Test coverage reports
+coverage/

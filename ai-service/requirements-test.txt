@@ -5,6 +5,7 @@
 #   pip install -r requirements-test.txt
 #   pytest
 pytest
+pytest-cov
 flask
 requests
 openai

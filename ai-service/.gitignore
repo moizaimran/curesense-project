@@ -19,3 +19,5 @@ rag_index/
 
 # Test caches
 .pytest_cache/
+.coverage
+coverage.xml

@@ -4,7 +4,7 @@ import toast from "react-hot-toast";
 import { Camera, Trash2, Loader2 } from "lucide-react";
 import { api } from "../../utils/api";
 import { selectUser, userUpdated } from "../../features/auth/authSlice";
-import { initialOf } from "../common/Avatar";
+import { initialOf } from "../../utils/initials";
 
 const MAX_BYTES = 3 * 1024 * 1024;
 const TYPES = ["image/jpeg", "image/png", "image/webp"];

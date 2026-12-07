@@ -1,7 +1,8 @@
 import { describe, test, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import NavGreeting from "../components/common/NavGreeting";
-import Avatar, { initialOf } from "../components/common/Avatar";
+import Avatar from "../components/common/Avatar";
+import { initialOf } from "../utils/initials";
 import AdminNavbar from "../components/admin/NavBar/AdminNavbar";
 import { greetingFor, doctorDisplayName } from "../utils/greeting";
 import { renderWithProviders } from "../test-utils";

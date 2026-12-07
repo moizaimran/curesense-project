@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from "react-router-dom";
 import DashboardLayout from "../layouts/DashboardLayout";
 import AdminLayout from "../layouts/AdminLayout";
 import Login from "../pages/auth/Login";
+import PageLoading from "../components/common/PageLoading";
 
 // Each page is downloaded the first time it's opened (React Router `lazy`), so
 // the first visit only loads the router, the two layouts and the sign-in page —
@@ -9,13 +10,6 @@ import Login from "../pages/auth/Login";
 // stays visible; on a cold start the small loader below shows instead.
 const page = (load) => async () => ({ Component: (await load()).default });
 
-function PageLoading() {
-    return (
-        <div className="min-h-screen flex items-center justify-center" role="status" aria-label="Loading">
-            <div className="h-8 w-8 rounded-full border-4 border-slate-200 border-t-blue-600 animate-spin" />
-        </div>
-    );
-}
 const loading = <PageLoading />;
 
 const router = createBrowserRouter([
