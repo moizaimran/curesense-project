@@ -48,4 +48,15 @@ describe("InputField", () => {
     await user.type(input, "a");
     expect(onChange).toHaveBeenCalled();
   });
+
+  // ── Accessibility: the label must be linked to its input ──────────────────
+  test("the label is linked to the input, and email fields get autocomplete", () => {
+    render(
+      <InputField label="Email Address" type="email" placeholder="you@example.com"
+        value="" onChange={() => {}} />
+    );
+    const input = screen.getByLabelText("Email Address");
+    expect(input).toHaveAttribute("type", "email");
+    expect(input).toHaveAttribute("autocomplete", "email");
+  });
 });

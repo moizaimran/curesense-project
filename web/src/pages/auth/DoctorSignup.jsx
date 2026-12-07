@@ -349,8 +349,8 @@ const DoctorSignup = () => {
                         <InputField label="Phone Number" placeholder="+92 300 1234567" value={formData.phone} onChange={handleChange} name="phone" />
                     </div>
 
-                    <PasswordInput label="Password" value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} />
-                    <PasswordInput label="Confirm Password" placeholder="Confirm password" value={formData.confirmPassword} onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })} />
+                    <PasswordInput label="Password" autoComplete="new-password" value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} />
+                    <PasswordInput label="Confirm Password" placeholder="Confirm password" autoComplete="new-password" value={formData.confirmPassword} onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })} />
 
                     <div className="border-t my-6"></div>
                     <h3 className="font-semibold text-gray-700 mb-4">Professional Information</h3>
