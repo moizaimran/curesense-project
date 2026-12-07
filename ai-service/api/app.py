@@ -160,7 +160,7 @@ def interview_turn():
 @app.route("/interview/checkpoint", methods=["POST"])
 def interview_checkpoint():
     """
-    Intermediate disease ranking call — called by Express after turns 4 and 8.
+    Intermediate disease ranking call — called by Express after turns 6 and 10.
 
     Takes the conversation history so far and returns the top likely diseases
     based ONLY on what the patient has explicitly reported. The result is stored
