@@ -7,15 +7,24 @@ import { CONFIRMED_APPOINTMENT, REPORT } from './helpers/fixtures';
 
 const APPT = CONFIRMED_APPOINTMENT;
 
+const FAKE_PRESCRIPTION = {
+  _id: 'rx-1', appointment_id: 'appt-1', status: 'active', version: 1,
+  no_prescription: false,
+  items: [{ medicine: 'Aspirin', strength: '75mg', dose: '0+0+1', duration: '30 days' }],
+  diagnosis: 'Acute coronary syndrome', advice: 'Rest and avoid strenuous activity.',
+  tests: [], follow_up_date: null,
+};
+
 async function signedInDoctor(page: Page) {
   const api = await fakeBackend(page, { signedInAs: DOCTOR });
-  let appt = { ...APPT };
+  // Appointment has feedback so the Complete button is unlocked by default
+  let appt = { ...APPT, feedback: { notes: 'Stable. Admitted for observation.', recommendation: 'Follow up in 1 week.' } };
   api.on('GET', '/api/doctors/dp-1/dashboard-summary', () => ({ total_patients: 1, completed: 0 }));
   api.on('GET', '/api/appointments/doctor', ({ url }) => (url.searchParams.get('status') === 'completed' ? [] : [appt]));
   api.on('GET', '/api/appointments/appt-1', () => appt);
   api.on('GET', '/api/reports/rep-1', () => REPORT);
   api.on('GET', '/api/images/patient/p-1', () => []);
-  api.on('GET', '/api/appointments/appt-1/prescription', () => ({ status: 404, body: { error: 'No prescription yet' } }));
+  api.on('GET', '/api/appointments/appt-1/prescription', () => FAKE_PRESCRIPTION);
   api.on('PATCH', '/api/appointments/appt-1/queries/read', () => ({ ok: true }));
   api.on('POST', '/api/appointments/appt-1/queries', ({ body }) => {
     const query = { _id: 'q-2', sender: 'doctor', message: body.message, created_at: new Date().toISOString(), read: false };

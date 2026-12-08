@@ -36,6 +36,13 @@ async function patientApi(s: Seed): Promise<{ api: APIRequestContext; token: str
   return { api, token: (await res.json()).access_token };
 }
 
+async function doctorApi(s: Seed): Promise<{ api: APIRequestContext; token: string }> {
+  const api = await apiRequest.newContext({ baseURL: API });
+  const res = await api.post('/api/auth/login', { data: { email: s.doctor.email, password: s.password } });
+  expect(res.ok()).toBeTruthy();
+  return { api, token: (await res.json()).access_token };
+}
+
 test('a consultation from admin approval to completion, across the real system', async ({ browser }) => {
   const s = seed();
   const caseUrl = `/cases/${s.appointmentId}`;
@@ -91,7 +98,21 @@ test('a consultation from admin approval to completion, across the real system',
   });
 
   await test.step('the doctor completes the case', async () => {
+    // Create prescription and feedback via API so the Complete button is unlocked
+    const { api: dApi, token: dToken } = await doctorApi(s);
+    const dAuth = { Authorization: `Bearer ${dToken}` };
+    await dApi.post(`/api/appointments/${s.appointmentId}/prescription`, {
+      headers: dAuth,
+      data: { no_prescription: true, diagnosis: 'Acute coronary syndrome', advice: 'Rest.' },
+    });
+    await dApi.post(`/api/appointments/${s.appointmentId}/feedback`, {
+      headers: dAuth,
+      data: { notes: 'Stable. Admitted for observation.', recommendation: 'Follow up in 1 week.' },
+    });
+    await dApi.dispose();
+
     await doctor.getByRole('button', { name: 'Close query panel' }).click();
+    await doctor.reload(); // reload so the page picks up the new prescription + feedback
     doctor.once('dialog', (d) => d.accept());
     await doctor.getByRole('button', { name: 'Mark Complete' }).first().click();
     await expect(doctor.getByRole('button', { name: 'Mark Complete' })).toHaveCount(0);
