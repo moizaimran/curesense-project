@@ -13,8 +13,6 @@ const Report         = require("../models/Report");
 const Appointment    = require("../models/Appointment");
 const Session        = require("../models/Session");
 
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-
 const DISCHARGE_SYSTEM_PROMPT =
   "You receive information about a completed patient consultation and produce " +
   "a short clinical discharge summary.\n\n" +
@@ -31,6 +29,8 @@ const DISCHARGE_SYSTEM_PROMPT =
   "  - Return ONLY a JSON object: {\"summary\": \"<text>\"}";
 
 async function _generateViaOpenAI(payload) {
+  if (!process.env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY not set");
+  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
   // Remap to camelCase to match the system prompt's field references
   const input = {
     sessionName:             payload.session_name || "Consultation",
