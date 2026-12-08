@@ -24,7 +24,7 @@ async function signedInDoctor(page: Page) {
   api.on('GET', '/api/appointments/appt-1', () => appt);
   api.on('GET', '/api/reports/rep-1', () => REPORT);
   api.on('GET', '/api/images/patient/p-1', () => []);
-  api.on('GET', '/api/appointments/appt-1/prescription', () => FAKE_PRESCRIPTION);
+  api.on('GET', '/api/appointments/appt-1/prescription', () => ({ prescription: FAKE_PRESCRIPTION, versions: [{ _id: 'rx-1', version: 1, status: 'active', issued_at: new Date().toISOString() }] }));
   api.on('PATCH', '/api/appointments/appt-1/queries/read', () => ({ ok: true }));
   api.on('POST', '/api/appointments/appt-1/queries', ({ body }) => {
     const query = { _id: 'q-2', sender: 'doctor', message: body.message, created_at: new Date().toISOString(), read: false };
