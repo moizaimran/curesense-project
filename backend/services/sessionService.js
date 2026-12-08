@@ -175,7 +175,7 @@ async function processTurn(sessionId, body, user) {
 
   // Second line of defence: AI service should enforce this too, but guard here as well
   // so a direct or misconfigured AI-service call can never finalize prematurely.
-  const MIN_TURNS_BEFORE_COMPLETE = 8;
+  const MIN_TURNS_BEFORE_COMPLETE = 10;
   if (status === "complete" && session.turn_count < MIN_TURNS_BEFORE_COMPLETE) {
     status = "continue";
   }

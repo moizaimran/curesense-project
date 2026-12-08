@@ -52,7 +52,7 @@ def test_early_turns_forbid_finishing(client, fake_turn):
 
 
 def test_later_turns_may_finish(client, fake_turn):
-    client.post("/interview/turn", json={"turn_number": 9, "patient_text": "that's all"})
+    client.post("/interview/turn", json={"turn_number": 10, "patient_text": "that's all"})
     assert not any("MUST NOT set status=complete" in n for n in system_notes(fake_turn[0]))
 
 
@@ -66,29 +66,28 @@ def test_premature_complete_overridden_at_response_level(client, monkeypatch):
 
     monkeypatch.setattr(app_module, "run_interview_turn", early_complete)
 
-    for turn in (1, 3, 7):  # all below MIN_TURNS_BEFORE_COMPLETE = 8
+    for turn in (1, 3, 9):  # all below MIN_TURNS_BEFORE_COMPLETE = 10
         body = client.post(
             "/interview/turn", json={"turn_number": turn, "patient_text": "runny nose"}
         ).get_json()
         assert body["status"] == "continue", f"turn {turn}: expected continue, got {body['status']}"
         assert "Thank you" not in body["message"], f"turn {turn}: closing message should be replaced"
 
-    # Turn 8+ must NOT be blocked — the guard only applies below the threshold
+    # Turn 10+ must NOT be blocked — the guard only applies below the threshold
     body = client.post(
-        "/interview/turn", json={"turn_number": 8, "patient_text": "runny nose"}
+        "/interview/turn", json={"turn_number": 10, "patient_text": "runny nose"}
     ).get_json()
-    assert body["status"] == "complete", "turn 8 should be allowed to complete"
+    assert body["status"] == "complete", "turn 10 should be allowed to complete"
 
 
-def test_differential_phase_then_closing_phase(client, fake_turn, monkeypatch):
+def test_differential_phase_injected_when_diseases_present(client, fake_turn, monkeypatch):
     monkeypatch.setattr(app_module, "build_differential_prompt", lambda d: "DIFFERENTIAL-PHASE")
-    monkeypatch.setattr(app_module, "build_closing_prompt", lambda d: "CLOSING-PHASE")
     diseases = [{"name": "Migraine", "icdCode": "G43.9", "confidence": 0.8}]
 
     client.post("/interview/turn", json={"turn_number": 7, "patient_text": "a", "differential_diseases": diseases})
     client.post("/interview/turn", json={"turn_number": 11, "patient_text": "b", "differential_diseases": diseases})
     assert "DIFFERENTIAL-PHASE" in system_notes(fake_turn[0])
-    assert "CLOSING-PHASE" in system_notes(fake_turn[1])
+    assert "DIFFERENTIAL-PHASE" in system_notes(fake_turn[1])
 
 
 def test_session_name_only_returned_when_requested(client, fake_turn):

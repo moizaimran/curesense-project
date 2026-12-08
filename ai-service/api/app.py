@@ -142,10 +142,9 @@ def interview_turn():
         full_history.append({"role": "system", "content": SESSION_NAME_NOTE})
 
     # ── Minimum turn guard — prevent premature status=complete ────────────────
-    # The LLM (especially with low reasoning effort) can shortcut the STOP RULE
-    # on early turns when the patient gives a brief or structured answer (e.g. a
-    # body map selection). Block complete before turn 5 at the prompt level.
-    MIN_TURNS_BEFORE_COMPLETE = 8
+    # Hard cap: the LLM must not finish before the patient has answered 10 questions.
+    # Both a prompt-level hint and a response-level override enforce this.
+    MIN_TURNS_BEFORE_COMPLETE = 10
     if turn_number < MIN_TURNS_BEFORE_COMPLETE:
         full_history.append({
             "role"   : "system",
@@ -157,21 +156,14 @@ def interview_turn():
             ),
         })
 
-    # ── Phase injection — append differential/closing prompt when diseases known ─
-    # Turns 7–10: differential phase — ask questions to distinguish top diseases
-    # Turns 11–15: closing phase — confirm leading diagnosis and wrap up
-    # (Checkpoint shifted to T6/T10; differential_diseases arrive after T6)
+    # ── Phase injection — append differential prompt when diseases known ─────────
+    # After the turn-6 checkpoint, Express sends differential_diseases on every
+    # subsequent turn so the LLM can ask targeted differential questions.
     if differential_diseases:
-        if turn_number <= 10:
-            full_history.append({
-                "role"   : "system",
-                "content": build_differential_prompt(differential_diseases),
-            })
-        else:
-            full_history.append({
-                "role"   : "system",
-                "content": build_closing_prompt(differential_diseases),
-            })
+        full_history.append({
+            "role"   : "system",
+            "content": build_differential_prompt(differential_diseases),
+        })
 
     result = run_interview_turn(full_history, patient_text)
     if not wants_name:
