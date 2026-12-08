@@ -8,6 +8,8 @@ const Report           = require("../models/Report");
 const Patient          = require("../models/Patient");
 const { SPECIALTIES }  = require("../constants/specialties");
 const { OpenAI, toFile } = require("openai");
+const { runInterviewTurn, runCheckpoint } = require("./interviewService");
+const { generatePatientHistorySummary } = require("./patientHistoryService");
 
 const ABANDONED_AFTER_HOURS = 48;
 
@@ -115,13 +117,9 @@ async function processTurn(sessionId, body, user) {
     ...(session.interview_diseases.length > 0 && { differential_diseases: session.interview_diseases }),
   };
 
-  // Throws axios error if Flask call fails — controller handles those separately
-  const aiResp = await callAI(
-    `${process.env.AI_SERVICE_URL}/interview/turn`,
-    turnPayload,
-    60_000
-  );
-  const { status, message, correctedPatientText, questionType, options, sessionName, off_topic } = aiResp.data;
+  // Calls OpenAI directly — errors are wrapped with .response so controller returns 502
+  const aiData = await runInterviewTurn(turnPayload);
+  let { status, message, correctedPatientText, questionType, options, sessionName, off_topic } = aiData;
 
   if (!session.session_name && sessionName?.trim()) session.session_name = sessionName.trim();
 
@@ -153,12 +151,8 @@ async function processTurn(sessionId, body, user) {
       { role: "assistant", content: t.assistant_message },
     ]);
     try {
-      const checkpointResp = await callAI(
-        `${process.env.AI_SERVICE_URL}/interview/checkpoint`,
-        { history: checkpointHistory },
-        30_000
-      );
-      const diseases = checkpointResp.data.diseases ?? [];
+      const checkpointResp = await runCheckpoint({ history: checkpointHistory });
+      const diseases = checkpointResp.diseases ?? [];
       console.log(`[checkpoint] turn ${session.turn_count}: ${diseases.length} disease(s) identified`);
       if (diseases.length > 0) {
         session.interview_diseases = diseases;
@@ -173,10 +167,9 @@ async function processTurn(sessionId, body, user) {
     }
   }
 
-  // Second line of defence: AI service should enforce this too, but guard here as well
-  // so a direct or misconfigured AI-service call can never finalize prematurely.
-  const MIN_TURNS_BEFORE_COMPLETE = 10;
-  if (status === "complete" && session.turn_count < MIN_TURNS_BEFORE_COMPLETE) {
+  // Second line of defence: runInterviewTurn already enforces this, but guard here too
+  // so no caller can bypass it.
+  if (status === "complete" && session.turn_count < 10) {
     status = "continue";
   }
 
@@ -211,20 +204,23 @@ async function processTurn(sessionId, body, user) {
     let result;
     let report;
     try {
-      const finalizeResp = await callAI(
-        `${process.env.AI_SERVICE_URL}/pipeline/finalize`,
-        // specialties: the AI must choose the referral specialty from this list
-        {
-          full_transcript_text:      fullTranscript,
-          profile_medications:       profile.medications,
-          profile_allergies:         profile.allergies,
-          profile_conditions:        profile.conditions,
-          specialties:               SPECIALTIES,
-          interview_diseases:        session.interview_diseases,
-          prior_discharge_summaries,
-        },
-        180_000   // first report after a Kaggle restart has taken ~120 s (model warm-up)
-      );
+      // Run EC2 finalize and patient history summary concurrently — they are fully independent.
+      // prior_discharge_summaries is handled here in Express; EC2 no longer receives it.
+      const [finalizeResp, patientHistorySummary] = await Promise.all([
+        callAI(
+          `${process.env.AI_SERVICE_URL}/pipeline/finalize`,
+          {
+            full_transcript_text:  fullTranscript,
+            profile_medications:   profile.medications,
+            profile_allergies:     profile.allergies,
+            profile_conditions:    profile.conditions,
+            specialties:           SPECIALTIES,
+            interview_diseases:    session.interview_diseases,
+          },
+          180_000   // first report after a Kaggle restart has taken ~120 s (model warm-up)
+        ),
+        generatePatientHistorySummary(prior_discharge_summaries),
+      ]);
       result = finalizeResp.data;
 
       report = await Report.create({
@@ -241,7 +237,7 @@ async function processTurn(sessionId, body, user) {
         patient_summary:        result.patientSummary       || {},
         interpreted_diagnoses:  result.interpretedDiagnoses || [],
         emergency_warning:      result.emergencyWarning      || {},
-        patient_history_summary: result.patientHistorySummary || "",
+        patient_history_summary: patientHistorySummary       || "",
       });
     } catch (err) {
       // Interview finished but no report could be produced — keep the final turn and end the session.

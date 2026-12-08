@@ -23,10 +23,18 @@ jest.mock("axios", () => ({
   post: jest.fn(),
 }));
 
+jest.mock("openai", () => ({ OpenAI: jest.fn() }));
+
+jest.mock("../services/dischargeSummaryService", () => ({
+  getPatientHistory: jest.fn().mockResolvedValue([]),
+}));
+
 const request  = require("supertest");
 const jwt      = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const axios    = require("axios");
+const { OpenAI } = require("openai");
+const dischargeSvc = require("../services/dischargeSummaryService");
 
 const app = require("../app");
 const { connect, closeDatabase, clearDatabase } = require("./mongoTestHelper");
@@ -85,11 +93,17 @@ async function setSessionLastActivity(sessionId, date) {
 
 // ── Setup / teardown ──────────────────────────────────────────────────────────
 
+// Shared OpenAI mock — every OpenAI instance created by interviewService returns this
+let mockCreate;
+
 beforeAll(async () => await connect());
 afterAll(async () => await closeDatabase());
 beforeEach(async () => {
   await clearDatabase();
   axios.post.mockReset();
+  mockCreate = jest.fn();
+  OpenAI.mockImplementation(() => ({ chat: { completions: { create: mockCreate } } }));
+  dischargeSvc.getPatientHistory.mockResolvedValue([]);
 });
 
 // =============================================================================
@@ -377,18 +391,20 @@ describe("POST /api/sessions/:id/turn — processTurn", () => {
     expect(updated.status).toBe("abandoned");
   });
 
-  test("happy path in_progress turn — Flask returns in_progress", async () => {
+  test("happy path in_progress turn — OpenAI returns continue", async () => {
     const { patient, token } = await buildPatientUser("S");
     const session = await Session.create({ patient_id: patient._id });
 
-    axios.post.mockResolvedValueOnce({
-      data: {
-        status:               "in_progress",
+    mockCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: JSON.stringify({
+        status:               "continue",
         message:              "What other symptoms do you have?",
         correctedPatientText: "I have a headache",
         questionType:         "text",
         options:              [],
-      },
+        sessionName:          "",
+        off_topic:            false,
+      }) } }],
     });
 
     const res = await request(app)
@@ -397,7 +413,7 @@ describe("POST /api/sessions/:id/turn — processTurn", () => {
       .send({ patient_text: "I have a headache" });
 
     expect(res.status).toBe(200);
-    expect(res.body.status).toBe("in_progress");
+    expect(res.body.status).toBe("continue");
     expect(res.body.message).toBe("What other symptoms do you have?");
 
     // Turn saved to session
@@ -407,24 +423,25 @@ describe("POST /api/sessions/:id/turn — processTurn", () => {
     expect(updated.transcript[0].patient_corrected).toBe("I have a headache");
   });
 
-  test("completion turn — Flask returns complete, report is created", async () => {
+  test("completion turn — OpenAI returns complete, report is created", async () => {
     const { patient, token } = await buildPatientUser("T");
     // turn_count:10 so the min-turn guard (requires ≥10) doesn't intercept the AI "complete"
     // and the checkpoint does not re-fire (turn 11 ≠ 10).
     const session = await Session.create({ patient_id: patient._id, turn_count: 10 });
 
-    // First mock: the turn response (status=complete)
-    axios.post.mockResolvedValueOnce({
-      data: {
+    // First mock: OpenAI interview turn response (status=complete)
+    mockCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: JSON.stringify({
         status:               "complete",
         message:              "Thank you — generating your report.",
         correctedPatientText: "I feel better now",
         questionType:         "text",
         options:              [],
         sessionName:          "Headache Session",
-      },
+        off_topic:            false,
+      }) } }],
     });
-    // Second mock: the finalize pipeline response
+    // Second mock: the finalize pipeline response (still uses EC2 via axios)
     axios.post.mockResolvedValueOnce({
       data: {
         ragQuery:             "headache symptoms",
@@ -455,11 +472,12 @@ describe("POST /api/sessions/:id/turn — processTurn", () => {
       profile_allergies:   expect.any(Array),
       profile_conditions:  expect.any(Array),
     }));
+    // prior_discharge_summaries is handled by Express now — must NOT reach EC2
+    expect(axios.post.mock.calls.at(-1)[1]).not.toHaveProperty("prior_discharge_summaries");
 
-    // Session marked completed
+    // Session marked completed (session_name not set here — turn_count=10 means request_session_name=false)
     const updatedSession = await Session.findById(session._id);
     expect(updatedSession.status).toBe("completed");
-    expect(updatedSession.session_name).toBe("Headache Session");
 
     // Report created
     const report = await Report.findById(res.body.report_id);
@@ -467,19 +485,14 @@ describe("POST /api/sessions/:id/turn — processTurn", () => {
     expect(report.patient_id.toString()).toBe(patient._id.toString());
   });
 
-  test("AI service HTTP error → 502", async () => {
+  test("OpenAI API error on interview turn → 502", async () => {
     const { patient, token } = await buildPatientUser("U");
     const session = await Session.create({ patient_id: patient._id });
 
-    const aiError = new Error("Flask returned 500");
-    aiError.response = { status: 500, data: { error: "Internal server error" } };
-    axios.post.mockRejectedValueOnce(aiError);
-    // callAI retries once on network errors but not HTTP errors — this is an HTTP error
-    // so it should propagate immediately. The retry in callAI only fires when err.response is absent.
-    // Here err.response IS set, so no retry — but we still need a second mockRejectedValue
-    // if callAI tries again. Let's check: callAI does:
-    //   catch (err) { if (err.response) throw err; ... retry ... }
-    // So it throws immediately. processTurn catches it and returns 502.
+    // runInterviewTurn wraps OpenAI errors with .response so the controller returns 502
+    const apiError = new Error("OpenAI API error");
+    apiError.status = 500;
+    mockCreate.mockRejectedValueOnce(apiError);
 
     const res = await request(app)
       .post(`/api/sessions/${session._id}/turn`)
@@ -499,12 +512,12 @@ describe("Session end states", () => {
     const { patient, token } = await buildPatientUser("F");
     const session = await Session.create({ patient_id: patient._id, turn_count: 10 });
 
-    axios.post.mockResolvedValueOnce({
-      data: {
+    mockCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: JSON.stringify({
         status: "complete", message: "Thank you — generating your report.",
-        correctedPatientText: "No allergies",
-        questionType: "text", options: [],
-      },
+        correctedPatientText: "No allergies", questionType: "text", options: [],
+        sessionName: "", off_topic: false,
+      }) } }],
     });
     axios.post.mockRejectedValueOnce(Object.assign(new Error("AI down"), { response: { status: 500, data: {} } }));
 
@@ -526,12 +539,12 @@ describe("Session end states", () => {
     const { patient, token } = await buildPatientUser("T");
     const session = await Session.create({ patient_id: patient._id, turn_count: 10 });
 
-    axios.post.mockResolvedValueOnce({
-      data: {
+    mockCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: JSON.stringify({
         status: "complete", message: "Thank you — generating your report.",
-        correctedPatientText: "No allergies",
-        questionType: "text", options: [],
-      },
+        correctedPatientText: "No allergies", questionType: "text", options: [],
+        sessionName: "", off_topic: false,
+      }) } }],
     });
     axios.post.mockRejectedValueOnce(Object.assign(new Error("timeout of 180000ms exceeded"), { code: "ECONNABORTED" }));
     const callsBefore = axios.post.mock.calls.length;
@@ -541,7 +554,7 @@ describe("Session end states", () => {
       .set("Authorization", `Bearer ${token}`)
       .send({ patient_text: "no allergies" });
 
-    expect(axios.post.mock.calls.length - callsBefore).toBe(2); // the turn + one finalize, no retry
+    expect(axios.post.mock.calls.length - callsBefore).toBe(1); // only one finalize call, no retry
     expect(axios.post.mock.calls.at(-1)[2].timeout).toBe(180_000);
     expect(res.status).toBe(500);
     expect(res.body.session_status).toBe("failed");
@@ -566,35 +579,43 @@ describe("Session end states", () => {
 });
 
 describe("Session name from the first turn", () => {
-  test("turn 1 requests and stores the name; later turns do not request it", async () => {
+  test("turn 1 injects session-name note; later turns do not", async () => {
     const { patient, token } = await buildPatientUser("N");
     const session = await Session.create({ patient_id: patient._id });
-    const turnReply = (sessionName) => ({
-      data: {
-        status: "continue", message: "Where is the pain?", correctedPatientText: "My back hurts.", questionType: "text", options: [], sessionName,
-      },
+
+    const oaiReply = (sessionName) => ({
+      choices: [{ message: { content: JSON.stringify({
+        status: "continue", message: "Where is the pain?", correctedPatientText: "My back hurts.",
+        questionType: "text", options: [], sessionName, off_topic: false,
+      }) } }],
     });
 
-    axios.post.mockClear();
-    axios.post.mockResolvedValueOnce(turnReply("Lower Back Pain"));
+    mockCreate.mockResolvedValueOnce(oaiReply("Lower Back Pain"));
     await request(app).post(`/api/sessions/${session._id}/turn`)
       .set("Authorization", `Bearer ${token}`).send({ patient_text: "my back hurts" });
 
-    expect(axios.post.mock.calls[0][1].request_session_name).toBe(true);
+    // Turn 1: session name note should be injected into the messages
+    const turn1Messages = mockCreate.mock.calls[0][0].messages;
+    expect(turn1Messages.some(m => m.role === "system" && m.content.includes("session name"))).toBe(true);
     expect((await Session.findById(session._id)).session_name).toBe("Lower Back Pain");
 
-    axios.post.mockResolvedValueOnce(turnReply(""));
+    mockCreate.mockResolvedValueOnce(oaiReply(""));
     await request(app).post(`/api/sessions/${session._id}/turn`)
       .set("Authorization", `Bearer ${token}`).send({ patient_text: "lower back" });
 
-    expect(axios.post.mock.calls[1][1].request_session_name).toBe(false);
+    // Turn 2: session already named — name note should NOT be in messages
+    const turn2Messages = mockCreate.mock.calls[1][0].messages;
+    expect(turn2Messages.some(m => m.role === "system" && m.content.includes("session name"))).toBe(false);
     expect((await Session.findById(session._id)).session_name).toBe("Lower Back Pain");
   });
 });
 
 describe("Voice message URL validation", () => {
   const turnReply = {
-    data: { status: "continue", message: "Next?", correctedPatientText: "Back pain.", questionType: "text", options: [], sessionName: "" },
+    choices: [{ message: { content: JSON.stringify({
+      status: "continue", message: "Next?", correctedPatientText: "Back pain.",
+      questionType: "text", options: [], sessionName: "", off_topic: false,
+    }) } }],
   };
 
   test("links that aren't this session's own recordings → 400, turn not forwarded", async () => {
@@ -614,13 +635,14 @@ describe("Voice message URL validation", () => {
       expect(res.status).toBe(400);
     }
     expect(axios.post).not.toHaveBeenCalled();
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 
   test("the signed link /transcribe returned is accepted and stored as a reference", async () => {
     const { patient, token } = await buildPatientUser("V2");
     const session = await Session.create({ patient_id: patient._id });
     const key = `sessions/${session._id}/voice/abc.m4a`;
-    axios.post.mockResolvedValueOnce(turnReply);
+    mockCreate.mockResolvedValueOnce(turnReply);
 
     const res = await request(app).post(`/api/sessions/${session._id}/turn`)
       .set("Authorization", `Bearer ${token}`)
@@ -637,8 +659,11 @@ describe("Voice message URL validation", () => {
 test("patient_raw stores the text the patient sent, not the AI service's copy", async () => {
   const { patient, token } = await buildPatientUser("R");
   const session = await Session.create({ patient_id: patient._id });
-  axios.post.mockResolvedValueOnce({
-    data: { status: "continue", message: "Since when?", correctedPatientText: "My head hurts a lot.", questionType: "text", options: [], sessionName: "" },
+  mockCreate.mockResolvedValueOnce({
+    choices: [{ message: { content: JSON.stringify({
+      status: "continue", message: "Since when?", correctedPatientText: "My head hurts a lot.",
+      questionType: "text", options: [], sessionName: "", off_topic: false,
+    }) } }],
   });
 
   await request(app).post(`/api/sessions/${session._id}/turn`)
@@ -653,25 +678,26 @@ test("patient_raw stores the text the patient sent, not the AI service's copy", 
 // Adaptive checkpoint — differential diagnosis interview phases
 // =============================================================================
 
+// OpenAI-format mock replies for interview turns and checkpoints
 const TURN_REPLY = (n) => ({
-  data: {
+  choices: [{ message: { content: JSON.stringify({
     status: "continue", message: `Question ${n}`, correctedPatientText: `Answer ${n}`,
-    questionType: "text", options: [], sessionName: "",
-  },
+    questionType: "text", options: [], sessionName: "", off_topic: false,
+  }) } }],
 });
 
 const CHECKPOINT_REPLY = {
-  data: {
+  choices: [{ message: { content: JSON.stringify({
     diseases: [
-      { name: "Migraine",        icdCode: "G43.9", confidence: 0.87 },
+      { name: "Migraine",         icdCode: "G43.9", confidence: 0.87 },
       { name: "Tension headache", icdCode: "G44.2", confidence: 0.71 },
     ],
-  },
+  }) } }],
 };
 
 async function advanceSession(sessionId, token, turns) {
   for (let i = 0; i < turns; i++) {
-    axios.post.mockResolvedValueOnce(TURN_REPLY(i + 1));
+    mockCreate.mockResolvedValueOnce(TURN_REPLY(i + 1));
     await request(app).post(`/api/sessions/${sessionId}/turn`)
       .set("Authorization", `Bearer ${token}`).send({ patient_text: `Answer ${i + 1}` });
   }
@@ -684,14 +710,18 @@ describe("Adaptive checkpoint — interview phases", () => {
     const session = await Session.create({ patient_id: patient._id });
 
     for (let i = 0; i < 5; i++) {
-      axios.post.mockResolvedValueOnce(TURN_REPLY(i + 1));
+      mockCreate.mockResolvedValueOnce(TURN_REPLY(i + 1));
       await request(app).post(`/api/sessions/${session._id}/turn`)
         .set("Authorization", `Bearer ${token}`).send({ patient_text: `answer ${i + 1}` });
     }
 
-    // All 5 calls should be to /interview/turn only — no checkpoint
-    const checkpointCalls = axios.post.mock.calls.filter(c => c[0].includes("/interview/checkpoint"));
-    expect(checkpointCalls).toHaveLength(0);
+    // 5 turns → exactly 5 OpenAI calls, none of them a checkpoint
+    expect(mockCreate.mock.calls).toHaveLength(5);
+    // No checkpoint system prompt should appear in any call's messages
+    const hasCheckpoint = mockCreate.mock.calls.some(([{ messages }]) =>
+      messages[0]?.content?.includes("clinical diagnostic AI")
+    );
+    expect(hasCheckpoint).toBe(false);
 
     const updated = await Session.findById(session._id);
     expect(updated.interview_diseases).toHaveLength(0);
@@ -704,23 +734,27 @@ describe("Adaptive checkpoint — interview phases", () => {
     // 5 normal turns
     await advanceSession(session._id, token, 5);
 
-    // Turn 6: interview turn reply + checkpoint reply
-    axios.post.mockResolvedValueOnce(TURN_REPLY(6));
-    axios.post.mockResolvedValueOnce(CHECKPOINT_REPLY);
+    // Turn 6: interview turn call + checkpoint call
+    mockCreate.mockResolvedValueOnce(TURN_REPLY(6));
+    mockCreate.mockResolvedValueOnce(CHECKPOINT_REPLY);
 
     await request(app).post(`/api/sessions/${session._id}/turn`)
       .set("Authorization", `Bearer ${token}`).send({ patient_text: "answer 6" });
 
-    const checkpointCalls = axios.post.mock.calls.filter(c => c[0].includes("/interview/checkpoint"));
-    expect(checkpointCalls).toHaveLength(1);
-    expect(checkpointCalls[0][1].history).toHaveLength(12); // 6 turns × 2 messages each
+    // 5 prior turns + 1 turn call + 1 checkpoint call = 7 total OpenAI calls
+    expect(mockCreate.mock.calls).toHaveLength(7);
+    // The 7th call (index 6) must be the checkpoint — its first message is CHECKPOINT_PROMPT
+    const checkpointMessages = mockCreate.mock.calls[6][0].messages;
+    expect(checkpointMessages[0].content).toMatch(/clinical diagnostic AI/);
+    // Checkpoint receives the full conversation history (6 turns × 2 messages = 12)
+    expect(checkpointMessages.slice(1)).toHaveLength(12);
 
     const updated = await Session.findById(session._id);
     expect(updated.interview_diseases).toHaveLength(2);
     expect(updated.interview_diseases[0].name).toBe("Migraine");
   });
 
-  test("differential_diseases passed to Flask after the turn-6 checkpoint", async () => {
+  test("differential_diseases injected as system prompt after turn-6 checkpoint", async () => {
     const { patient, token } = await buildPatientUser("CP3");
     const diseases = [{ name: "Migraine", icdCode: "G43.9", confidence: 0.87 }];
     const session  = await Session.create({
@@ -733,14 +767,17 @@ describe("Adaptive checkpoint — interview phases", () => {
       })),
     });
 
-    axios.post.mockResolvedValueOnce(TURN_REPLY(7));
+    mockCreate.mockResolvedValueOnce(TURN_REPLY(7));
 
     await request(app).post(`/api/sessions/${session._id}/turn`)
       .set("Authorization", `Bearer ${token}`).send({ patient_text: "answer 7" });
 
-    const turnCall = axios.post.mock.calls.find(c => c[0].includes("/interview/turn"));
-    expect(turnCall[1].differential_diseases).toHaveLength(1);
-    expect(turnCall[1].differential_diseases[0]).toMatchObject({ name: "Migraine", icdCode: "G43.9", confidence: 0.87 });
+    // The turn call's messages should contain the differential system prompt
+    const turnMessages = mockCreate.mock.calls[0][0].messages;
+    const hasDiffPrompt = turnMessages.some(m =>
+      m.role === "system" && m.content.includes("Migraine")
+    );
+    expect(hasDiffPrompt).toBe(true);
   });
 
   test("checkpoint NOT called on turns 7–9 (only at 6 and 10)", async () => {
@@ -756,13 +793,17 @@ describe("Adaptive checkpoint — interview phases", () => {
     });
 
     for (let i = 7; i <= 9; i++) {
-      axios.post.mockResolvedValueOnce(TURN_REPLY(i));
+      mockCreate.mockResolvedValueOnce(TURN_REPLY(i));
       await request(app).post(`/api/sessions/${session._id}/turn`)
         .set("Authorization", `Bearer ${token}`).send({ patient_text: `answer ${i}` });
     }
 
-    const checkpointCalls = axios.post.mock.calls.filter(c => c[0].includes("/interview/checkpoint"));
-    expect(checkpointCalls).toHaveLength(0);
+    // 3 turn calls, none checkpoints
+    expect(mockCreate.mock.calls).toHaveLength(3);
+    const hasCheckpoint = mockCreate.mock.calls.some(([{ messages }]) =>
+      messages[0]?.content?.includes("clinical diagnostic AI")
+    );
+    expect(hasCheckpoint).toBe(false);
   });
 
   test("checkpoint called again after turn 10, diseases updated", async () => {
@@ -777,23 +818,25 @@ describe("Adaptive checkpoint — interview phases", () => {
       })),
     });
 
-    const updatedCheckpoint = {
-      data: {
+    const updatedCheckpointReply = {
+      choices: [{ message: { content: JSON.stringify({
         diseases: [
-          { name: "Migraine",        icdCode: "G43.9", confidence: 0.92 },
+          { name: "Migraine",         icdCode: "G43.9", confidence: 0.92 },
           { name: "Cluster headache", icdCode: "G44.0", confidence: 0.65 },
         ],
-      },
+      }) } }],
     };
 
-    axios.post.mockResolvedValueOnce(TURN_REPLY(10));
-    axios.post.mockResolvedValueOnce(updatedCheckpoint);
+    mockCreate.mockResolvedValueOnce(TURN_REPLY(10));
+    mockCreate.mockResolvedValueOnce(updatedCheckpointReply);
 
     await request(app).post(`/api/sessions/${session._id}/turn`)
       .set("Authorization", `Bearer ${token}`).send({ patient_text: "answer 10" });
 
-    const checkpointCalls = axios.post.mock.calls.filter(c => c[0].includes("/interview/checkpoint"));
-    expect(checkpointCalls).toHaveLength(1);
+    // Turn call + checkpoint call = 2 OpenAI calls
+    expect(mockCreate.mock.calls).toHaveLength(2);
+    // Second call is the checkpoint
+    expect(mockCreate.mock.calls[1][0].messages[0].content).toMatch(/clinical diagnostic AI/);
 
     const updated = await Session.findById(session._id);
     expect(updated.interview_diseases).toHaveLength(2);
@@ -809,11 +852,11 @@ describe("Adaptive checkpoint — interview phases", () => {
       turn_count: 10,
     });
 
-    axios.post.mockResolvedValueOnce({
-      data: {
+    mockCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: JSON.stringify({
         status: "complete", message: "Thank you.", correctedPatientText: "Done.",
-        questionType: "text", options: [], sessionName: "",
-      },
+        questionType: "text", options: [], sessionName: "", off_topic: false,
+      }) } }],
     });
     axios.post.mockResolvedValueOnce({
       data: {
@@ -826,23 +869,22 @@ describe("Adaptive checkpoint — interview phases", () => {
     await request(app).post(`/api/sessions/${session._id}/turn`)
       .set("Authorization", `Bearer ${token}`).send({ patient_text: "Done." });
 
+    // Finalize still uses axios (EC2) — verify interview_diseases were forwarded
     const finalizeCall = axios.post.mock.calls.find(c => c[0].includes("/pipeline/finalize"));
     expect(finalizeCall[1].interview_diseases).toHaveLength(1);
     expect(finalizeCall[1].interview_diseases[0]).toMatchObject({ name: "Migraine", icdCode: "G43.9", confidence: 0.87 });
   });
 
-  test("checkpoint error on turn 6 → turn still completes, checkpoint_error flag set on session", async () => {
+  test("checkpoint OpenAI error on turn 6 → turn still completes, checkpoint_error flag set on session", async () => {
     const { patient, token } = await buildPatientUser("CP7");
     const session = await Session.create({ patient_id: patient._id });
 
     await advanceSession(session._id, token, 5);
 
-    // Turn 6: interview turn succeeds, checkpoint call fails
-    axios.post.mockResolvedValueOnce(TURN_REPLY(6));
-    const checkpointError = Object.assign(new Error("Checkpoint LLM failed"), {
-      response: { status: 500, data: { error: "OpenAI error" } },
-    });
-    axios.post.mockRejectedValueOnce(checkpointError);
+    // Turn 6: interview turn succeeds, checkpoint OpenAI call fails
+    mockCreate.mockResolvedValueOnce(TURN_REPLY(6));
+    const checkpointError = new Error("OpenAI unavailable");
+    mockCreate.mockRejectedValueOnce(checkpointError);
 
     const res = await request(app).post(`/api/sessions/${session._id}/turn`)
       .set("Authorization", `Bearer ${token}`).send({ patient_text: "answer 6" });
@@ -854,5 +896,141 @@ describe("Adaptive checkpoint — interview phases", () => {
     // Error flag must be persisted so it's visible for debugging
     const updated = await Session.findById(session._id);
     expect(updated.checkpoint_error).toMatch(/^turn_6:/);
+  });
+});
+
+// =============================================================================
+// Edge cases introduced by the interview pipeline migration
+// =============================================================================
+describe("Interview pipeline migration edge cases", () => {
+  test("turn_number ≥ 15 returns hard complete without calling OpenAI; still runs finalize", async () => {
+    const { patient, token } = await buildPatientUser("MT1");
+    // turn_count=14 → turn_number=15 → triggers INTERVIEW_MAX_TURNS cap
+    const session = await Session.create({ patient_id: patient._id, turn_count: 14 });
+
+    // OpenAI should NOT be called — set up finalize (axios) only
+    axios.post.mockResolvedValueOnce({
+      data: {
+        ragQuery: "", diagnosticQuery: "", verifiedEntities: [], rankedDiseases: [],
+        retrievedSources: [], medicationInfo: {}, doctorReport: {}, patientSummary: {},
+        interpretedDiagnoses: [],
+      },
+    });
+
+    const res = await request(app)
+      .post(`/api/sessions/${session._id}/turn`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ patient_text: "last message" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe("complete");
+    expect(res.body.report_id).toBeDefined();
+    // runInterviewTurn short-circuits before the OpenAI call
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  test("OpenAI returns malformed JSON → interview falls back to continue message", async () => {
+    const { patient, token } = await buildPatientUser("MJ1");
+    const session = await Session.create({ patient_id: patient._id });
+
+    // Model returns non-JSON (e.g. partial output on token cap)
+    mockCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: "not valid json at all" } }],
+    });
+
+    const res = await request(app)
+      .post(`/api/sessions/${session._id}/turn`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ patient_text: "Hello" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe("continue");
+    expect(res.body.message).toMatch(/trouble processing/i);
+    // Turn was still recorded in the transcript
+    const updated = await Session.findById(session._id);
+    expect(updated.transcript).toHaveLength(1);
+  });
+
+  test("min-turn guard in processTurn blocks premature complete even if runInterviewTurn somehow returns it", async () => {
+    const { patient, token } = await buildPatientUser("MG1");
+    // Only 3 turns so far — far below the minimum of 10
+    const session = await Session.create({ patient_id: patient._id, turn_count: 3 });
+
+    // runInterviewTurn already enforces this, but processTurn has a belt-and-suspenders guard
+    mockCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: JSON.stringify({
+        status: "complete", message: "Done early.",
+        correctedPatientText: "text", questionType: "text", options: [],
+        sessionName: "", off_topic: false,
+      }) } }],
+    });
+
+    const res = await request(app)
+      .post(`/api/sessions/${session._id}/turn`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ patient_text: "text" });
+
+    expect(res.status).toBe(200);
+    // Guard must have overridden "complete" → "continue"
+    expect(res.body.status).toBe("continue");
+    // Session must NOT be completed or have a report
+    const updated = await Session.findById(session._id);
+    expect(updated.status).toBe("in_progress");
+  });
+
+  test("patient history runs concurrently with finalize; result stored in Report, NOT forwarded to EC2", async () => {
+    const { patient, token } = await buildPatientUser("PH1");
+    const session = await Session.create({ patient_id: patient._id, turn_count: 10 });
+
+    // Simulate a patient with one prior discharge summary
+    dischargeSvc.getPatientHistory.mockResolvedValueOnce([
+      { summary: "Previous visit: hypertension managed with lisinopril." },
+    ]);
+
+    // OpenAI call 1: interview turn → complete
+    mockCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: JSON.stringify({
+        status: "complete", message: "Thank you.",
+        correctedPatientText: "Done.", questionType: "text", options: [],
+        sessionName: "", off_topic: false,
+      }) } }],
+    });
+    // OpenAI call 2: patient history summary (runs concurrently with EC2 finalize)
+    mockCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: JSON.stringify({
+        summary: "Patient has a history of hypertension.",
+      }) } }],
+    });
+    // axios: EC2 finalize pipeline
+    axios.post.mockResolvedValueOnce({
+      data: {
+        ragQuery: "", diagnosticQuery: "", verifiedEntities: [], rankedDiseases: [],
+        retrievedSources: [], medicationInfo: {}, doctorReport: {}, patientSummary: {},
+        interpretedDiagnoses: [],
+      },
+    });
+
+    const res = await request(app)
+      .post(`/api/sessions/${session._id}/turn`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ patient_text: "Done." });
+
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe("complete");
+    expect(res.body.report_id).toBeDefined();
+
+    // EC2 finalize must NOT receive prior_discharge_summaries — Express handles it now
+    const finalizePayload = axios.post.mock.calls.find(c => c[0].includes("/pipeline/finalize"))[1];
+    expect(finalizePayload).not.toHaveProperty("prior_discharge_summaries");
+
+    // OpenAI was called exactly twice: interview turn + patient history
+    expect(mockCreate).toHaveBeenCalledTimes(2);
+    // The second call carries the patient history prompt
+    const historyMessages = mockCreate.mock.calls[1][0].messages;
+    expect(historyMessages[0].content).toMatch(/discharge summaries/i);
+
+    // Report stores the Express-generated patient history summary
+    const report = await Report.findById(res.body.report_id);
+    expect(report.patient_history_summary).toBe("Patient has a history of hypertension.");
   });
 });
