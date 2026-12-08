@@ -25,11 +25,16 @@ jest.mock("axios", () => ({
 
 jest.mock("openai", () => ({ OpenAI: jest.fn() }));
 
+jest.mock("../services/dischargeSummaryService", () => ({
+  getPatientHistory: jest.fn().mockResolvedValue([]),
+}));
+
 const request  = require("supertest");
 const jwt      = require("jsonwebtoken");
 const mongoose = require("mongoose");
 const axios    = require("axios");
 const { OpenAI } = require("openai");
+const dischargeSvc = require("../services/dischargeSummaryService");
 
 const app = require("../app");
 const { connect, closeDatabase, clearDatabase } = require("./mongoTestHelper");
@@ -98,6 +103,7 @@ beforeEach(async () => {
   axios.post.mockReset();
   mockCreate = jest.fn();
   OpenAI.mockImplementation(() => ({ chat: { completions: { create: mockCreate } } }));
+  dischargeSvc.getPatientHistory.mockResolvedValue([]);
 });
 
 // =============================================================================
@@ -466,6 +472,8 @@ describe("POST /api/sessions/:id/turn — processTurn", () => {
       profile_allergies:   expect.any(Array),
       profile_conditions:  expect.any(Array),
     }));
+    // prior_discharge_summaries is handled by Express now — must NOT reach EC2
+    expect(axios.post.mock.calls.at(-1)[1]).not.toHaveProperty("prior_discharge_summaries");
 
     // Session marked completed (session_name not set here — turn_count=10 means request_session_name=false)
     const updatedSession = await Session.findById(session._id);
@@ -968,5 +976,61 @@ describe("Interview pipeline migration edge cases", () => {
     // Session must NOT be completed or have a report
     const updated = await Session.findById(session._id);
     expect(updated.status).toBe("in_progress");
+  });
+
+  test("patient history runs concurrently with finalize; result stored in Report, NOT forwarded to EC2", async () => {
+    const { patient, token } = await buildPatientUser("PH1");
+    const session = await Session.create({ patient_id: patient._id, turn_count: 10 });
+
+    // Simulate a patient with one prior discharge summary
+    dischargeSvc.getPatientHistory.mockResolvedValueOnce([
+      { summary: "Previous visit: hypertension managed with lisinopril." },
+    ]);
+
+    // OpenAI call 1: interview turn → complete
+    mockCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: JSON.stringify({
+        status: "complete", message: "Thank you.",
+        correctedPatientText: "Done.", questionType: "text", options: [],
+        sessionName: "", off_topic: false,
+      }) } }],
+    });
+    // OpenAI call 2: patient history summary (runs concurrently with EC2 finalize)
+    mockCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: JSON.stringify({
+        summary: "Patient has a history of hypertension.",
+      }) } }],
+    });
+    // axios: EC2 finalize pipeline
+    axios.post.mockResolvedValueOnce({
+      data: {
+        ragQuery: "", diagnosticQuery: "", verifiedEntities: [], rankedDiseases: [],
+        retrievedSources: [], medicationInfo: {}, doctorReport: {}, patientSummary: {},
+        interpretedDiagnoses: [],
+      },
+    });
+
+    const res = await request(app)
+      .post(`/api/sessions/${session._id}/turn`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ patient_text: "Done." });
+
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe("complete");
+    expect(res.body.report_id).toBeDefined();
+
+    // EC2 finalize must NOT receive prior_discharge_summaries — Express handles it now
+    const finalizePayload = axios.post.mock.calls.find(c => c[0].includes("/pipeline/finalize"))[1];
+    expect(finalizePayload).not.toHaveProperty("prior_discharge_summaries");
+
+    // OpenAI was called exactly twice: interview turn + patient history
+    expect(mockCreate).toHaveBeenCalledTimes(2);
+    // The second call carries the patient history prompt
+    const historyMessages = mockCreate.mock.calls[1][0].messages;
+    expect(historyMessages[0].content).toMatch(/discharge summaries/i);
+
+    // Report stores the Express-generated patient history summary
+    const report = await Report.findById(res.body.report_id);
+    expect(report.patient_history_summary).toBe("Patient has a history of hypertension.");
   });
 });

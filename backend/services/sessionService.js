@@ -9,6 +9,7 @@ const Patient          = require("../models/Patient");
 const { SPECIALTIES }  = require("../constants/specialties");
 const { OpenAI, toFile } = require("openai");
 const { runInterviewTurn, runCheckpoint } = require("./interviewService");
+const { generatePatientHistorySummary } = require("./patientHistoryService");
 
 const ABANDONED_AFTER_HOURS = 48;
 
@@ -203,20 +204,23 @@ async function processTurn(sessionId, body, user) {
     let result;
     let report;
     try {
-      const finalizeResp = await callAI(
-        `${process.env.AI_SERVICE_URL}/pipeline/finalize`,
-        // specialties: the AI must choose the referral specialty from this list
-        {
-          full_transcript_text:      fullTranscript,
-          profile_medications:       profile.medications,
-          profile_allergies:         profile.allergies,
-          profile_conditions:        profile.conditions,
-          specialties:               SPECIALTIES,
-          interview_diseases:        session.interview_diseases,
-          prior_discharge_summaries,
-        },
-        180_000   // first report after a Kaggle restart has taken ~120 s (model warm-up)
-      );
+      // Run EC2 finalize and patient history summary concurrently — they are fully independent.
+      // prior_discharge_summaries is handled here in Express; EC2 no longer receives it.
+      const [finalizeResp, patientHistorySummary] = await Promise.all([
+        callAI(
+          `${process.env.AI_SERVICE_URL}/pipeline/finalize`,
+          {
+            full_transcript_text:  fullTranscript,
+            profile_medications:   profile.medications,
+            profile_allergies:     profile.allergies,
+            profile_conditions:    profile.conditions,
+            specialties:           SPECIALTIES,
+            interview_diseases:    session.interview_diseases,
+          },
+          180_000   // first report after a Kaggle restart has taken ~120 s (model warm-up)
+        ),
+        generatePatientHistorySummary(prior_discharge_summaries),
+      ]);
       result = finalizeResp.data;
 
       report = await Report.create({
@@ -233,7 +237,7 @@ async function processTurn(sessionId, body, user) {
         patient_summary:        result.patientSummary       || {},
         interpreted_diagnoses:  result.interpretedDiagnoses || [],
         emergency_warning:      result.emergencyWarning      || {},
-        patient_history_summary: result.patientHistorySummary || "",
+        patient_history_summary: patientHistorySummary       || "",
       });
     } catch (err) {
       // Interview finished but no report could be produced — keep the final turn and end the session.
