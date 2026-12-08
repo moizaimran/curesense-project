@@ -45,6 +45,7 @@
     "@types/react": "~19.2.2",
     "jest": "^29.7.0",
     "jest-expo": "~57.0.4",
+    "jest-junit": "^17.0.0",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -70,9 +71,11 @@
       "constants/**/*.{ts,tsx}",
       "!**/*.d.ts"
     ],
+    "reporters": ["default", ["jest-junit", { "outputDirectory": ".", "outputName": "junit.xml", "classNameTemplate": "{classname}", "titleTemplate": "{title}" }]],
     "coverageReporters": [
       "text-summary",
-      "json-summary"
+      "json-summary",
+      "html"
     ],
     "coverageThreshold": {
       "global": {

@@ -15,6 +15,7 @@ concurrency:
 permissions:
   contents: read
   pull-requests: read
+  checks: write        # required by dorny/test-reporter to publish test results
 
 jobs:
   changes:
@@ -77,6 +78,21 @@ jobs:
       - name: Coverage summary
         if: always()
         run: node ../.github/scripts/coverage-summary.js "Backend"
+      - name: Upload HTML coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage-${{ github.run_number }}
+          path: backend/coverage
+          retention-days: 14
+      - name: Publish test results
+        if: always()
+        uses: dorny/test-reporter@v1
+        with:
+          name: Backend — test results
+          path: backend/junit.xml
+          reporter: jest-junit
+          fail-on-error: false
 
   web:
     name: Web — lint, unit tests and build
@@ -212,6 +228,21 @@ jobs:
       - name: Coverage summary
         if: always()
         run: node ../.github/scripts/coverage-summary.js "Mobile"
+      - name: Upload HTML coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-coverage-${{ github.run_number }}
+          path: mobile/coverage
+          retention-days: 14
+      - name: Publish test results
+        if: always()
+        uses: dorny/test-reporter@v1
+        with:
+          name: Mobile — test results
+          path: mobile/junit.xml
+          reporter: jest-junit
+          fail-on-error: false
 
   security:
     name: Security audit (report only)
