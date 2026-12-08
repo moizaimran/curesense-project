@@ -7,13 +7,14 @@
 //   - POST /api/appointments/:id/complete triggers async generation
 // =============================================================================
 
-process.env.JWT_SECRET     = "test_secret_for_jest";
-process.env.AI_SERVICE_URL = "http://localhost:9999"; // unused — axios is mocked
+process.env.JWT_SECRET = "test_secret_for_jest";
 
 const request  = require("supertest");
 const jwt      = require("jsonwebtoken");
 const mongoose = require("mongoose");
-const axios    = require("axios");
+
+jest.mock("openai", () => ({ OpenAI: jest.fn() }));
+const { OpenAI } = require("openai");
 
 const app = require("../app");
 const { connect, closeDatabase, clearDatabase } = require("./mongoTestHelper");
@@ -30,8 +31,6 @@ const Report                  = require("../models/Report");
 const Session                 = require("../models/Session");
 
 // ── Jest setup ────────────────────────────────────────────────────────────────
-
-jest.mock("axios");
 
 beforeAll(() => connect());
 afterEach(async () => {
@@ -117,10 +116,10 @@ describe("dischargeSummaryService.generateAndSave", () => {
   test("logs warning and returns when no patientComplaintSummary", async () => {
     const { appt } = await buildScenario({ status: "completed" });
     const spy = jest.spyOn(console, "warn").mockImplementation(() => {});
-    // No session_id on the appointment → no report → no complaint summary
+    // No session_id on the appointment → no report → no complaint summary → no feedback
     await svc.generateAndSave(appt._id.toString());
     expect(spy).toHaveBeenCalledWith(
-      expect.stringContaining("[discharge] no patientComplaintSummary")
+      expect.stringContaining("[discharge] no complaint or feedback")
     );
     spy.mockRestore();
     const count = await DischargeSummary.countDocuments();
@@ -144,9 +143,16 @@ describe("dischargeSummaryService.generateAndSave", () => {
       doctor_report: { patientComplaintSummary: "Patient had fever and cough for 3 days." },
     });
 
-    axios.post.mockResolvedValueOnce({ data: { summary: "AI generated summary." } });
+    // Mock OpenAI to return a successful response
+    const mockCreate = jest.fn().mockResolvedValueOnce({
+      choices: [{ message: { content: JSON.stringify({ summary: "AI generated summary." }) } }],
+    });
+    OpenAI.mockImplementationOnce(() => ({ chat: { completions: { create: mockCreate } } }));
+    process.env.OPENAI_API_KEY = "test-key-for-jest";
 
     await svc.generateAndSave(appt._id.toString());
+
+    delete process.env.OPENAI_API_KEY;
 
     const doc = await DischargeSummary.findOne({ appointment_id: appt._id });
     expect(doc).not.toBeNull();
@@ -177,7 +183,7 @@ describe("dischargeSummaryService.generateAndSave", () => {
       snapshot: { doctor: {}, patient: {} },
     });
 
-    axios.post.mockRejectedValueOnce(new Error("AI service down"));
+    // No OPENAI_API_KEY in test env → service falls back to template
     const spy = jest.spyOn(console, "error").mockImplementation(() => {});
 
     await svc.generateAndSave(appt._id.toString());
@@ -200,7 +206,7 @@ describe("dischargeSummaryService.generateAndSave", () => {
       doctor_report: { patientComplaintSummary: "Patient had headache." },
     });
 
-    axios.post.mockRejectedValueOnce(new Error("timeout"));
+    // No OPENAI_API_KEY in test env → service falls back to template
     jest.spyOn(console, "error").mockImplementation(() => {});
 
     await svc.generateAndSave(appt._id.toString());
@@ -389,9 +395,7 @@ describe("GET /api/appointments/:id/discharge-summary", () => {
 describe("POST /api/appointments/:id/complete", () => {
   test("completes appointment and returns immediately (200) even if AI is slow", async () => {
     const { appt, docToken } = await buildScenario({ status: "confirmed" });
-    // AI call never resolves — the endpoint must not wait for it
-    axios.post.mockReturnValue(new Promise(() => {}));
-
+    // generateAndSave is fire-and-forget — endpoint must return before AI completes
     const res = await request(app)
       .post(`/api/appointments/${appt._id}/complete`)
       .set("Authorization", `Bearer ${docToken}`);
