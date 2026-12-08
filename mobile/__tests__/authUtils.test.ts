@@ -48,7 +48,7 @@ describe("signInWithPassword", () => {
     mockFetch(200, { user: { role: "doctor", patient_id: null }, token: "t" });
     const result = await signInWithPassword("dr@t.com", "pass");
     expect(result.ok).toBe(false);
-    if (!result.ok) {
+    if (!result.ok && !result.unverified) {
       expect(result.error).toMatch(/patients/i);
     }
     expect(mockSignOut).toHaveBeenCalledTimes(1);
@@ -70,7 +70,7 @@ describe("signInWithPassword", () => {
     global.fetch = jest.fn().mockRejectedValue(new Error("Network error")) as any;
     const result = await signInWithPassword("p@t.com", "pass");
     expect(result).toMatchObject({ ok: false });
-    if (!result.ok) {
+    if (!result.ok && !result.unverified) {
       expect(result.error).toMatch(/connect/i);
     }
   });

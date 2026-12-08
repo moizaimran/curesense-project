@@ -6,7 +6,7 @@
 // discharge summary lazy-fetch, filtering by doctor, edge cases.
 // =============================================================================
 
-import { describe, test, expect, vi, beforeEach } from "vitest";
+import { test, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import HistoryModal from "../components/CaseDiagnosis/HistoryModal";
 
