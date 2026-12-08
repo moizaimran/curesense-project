@@ -578,6 +578,11 @@ export default function CaseDiagnosis() {
 
     const canPrescribe = ["confirmed", "completed"].includes(appt.status);
 
+    // Complete requires both feedback and a prescription decision (with medicines OR no-prescription checked)
+    const prescriptionDone = !!prescription;
+    const feedbackDone     = !!appt.feedback;
+    const canComplete      = canQuery && prescriptionDone && feedbackDone;
+
     const hasPrimaryActions = canPrescribe || canQuery || appt.queries?.length > 0;
 
     const renderPrimaryActions = (compact) => {
@@ -636,14 +641,32 @@ export default function CaseDiagnosis() {
                 )}
 
                 {canQuery && (
-                    <button
-                        type="button"
-                        onClick={handleComplete}
-                        className={`flex items-center gap-2 ${size} rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-semibold transition`}
-                    >
-                        <CheckCircle2 size={16} />
-                        {label("Mark Complete", "Complete")}
-                    </button>
+                    <div className="relative group">
+                        <button
+                            type="button"
+                            onClick={canComplete ? handleComplete : undefined}
+                            disabled={!canComplete}
+                            aria-disabled={!canComplete}
+                            className={`flex items-center gap-2 ${size} rounded-xl text-white text-sm font-semibold transition ${
+                                canComplete
+                                    ? "bg-green-600 hover:bg-green-700"
+                                    : "bg-slate-300 cursor-not-allowed opacity-70"
+                            }`}
+                        >
+                            <CheckCircle2 size={16} />
+                            {label("Mark Complete", "Complete")}
+                        </button>
+                        {!canComplete && (
+                            <div className="pointer-events-none absolute bottom-full mb-2 left-1/2 -translate-x-1/2 w-56 bg-slate-800 text-white text-xs rounded-lg px-3 py-2 opacity-0 group-hover:opacity-100 transition text-center z-20">
+                                {!feedbackDone && !prescriptionDone
+                                    ? "Add feedback and a prescription first"
+                                    : !feedbackDone
+                                    ? "Add feedback before completing"
+                                    : "Write (or waive) a prescription first"}
+                                <span className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-800" />
+                            </div>
+                        )}
+                    </div>
                 )}
             </>
         );
@@ -738,8 +761,19 @@ export default function CaseDiagnosis() {
                     </div>
 
                     {hasPrimaryActions && (
-                        <div ref={setActionsEl} className="cs-case-actions flex flex-wrap items-center gap-2.5 lg:justify-end">
-                            {renderPrimaryActions(false)}
+                        <div ref={setActionsEl} className="cs-case-actions flex flex-col items-end gap-2">
+                            <div className="flex flex-wrap items-center gap-2.5 lg:justify-end">
+                                {renderPrimaryActions(false)}
+                            </div>
+                            {canQuery && !canComplete && (
+                                <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5 max-w-xs text-right">
+                                    {!feedbackDone && !prescriptionDone
+                                        ? "Add feedback and a prescription (or mark no prescription) to unlock Complete."
+                                        : !feedbackDone
+                                        ? "Add feedback to unlock Complete."
+                                        : "Write a prescription (or mark no prescription) to unlock Complete."}
+                                </p>
+                            )}
                         </div>
                     )}
 

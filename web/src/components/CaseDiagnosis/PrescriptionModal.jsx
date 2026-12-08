@@ -28,6 +28,7 @@ function today() {
 // Write a prescription, or a new version of the current one. Saving never edits
 // an issued prescription in place — the backend keeps the previous version.
 export default function PrescriptionModal({ appointmentId, current, token, onClose, onSaved }) {
+    const [noPrescription, setNoPrescription] = useState(current?.no_prescription || false);
     const [diagnosis, setDiagnosis] = useState(current?.diagnosis || "");
     const [items, setItems]         = useState(current?.items?.length ? current.items.map((i) => ({ ...emptyItem(), ...i })) : [emptyItem()]);
     const [advice, setAdvice]       = useState(current?.advice || "");
@@ -47,6 +48,24 @@ export default function PrescriptionModal({ appointmentId, current, token, onClo
 
     async function handleSubmit(e) {
         e.preventDefault();
+        if (noPrescription) {
+            setSaving(true);
+            try {
+                const res = await api.post(`/api/appointments/${appointmentId}/prescription`, {
+                    no_prescription: true,
+                    diagnosis: diagnosis.trim(),
+                    advice: advice.trim(),
+                }, token);
+                toast.success("Saved — no prescription for this case");
+                onSaved?.(res.prescription);
+                onClose();
+            } catch (err) {
+                toast.error(err.message || "Could not save");
+            } finally {
+                setSaving(false);
+            }
+            return;
+        }
         const filled = items.filter((i) => i.medicine.trim());
         if (!filled.length) return toast.error("Add at least one medicine");
         setSaving(true);
@@ -91,12 +110,28 @@ export default function PrescriptionModal({ appointmentId, current, token, onClo
                 </div>
 
                 <form onSubmit={handleSubmit} className="p-6 space-y-6">
+
+                    {/* No-prescription toggle */}
+                    <label className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer select-none hover:bg-slate-100 transition">
+                        <input
+                            type="checkbox"
+                            checked={noPrescription}
+                            onChange={(e) => setNoPrescription(e.target.checked)}
+                            className="w-4 h-4 accent-blue-600 cursor-pointer"
+                        />
+                        <span className="text-sm font-semibold text-slate-700">No prescription for this case</span>
+                        {noPrescription && (
+                            <span className="ml-auto text-xs text-slate-500">You can still add a diagnosis note and advice below.</span>
+                        )}
+                    </label>
+
                     <div>
                         <label className={label} htmlFor="rx-diagnosis">Diagnosis</label>
                         <input id="rx-diagnosis" value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} maxLength={300}
                             placeholder="e.g. Lumbar muscle strain" className={input} />
                     </div>
 
+                    {!noPrescription && (
                     <div>
                         <div className="flex items-center justify-between mb-2">
                             <h3 className="text-sm font-bold text-slate-800">Medicines</h3>
@@ -174,6 +209,7 @@ export default function PrescriptionModal({ appointmentId, current, token, onClo
                             </button>
                         )}
                     </div>
+                    )}
 
                     <div>
                         <label className={label} htmlFor="rx-advice">Advice</label>
@@ -181,7 +217,7 @@ export default function PrescriptionModal({ appointmentId, current, token, onClo
                             placeholder="Lifestyle advice, warnings, what to do if symptoms worsen…" className={`${input} resize-none`} />
                     </div>
 
-                    <div className="grid md:grid-cols-2 gap-6">
+                    {!noPrescription && <div className="grid md:grid-cols-2 gap-6">
                         <div>
                             <label className={label}>Tests advised</label>
                             <div className="flex gap-2">
@@ -208,7 +244,7 @@ export default function PrescriptionModal({ appointmentId, current, token, onClo
                             <label className={label} htmlFor="rx-followup">Follow-up date</label>
                             <input id="rx-followup" type="date" min={today()} value={followUp} onChange={(e) => setFollowUp(e.target.value)} className={input} />
                         </div>
-                    </div>
+                    </div>}
 
                     <div className="flex justify-end gap-3 pt-2 border-t border-slate-100">
                         <button type="button" onClick={onClose} className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-medium hover:bg-slate-50">
@@ -216,7 +252,13 @@ export default function PrescriptionModal({ appointmentId, current, token, onClo
                         </button>
                         <button type="submit" disabled={saving}
                             className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold transition">
-                            {saving ? "Saving…" : current ? `Issue version ${current.version + 1}` : "Issue prescription"}
+                            {saving
+                                ? "Saving…"
+                                : noPrescription
+                                ? "Confirm — no prescription"
+                                : current
+                                ? `Issue version ${current.version + 1}`
+                                : "Issue prescription"}
                         </button>
                     </div>
                 </form>

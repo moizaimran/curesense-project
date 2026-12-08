@@ -32,6 +32,18 @@ function text(value, field, max, { required = false } = {}) {
 }
 
 function cleanInput(body = {}) {
+  // Doctor confirmed no medication is needed for this case.
+  if (body.no_prescription === true) {
+    return {
+      no_prescription: true,
+      diagnosis: text(body.diagnosis || "", "Diagnosis", 300),
+      items:     [],
+      advice:    text(body.advice || "", "Advice", 2000),
+      tests:     [],
+      follow_up_date: null,
+    };
+  }
+
   if (!Array.isArray(body.items) || !body.items.length)
     throw new AppError("Add at least one medicine", 400);
   if (body.items.length > MAX_ITEMS)
@@ -179,7 +191,7 @@ async function issuePrescription(appointmentId, body, user) {
     throw err;
   }
 
-  notifyPatient(appointment, rx);
+  if (!rx.no_prescription) notifyPatient(appointment, rx);
   return rx;
 }
 

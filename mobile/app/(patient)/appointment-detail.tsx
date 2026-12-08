@@ -36,6 +36,7 @@ import {
 import { setActiveConversation } from "@/utils/pushNotifications";
 import { connectSocket, joinConversation } from "@/utils/socket";
 import { refreshUnreadReplies } from "@/utils/unreadReplies";
+import { markLocalSeen } from "@/utils/unseenCompleted";
 import * as Crypto from "expo-crypto";
 import PrescriptionCard from "@/components/PrescriptionCard";
 import { formatPKR, PAYMENT_STATUS_LABEL } from "@/utils/payment";
@@ -105,6 +106,18 @@ export default function AppointmentDetailScreen() {
         const asked = requestedTab === "chat" || requestedTab === "details" ? requestedTab : null;
         setTab(asked ?? (data.status === "confirmed" ? "chat" : "details"));
       }
+
+      // Clear the "new completed" badge for this appointment.
+      // markLocalSeen registers the ID in the store immediately so that
+      // fetchData re-runs (triggered when the patient navigates back) don't
+      // reset the count before the server PATCH resolves.
+      if (data.status === "completed" && !data.patient_seen_completed_at) {
+        markLocalSeen(String(data._id));
+        fetch(`${API_URL}/api/appointments/${appointment_id}/seen-completed`, {
+          method: "PATCH",
+          headers: { Authorization: `Bearer ${token}` },
+        }).catch(() => {});
+      }
     } catch (e: any) {
       setError(e.message ?? "Could not load appointment");
     } finally {
@@ -113,12 +126,18 @@ export default function AppointmentDetailScreen() {
   }
 
   // ── Discharge summary (completed appointments only) ──────────────────────────
+  // The summary is generated asynchronously on the backend (up to ~30s after
+  // the doctor marks complete). Poll up to 4 times × 8s until it arrives.
 
   useEffect(() => {
     if (!appt || appt.status !== "completed" || !appointment_id) return;
     let cancelled = false;
+    let attempts = 0;
+    const MAX_ATTEMPTS = 4;
 
-    async function fetchDischargeSummary() {
+    async function tryFetch() {
+      if (cancelled || attempts >= MAX_ATTEMPTS) return;
+      attempts++;
       try {
         const token = await Storage.getAuthToken();
         const res = await fetch(
@@ -127,13 +146,21 @@ export default function AppointmentDetailScreen() {
         );
         if (!res.ok || cancelled) return;
         const data = await res.json();
-        setDischargeSummary(data?.discharge_summary?.summary || null);
+        const text = data?.discharge_summary?.summary || null;
+        if (text) {
+          setDischargeSummary(text);
+          return; // got it — stop polling
+        }
+        // Not ready yet — retry after 8s
+        if (!cancelled && attempts < MAX_ATTEMPTS) {
+          setTimeout(tryFetch, 8_000);
+        }
       } catch {
         // Non-critical — silently skip if unavailable
       }
     }
 
-    fetchDischargeSummary();
+    tryFetch();
     return () => { cancelled = true; };
   }, [appt?.status, appointment_id]);
 

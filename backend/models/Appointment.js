@@ -324,6 +324,13 @@ const AppointmentSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+
+    // Set when the patient opens the appointment detail screen for a completed
+    // appointment. Used to drive the "new completed" badge on the Appointments tab.
+    patient_seen_completed_at: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: {

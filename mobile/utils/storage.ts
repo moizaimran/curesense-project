@@ -92,6 +92,7 @@ export async function signOut(): Promise<void> {
     const access = await getAuthToken();
     await require("@/utils/pushNotifications").unregisterPushNotifications(access);
     require("@/utils/unreadReplies").resetUnreadReplies();
+    require("@/utils/unseenCompleted").resetUnseenCompleted();
   } catch {
     // ignore — the session below is still revoked and cleared
   }

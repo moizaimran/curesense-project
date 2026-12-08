@@ -18,6 +18,7 @@ const {
   markTestUploadsRead,
   completeAppointment,
   cancelAppointment,
+  markCompletedSeen,
   getDischargeSummary,
 } = require("../controllers/appointmentController");
 const { submitReview, getAppointmentReviews } = require("../controllers/reviewController");
@@ -74,6 +75,7 @@ router.post("/:id/review",  protect, authorize("patient", "doctor"),          wr
 router.get("/:id/reviews",  protect, authorize("patient", "doctor", "admin"),               validateObjectId("id"), getAppointmentReviews);
 router.post("/:id/complete",           protect, authorize("doctor"),                              validateObjectId("id"), completeAppointment);
 router.post("/:id/cancel",             protect, authorize("patient"),                             validateObjectId("id"), cancelAppointment);
+router.patch("/:id/seen-completed",    protect, authorize("patient"),                             validateObjectId("id"), markCompletedSeen);
 router.get( "/:id/discharge-summary",  protect, authorize("doctor", "patient"),                   validateObjectId("id"), getDischargeSummary);
 
 module.exports = router;

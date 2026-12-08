@@ -6,20 +6,49 @@
 // and swallowed so callers can fire-and-forget safely.
 // =============================================================================
 
-const axios          = require("axios");
+const { OpenAI }     = require("openai");
 const DischargeSummary = require("../models/DischargeSummary");
 const Prescription   = require("../models/Prescription");
 const Report         = require("../models/Report");
 const Appointment    = require("../models/Appointment");
 const Session        = require("../models/Session");
 
-const AI_URL = process.env.AI_SERVICE_URL;
-const AI_KEY = process.env.AI_SERVICE_KEY;
+const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
-function _aiHeaders() {
-  const h = { "Content-Type": "application/json" };
-  if (AI_KEY) h["X-AI-Service-Key"] = AI_KEY;
-  return h;
+const DISCHARGE_SYSTEM_PROMPT =
+  "You receive information about a completed patient consultation and produce " +
+  "a short clinical discharge summary.\n\n" +
+  "Write 2–4 sentences covering:\n" +
+  "  1. Chief complaint / reason for visit (from patientComplaintSummary).\n" +
+  "  2. Treatment given: medications prescribed (from prescriptionItems) — " +
+  "     if none, state 'No medications prescribed.'\n" +
+  "  3. Any relevant doctor notes, recommendations or follow-up instructions " +
+  "     (from doctorFeedback) — omit this sentence if no feedback was provided.\n\n" +
+  "Rules:\n" +
+  "  - Clinical language suitable for a medical record.\n" +
+  "  - No diagnosis speculation — only report what is in the inputs.\n" +
+  "  - Do not repeat information unnecessarily.\n" +
+  "  - Return ONLY a JSON object: {\"summary\": \"<text>\"}";
+
+async function _generateViaOpenAI(payload) {
+  // Remap to camelCase to match the system prompt's field references
+  const input = {
+    sessionName:             payload.session_name || "Consultation",
+    patientComplaintSummary: payload.patient_complaint_summary || "",
+    prescriptionItems:       payload.prescription_items || [],
+    doctorFeedback:          payload.doctor_feedback || null,
+  };
+  const resp = await openai.chat.completions.create({
+    model: "gpt-4o-mini",
+    max_tokens: 400,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: DISCHARGE_SYSTEM_PROMPT },
+      { role: "user",   content: JSON.stringify(input) },
+    ],
+  });
+  const parsed = JSON.parse(resp.choices[0].message.content || "{}");
+  return parsed.summary || "";
 }
 
 // ── generateAndSave ───────────────────────────────────────────────────────────
@@ -56,14 +85,18 @@ async function generateAndSave(appointmentId) {
       sessionName      = session?.session_name || "";
     }
 
+    // Fall back to doctor feedback notes when there's no AI-interview complaint summary
     if (!complaintSummary) {
-      console.warn(
-        `[discharge] no patientComplaintSummary for appointment ${appointmentId} — skipping generation`
-      );
-      return;
+      if (appt.feedback?.notes) {
+        complaintSummary = appt.feedback.notes;
+        console.warn(`[discharge] no patientComplaintSummary for ${appointmentId} — using feedback notes as complaint`);
+      } else {
+        console.warn(`[discharge] no complaint or feedback for ${appointmentId} — skipping generation`);
+        return;
+      }
     }
 
-    // ── 3. Call AI service ────────────────────────────────────────────────────
+    // ── 3. Generate discharge summary via OpenAI ──────────────────────────────
     let summary = "";
     const payload = {
       session_name:              sessionName,
@@ -73,18 +106,11 @@ async function generateAndSave(appointmentId) {
     };
 
     try {
-      const resp = await axios.post(
-        `${AI_URL}/discharge/generate`,
-        payload,
-        { headers: _aiHeaders(), timeout: 30_000 }
-      );
-      summary = resp.data?.summary || "";
-    } catch (aiErr) {
-      // Build a minimal fallback summary without the LLM
-      console.error(
-        `[discharge] AI call failed for appointment ${appointmentId}:`,
-        aiErr.message
-      );
+      summary = await _generateViaOpenAI(payload);
+      console.log(`[discharge] OpenAI summary generated for ${appointmentId}`);
+    } catch (oaiErr) {
+      console.error(`[discharge] OpenAI call failed for ${appointmentId}: ${oaiErr.message}`);
+      // last-resort template
       summary = `Patient presented with: ${complaintSummary.slice(0, 300)}`;
       if (rx?.items?.length) {
         const drugs = rx.items.map((i) => i.medicine).filter(Boolean).join(", ");

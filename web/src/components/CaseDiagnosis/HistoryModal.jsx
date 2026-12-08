@@ -100,6 +100,7 @@ export default function HistoryModal({ patientId, patientName, doctorProfileId, 
                                 const ds   = discharges[appt._id];
                                 const complaint   = ds?.source_snapshot?.patient_complaint_summary || "";
                                 const rxLine      = fmtPrescription(ds?.source_snapshot?.prescription_items);
+                                const summary     = ds?.summary || "";
 
                                 return (
                                     <div
@@ -137,7 +138,15 @@ export default function HistoryModal({ patientId, patientName, doctorProfileId, 
                                             </p>
                                         )}
 
-                                        {/* Row 4: no data yet for completed appointment */}
+                                        {/* Row 4: discharge summary text */}
+                                        {summary && (
+                                            <p className="text-xs text-slate-700 mt-2 leading-relaxed border-t border-slate-200 pt-2">
+                                                <span className="font-medium text-slate-800">Discharge: </span>
+                                                {summary}
+                                            </p>
+                                        )}
+
+                                        {/* Row 5: still generating */}
                                         {appt.status === "completed" && !ds && (
                                             <p className="text-xs text-slate-400 mt-1 italic">Summary not yet available</p>
                                         )}

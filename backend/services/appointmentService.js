@@ -554,6 +554,20 @@ async function cancelAppointment(appointmentId, user) {
 
 // ── GET /api/appointments/:id/discharge-summary ───────────────────────────────
 
+// ── PATCH /api/appointments/:id/seen-completed ───────────────────────────────
+// Called when the patient opens the detail screen of a completed appointment.
+// Sets patient_seen_completed_at once (idempotent after first call).
+
+async function markCompletedSeen(appointmentId, user) {
+  const appt = await Appointment.findById(appointmentId);
+  if (!appt) throw new AppError("Appointment not found", 404);
+  if (appt.patient_id.toString() !== user.patient_id?.toString())
+    throw new AppError("Access denied", 403);
+  if (appt.status !== "completed" || appt.patient_seen_completed_at) return { ok: true };
+  await Appointment.findByIdAndUpdate(appointmentId, { $set: { patient_seen_completed_at: new Date() } });
+  return { ok: true };
+}
+
 async function getAppointmentDischargeSummary(appointmentId, user) {
   const appt = await Appointment.findById(appointmentId);
   if (!appt) throw new AppError("Appointment not found", 404);
@@ -587,5 +601,6 @@ module.exports = {
   markTestUploadsRead,
   completeAppointment,
   cancelAppointment,
+  markCompletedSeen,
   getAppointmentDischargeSummary,
 };

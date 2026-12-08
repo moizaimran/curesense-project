@@ -4,6 +4,7 @@ import { Platform, Text, View, type ColorValue } from "react-native";
 
 import { color, font } from "@/constants/theme";
 import { useUnreadReplies } from "@/utils/unreadReplies";
+import { useUnseenCompleted } from "@/utils/unseenCompleted";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -35,6 +36,8 @@ const icon =
 
 export default function PatientTabsLayout() {
   const unreadReplies = useUnreadReplies();
+  const unseenCompleted = useUnseenCompleted();
+  const appointmentsBadge = unreadReplies + unseenCompleted;
   return (
     <Tabs
       screenOptions={{
@@ -72,8 +75,8 @@ export default function PatientTabsLayout() {
               Appointments
             </Text>
           ),
-          // Consultations with a doctor reply the patient hasn't read yet
-          tabBarBadge: unreadReplies > 0 ? unreadReplies : undefined,
+          // Unread doctor replies + unseen completed appointments
+          tabBarBadge: appointmentsBadge > 0 ? appointmentsBadge : undefined,
           tabBarBadgeStyle: { backgroundColor: color.danger, color: color.onPrimary, fontFamily: font.bold, fontSize: 12 },
           tabBarIcon: icon("calendar"),
         }}

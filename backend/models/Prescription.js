@@ -32,6 +32,10 @@ const PrescriptionSchema = new mongoose.Schema(
     version:   { type: Number, required: true, min: 1 },
     status:    { type: String, enum: ["active", "superseded"], default: "active" },
 
+    // When true, the doctor explicitly confirmed no medication is needed.
+    // items is empty and the prescription PDF is suppressed.
+    no_prescription: { type: Boolean, default: false },
+
     diagnosis:      { type: String, default: "", trim: true, maxlength: 300 },
     items:          { type: [ItemSchema], default: [] },
     advice:         { type: String, default: "", trim: true, maxlength: 2000 },

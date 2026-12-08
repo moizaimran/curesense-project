@@ -31,6 +31,7 @@ import {
 } from "@/utils/appointmentFilters";
 import { connectSocket } from "@/utils/socket";
 import { setUnreadFromList } from "@/utils/unreadReplies";
+import { isUnseenCompleted, setUnseenFromList, useUnseenCompleted } from "@/utils/unseenCompleted";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -39,6 +40,7 @@ interface Appointment {
   status: "pending_admin_review" | "confirmed" | "completed" | "cancelled" | "rejected" | "no_show";
   has_unread_patient_query: boolean; // patient's message the doctor hasn't read
   has_unread_doctor_reply?: boolean; // doctor's reply the patient hasn't read
+  patient_seen_completed_at?: string | null;
   requested_slot: { date: string; start_time: string; end_time: string } | null;
   doctor_id: {
     _id: string;
@@ -79,6 +81,14 @@ function DoctorAvatar({ name, photo }: { name?: string; photo?: string }) {
 
 // ── Appointment card ───────────────────────────────────────────────────────────
 // Date first, like a paper diary: when is the thing a patient scans for.
+
+function NewDot() {
+  return (
+    <View style={s.newDot} accessibilityLabel="New">
+      <Text style={s.newDotText}>New</Text>
+    </View>
+  );
+}
 
 function ApptCard({ appt, onPress }: { appt: Appointment; onPress: () => void }) {
   const slot = appt.requested_slot;
@@ -134,6 +144,8 @@ function ApptCard({ appt, onPress }: { appt: Appointment; onPress: () => void })
           </View>
         )}
 
+        {appt.status === "completed" && isUnseenCompleted(appt._id, appt.patient_seen_completed_at) && <NewDot />}
+
         {appt.status === "completed" && !!appt.feedback?.notes && (
           <Text style={[type.caption, { color: color.inkSoft }]} numberOfLines={2}>
             Doctor's note: {appt.feedback.notes}
@@ -150,14 +162,14 @@ const ListGap = () => <View style={{ height: space.md }} />;
 
 // ── Status tabs ────────────────────────────────────────────────────────────────
 
-function TabPill({ label, active, count, onPress }: { label: string; active: boolean; count?: number; onPress: () => void }) {
+function TabPill({ label, active, count, newBadge, onPress }: { label: string; active: boolean; count?: number; newBadge?: boolean; onPress: () => void }) {
   return (
     <Pressable
       style={[s.tab, active && s.tabActive]}
       onPress={onPress}
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
-      accessibilityLabel={count ? `${label}, ${count}` : label}
+      accessibilityLabel={newBadge ? `${label}, new` : count ? `${label}, ${count}` : label}
     >
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 }}>
         <Text
@@ -168,7 +180,12 @@ function TabPill({ label, active, count, onPress }: { label: string; active: boo
         >
           {label}
         </Text>
-        {!!count && <Text style={[s.tabCount, active && s.tabCountActive]}>{count}</Text>}
+        {!!count && (
+          <Text style={[s.tabCount, active && s.tabCountActive, newBadge && s.tabCountNew]}>
+            {count}
+          </Text>
+        )}
+        {newBadge && !count && <View style={s.tabNewDot} />}
       </View>
     </Pressable>
   );
@@ -179,6 +196,7 @@ function TabPill({ label, active, count, onPress }: { label: string; active: boo
 export default function AppointmentsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const unseenCompleted = useUnseenCompleted();
 
   const [all, setAll] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -216,6 +234,7 @@ export default function AppointmentsScreen() {
       data.sort((a, b) => (b.has_unread_doctor_reply ? 1 : 0) - (a.has_unread_doctor_reply ? 1 : 0));
       setAll(data);
       setUnreadFromList(data);
+      setUnseenFromList(data);
     } catch (e: any) {
       setError(e.message ?? "Could not load appointments");
     } finally {
@@ -300,7 +319,10 @@ export default function AppointmentsScreen() {
               key={key}
               label={key.charAt(0).toUpperCase() + key.slice(1)}
               active={activeTab === key}
-              count={counts[key]}
+              // For the Completed tab: show unseen count in danger colour while
+              // there are new ones; fall back to the total once all are seen.
+              count={key === "completed" && unseenCompleted > 0 ? unseenCompleted : counts[key]}
+              newBadge={key === "completed" && unseenCompleted > 0}
               onPress={() => setActiveTab(key)}
             />
           ))}
@@ -394,6 +416,7 @@ const s = StyleSheet.create({
     overflow: "hidden",
   },
   tabCountActive: { color: color.onPrimary, backgroundColor: color.navy },
+  tabCountNew: { color: color.onPrimary, backgroundColor: color.danger },
 
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl },
   list: { paddingHorizontal: layout.gutter, paddingTop: space.lg, width: "100%", maxWidth: layout.maxWidth, alignSelf: "center" },
@@ -425,4 +448,17 @@ const s = StyleSheet.create({
   metaRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.md },
   unread: { flexDirection: "row", alignItems: "center", gap: 6 },
   unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.primary },
+
+  // "New" pill on unseen completed appointment cards
+  newDot: {
+    alignSelf: "flex-start",
+    backgroundColor: color.primarySoft,
+    borderRadius: radius.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  newDotText: { ...type.caption, color: color.primary, fontFamily: font.semibold },
+
+  // Dot on the "Completed" tab pill when there are unseen items
+  tabNewDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: color.danger },
 });

@@ -77,6 +77,8 @@ export interface Appointment {
     card_brand?: string;
     card_last4?: string;
   };
+
+  patient_seen_completed_at?: string | null;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
