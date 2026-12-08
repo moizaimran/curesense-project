@@ -111,10 +111,13 @@ test('a consultation from admin approval to completion, across the real system',
     });
     await dApi.dispose();
 
-    await doctor.getByRole('button', { name: 'Close query panel' }).click();
-    await doctor.reload(); // reload so the page picks up the new prescription + feedback
+    // Navigate to the case page fresh so the UI picks up prescription + feedback
+    await doctor.goto(caseUrl);
+    // Wait for the Mark Complete button to be enabled (prescription + feedback now exist)
+    const completeBtn = doctor.getByRole('button', { name: 'Mark Complete' }).first();
+    await expect(completeBtn).toBeEnabled({ timeout: 10_000 });
     doctor.once('dialog', (d) => d.accept());
-    await doctor.getByRole('button', { name: 'Mark Complete' }).first().click();
+    await completeBtn.click();
     await expect(doctor.getByRole('button', { name: 'Mark Complete' })).toHaveCount(0);
 
     const { api, token } = await patientApi(s);
