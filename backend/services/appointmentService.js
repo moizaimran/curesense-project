@@ -6,6 +6,7 @@ const DoctorAvailability      = require("../models/DoctorAvailability");
 const PatientDoctorAssignment = require("../models/PatientDoctorAssignment");
 const Appointment             = require("../models/Appointment");
 const Report                  = require("../models/Report");
+const Session                 = require("../models/Session");
 const Patient                 = require("../models/Patient");
 const User                    = require("../models/User");
 const { escapeRegex }         = require("../utils/validation");
@@ -14,6 +15,22 @@ const activity                = require("./activityNotifications");
 const storage                 = require("./storageService");
 
 const TEST_UPLOAD_MAX_MB = 15;
+
+// Attach session_name to a list of plain-object or Mongoose appointments
+async function _attachSessionNames(appointments) {
+  const reportIds = appointments.map(a => a.report_id).filter(Boolean).map(id => id._id ?? id);
+  if (!reportIds.length) return;
+  const reports  = await Report.find({ _id: { $in: reportIds } }).select("session_id").lean();
+  const sessions = await Session.find({ _id: { $in: reports.map(r => r.session_id).filter(Boolean) } })
+    .select("session_name").lean();
+  const nameById    = new Map(sessions.map(s => [String(s._id), s.session_name || ""]));
+  const sessionByReport = new Map(reports.map(r => [String(r._id), String(r.session_id)]));
+  for (const a of appointments) {
+    const rid = a.report_id?._id ?? a.report_id;
+    const sid = rid ? sessionByReport.get(String(rid)) : null;
+    a.session_name = sid ? (nameById.get(sid) || null) : null;
+  }
+}
 
 // Allowed keys for doctor feedback — prevents arbitrary data being stored
 const FEEDBACK_ALLOWED_KEYS = new Set([
@@ -176,7 +193,10 @@ async function getAppointmentById(id, user) {
     }
   }
 
-  return appointment;
+  // Attach session name from the linked report
+  const plain = appointment.toObject();
+  await _attachSessionNames([plain]);
+  return plain;
 }
 
 // ── GET /api/appointments/my (patient) ───────────────────────────────────────
@@ -188,13 +208,16 @@ async function getMyAppointments(user, query) {
   const filter = { patient_id: patientId };
   if (query.status) filter.status = query.status;
 
-  return Appointment.find(filter)
+  const appointments = await Appointment.find(filter)
     .populate({
       path: "doctor_id",
       select: "specialty hospital_clinic location contact user_id profile_photo_url",
       populate: { path: "user_id", select: "name" },
     })
-    .sort({ "requested_slot.date": -1 });
+    .sort({ "requested_slot.date": -1 })
+    .lean();
+  await _attachSessionNames(appointments);
+  return appointments;
 }
 
 // ── GET /api/appointments/doctor ─────────────────────────────────────────────

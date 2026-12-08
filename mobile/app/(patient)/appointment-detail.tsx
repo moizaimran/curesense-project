@@ -778,7 +778,10 @@ export default function AppointmentDetailScreen() {
             <View style={s.card}>
               <DetailRow icon="calendar-outline" label="Date" value={slot ? fmtDate(slot.date) : "Not set"} />
               <DetailRow icon="time-outline" label="Time" value={slot ? `${slot.start_time} to ${slot.end_time}` : "Not set"} />
-              <DetailRow icon="pulse-outline" label="Status" value={meta.label} valueColor={meta.color} last />
+              <DetailRow icon="pulse-outline" label="Status" value={meta.label} valueColor={meta.color} last={!appt.session_name} />
+              {!!appt.session_name && (
+                <DetailRow icon="document-text-outline" label="Consultation" value={appt.session_name} last />
+              )}
             </View>
 
           {/* Doctor feedback */}

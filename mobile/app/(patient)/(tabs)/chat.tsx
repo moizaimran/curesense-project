@@ -48,6 +48,7 @@ interface Appointment {
     user_id?: { name?: string } | null;
   } | null;
   report_id: { _id: string } | string | null;
+  session_name?: string | null;
   feedback: { notes?: string } | null;
   queries: unknown[];
 }
@@ -118,6 +119,13 @@ function ApptCard({ appt, onPress }: { appt: Appointment; onPress: () => void })
           <StatusText value={appt.status} />
           {slot && <Text style={type.caption}>{slot.start_time} to {slot.end_time}</Text>}
         </View>
+
+        {!!appt.session_name && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Ionicons name="document-text-outline" size={11} color={color.muted} />
+            <Text style={[type.caption, { color: color.muted }]} numberOfLines={1}>{appt.session_name}</Text>
+          </View>
+        )}
 
         {appt.has_unread_doctor_reply && (
           <View style={s.unread}>

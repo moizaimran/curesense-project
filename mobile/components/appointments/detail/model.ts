@@ -67,6 +67,7 @@ export interface Appointment {
   queries: QueryMessage[];
 
   report_id: { _id: string } | string | null;
+  session_name?: string | null;
 
   payment?: {
     required: boolean;
