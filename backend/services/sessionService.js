@@ -223,6 +223,15 @@ async function processTurn(sessionId, body, user) {
       ]);
       result = finalizeResp.data;
 
+      // GLiNER sometimes returns [] for symptom clusters it doesn't recognise
+      // (headaches, neurological, psychiatric). Fall back to interpretedDiagnoses
+      // mapped to the same {disease, confidence} shape so the report is never blank.
+      const interpretedDiagnoses = result.interpretedDiagnoses || [];
+      const rankedDiseases =
+        result.rankedDiseases?.length > 0
+          ? result.rankedDiseases
+          : _fallbackRankingFromDiagnoses(interpretedDiagnoses);
+
       report = await Report.create({
         session_id:             session._id,
         patient_id:             session.patient_id,
@@ -230,12 +239,12 @@ async function processTurn(sessionId, body, user) {
         rag_query:              result.ragQuery         || "",
         diagnostic_query:       result.diagnosticQuery  || "",
         entities:               result.verifiedEntities || [],
-        disease_ranking:        result.rankedDiseases   || [],
+        disease_ranking:        rankedDiseases,
         retrieved_chunks:       result.retrievedSources || [],
         openfda_results:        result.medicationInfo   || {},
         doctor_report:          result.doctorReport         || {},
         patient_summary:        result.patientSummary       || {},
-        interpreted_diagnoses:  result.interpretedDiagnoses || [],
+        interpreted_diagnoses:  interpretedDiagnoses,
         emergency_warning:      result.emergencyWarning      || {},
         patient_history_summary: patientHistorySummary       || "",
       });
@@ -331,6 +340,16 @@ async function softDeleteSession(sessionId, user) {
   await session.save();
   await Report.updateOne({ session_id: session._id }, { is_deleted: true });
   return { message: "Session removed successfully" };
+}
+
+// Map interpretedDiagnoses → disease_ranking shape when GLiNER returns nothing.
+// Plausibility → confidence: likely=80, possible=55, unlikely=25.
+function _fallbackRankingFromDiagnoses(diagnoses) {
+  const P = { likely: 80, possible: 55, unlikely: 25 };
+  return diagnoses
+    .filter((d) => d?.disease)
+    .map((d) => ({ disease: d.disease, confidence: P[d.plausibility] ?? 50 }))
+    .sort((a, b) => b.confidence - a.confidence);
 }
 
 module.exports = {

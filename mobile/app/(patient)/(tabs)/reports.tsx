@@ -186,9 +186,13 @@ export default function ReportsScreen() {
     fetchData();
   }, [fetchData]);
 
-  // Refresh when the tab regains focus (e.g. after cancelling an appointment)
+  // Refresh every time the tab gains focus. Also fires a second time after
+  // 3 seconds to catch reports that were still generating on the backend
+  // (finalize pipeline can take 2-5 s after the interview ends).
   useFocusEffect(useCallback(() => {
     fetchData();
+    const delayed = setTimeout(() => fetchData(), 3000);
+    return () => clearTimeout(delayed);
   }, [fetchData]));
 
   function resetFilters() {

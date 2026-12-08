@@ -40,6 +40,7 @@ export default function PatientTabsLayout() {
   const appointmentsBadge = unreadReplies + unseenCompleted;
   return (
     <Tabs
+      initialRouteName="chat"
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: color.bg },

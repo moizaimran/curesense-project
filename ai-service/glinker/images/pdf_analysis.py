@@ -32,7 +32,12 @@ You are a medical document analysis assistant. Analyze the provided medical docu
 (lab report, prescription, imaging report, discharge summary, etc.) and extract
 clinically relevant information.
 
-Return a JSON object with these exact keys:
+IMPORTANT: If the document is NOT a medical document (e.g. it is a bank statement, invoice, \
+government ID, utility bill, receipt, or any non-medical content), your entire response must be \
+exactly this JSON:
+{"not_medical": true, "message": "This does not appear to be a medical document. Please upload a valid lab report, discharge summary, prescription, or imaging report."}
+
+If it IS a medical document, return a JSON object with these exact keys:
 {
   "summary":          "<2-3 sentence plain-language summary of what the document contains>",
   "findings":         ["<key finding 1>", "<key finding 2>"],
@@ -184,14 +189,24 @@ def _analyze_vision(pdf_bytes: bytes, filename: str) -> dict:
 
 # ── Shared response parser ────────────────────────────────────────────────────
 
+class NonMedicalDocumentError(ValueError):
+    """Raised when the uploaded PDF is not a medical document."""
+
+
 def _parse_response(response) -> dict:
     """
     Parse a structured JSON response.
     With response_format=json_object the model guarantees valid JSON, so we
     call json.loads() directly — no fragile find("{")/rfind("}") scraping.
+    Raises NonMedicalDocumentError if the model signals not_medical: true.
     """
     raw = response.choices[0].message.content
     try:
-        return json.loads(raw)
+        result = json.loads(raw)
     except (json.JSONDecodeError, TypeError) as exc:
         raise ValueError(f"Model returned invalid JSON: {exc}") from exc
+    if result.get("not_medical"):
+        raise NonMedicalDocumentError(
+            result.get("message", "This does not appear to be a medical document. Please upload a valid lab report, discharge summary, or imaging report.")
+        )
+    return result

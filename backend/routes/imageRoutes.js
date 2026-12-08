@@ -6,7 +6,7 @@ const router   = express.Router();
 const { protect, authorize } = require("../middleware/auth");
 const { writeLimiter }       = require("../middleware/rateLimiter");
 const { validateObjectId }   = require("../middleware/validate");
-const { uploadImage, uploadForSession, listImages, listPatientImages, getImageStatus, deleteImage, downloadImagePdf, shareImage, unshareImage } = require("../controllers/imageController");
+const { uploadImage, uploadForSession, listImages, listPatientImages, getImageStatus, deleteImage, downloadImagePdf, shareImage, unshareImage, retryAnalysisHandler } = require("../controllers/imageController");
 
 router.use(protect);
 
@@ -23,6 +23,8 @@ router.get("/:id/pdf",                    writeLimiter, validateObjectId("id"), 
 // Share a scan into one of the patient's consultations (only that doctor gains access); unshare removes it
 router.post("/:id/share",                         authorize("patient"), writeLimiter, validateObjectId("id"), shareImage);
 router.delete("/:id/share/:appointmentId",        authorize("patient"), validateObjectId("id", "appointmentId"), unshareImage);
+// Retry a failed or unavailable scan — re-fetches original file from S3 and re-runs analysis
+router.post("/:id/retry",                authorize("patient"), writeLimiter, validateObjectId("id"), retryAnalysisHandler);
 // Soft delete — sets deleted_at, keeps record in DB for audit
 router.patch("/:id/delete",              validateObjectId("id"), deleteImage);
 

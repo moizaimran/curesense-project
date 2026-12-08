@@ -64,6 +64,7 @@ export default function InterviewScreen() {
   const [starting, setStarting] = useState(false);
   const [textInput, setTextInput] = useState("");
   const [emergencyBanner, setEmergencyBanner] = useState<string | null>(null);
+  const [sessionName, setSessionName] = useState<string | null>(null);
 
 
   const { resumeSessionId } = useLocalSearchParams<{ resumeSessionId?: string }>();
@@ -73,6 +74,12 @@ export default function InterviewScreen() {
   const [pendingAudioUrl, setPendingAudioUrl] = useState<string | null>(null);
 
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+
+  // Tracks the current session ID as a ref so async callbacks can compare
+  // against it even after React state has already changed (closed-over stale value).
+  const activeSessionRef = useRef<string | null>(null);
+  // Incremented on every resumeSpecificSession call; lets a stale resume discard itself.
+  const resumeGenRef = useRef(0);
 
   const opacity = useRef(new Animated.Value(1)).current;
   const translateY = useRef(new Animated.Value(0)).current;
@@ -102,6 +109,7 @@ export default function InterviewScreen() {
   }, [resumeSessionId]);
 
   async function resumeSpecificSession(id: string) {
+    const gen = ++resumeGenRef.current;
     setStage("checking");
     try {
       const token = await Storage.getAuthToken();
@@ -109,9 +117,14 @@ export default function InterviewScreen() {
         headers: { Authorization: `Bearer ${token}` },
       });
 
+      // A newer resume call started while we were awaiting — discard this one.
+      if (resumeGenRef.current !== gen) return;
+
       if (!res.ok) { setStage("greeting"); return; }
 
       const session = await res.json();
+
+      if (resumeGenRef.current !== gen) return;
 
       if (session.status !== "in_progress") { setStage("greeting"); return; }
 
@@ -129,7 +142,10 @@ export default function InterviewScreen() {
         ? lastTurn.question_type : "text";
       const resumedOptions = Array.isArray(lastTurn?.question_options) ? lastTurn.question_options : [];
 
+      activeSessionRef.current = session._id;
       setSessionId(session._id);
+      setSending(false);
+      setSessionName(session.session_name || null);
       setTurnCount(session.turn_count ?? 0);
       setIsFirstQ((session.turn_count ?? 0) === 0);
       setCurrentQ(lastQ);
@@ -138,7 +154,7 @@ export default function InterviewScreen() {
       setTextInput("");
       setStage("question");
     } catch {
-      setStage("greeting");
+      if (resumeGenRef.current === gen) setStage("greeting");
     }
   }
 
@@ -221,7 +237,10 @@ export default function InterviewScreen() {
 
       await Storage.setItemAsync(SESSION_KEY, data._id);
 
+      activeSessionRef.current = data._id;
       setSessionId(data._id);
+      setSending(false);
+      setSessionName(data.session_name || null);
       setTurnCount(0);
       setIsFirstQ(true);
 
@@ -294,6 +313,7 @@ export default function InterviewScreen() {
         const reportFailed = data.session_status === "failed";
         if (reportFailed || res.status === 409 || res.status === 410) {
           await Storage.deleteItemAsync(SESSION_KEY);
+          activeSessionRef.current = null;
           setSessionId(null);
           setTurnCount(0);
           setStage("greeting");
@@ -314,6 +334,9 @@ export default function InterviewScreen() {
 
         return;
       }
+
+      // Discard if the user navigated to a different session while we were waiting.
+      if (activeSessionRef.current !== sid) return;
 
       setTurnCount((t) => t + 1);
       setIsFirstQ(false);
@@ -341,7 +364,12 @@ export default function InterviewScreen() {
       setPendingAudioUrl(null);
       Alert.alert("Connection Error", "Could not reach the server.");
     } finally {
-      setSending(false);
+      // Only clear the loading flag for the session that owns this call.
+      // If the session changed while we were waiting, leave the new session's
+      // sending state alone — it manages its own flag.
+      if (activeSessionRef.current === sid) {
+        setSending(false);
+      }
     }
   }
 
@@ -436,7 +464,9 @@ export default function InterviewScreen() {
         {
           text: "Start new",
           onPress: () => {
+            activeSessionRef.current = null;
             setSessionId(null);
+            setSessionName(null);
             setTurnCount(0);
             setIsFirstQ(true);
             setCurrentQ("");
@@ -457,7 +487,7 @@ export default function InterviewScreen() {
       {/* Header: where you are in the consultation, and a way out */}
       <View style={[s.header, { paddingTop: insets.top + space.sm }]}>
         <View style={{ flex: 1 }}>
-          <Text style={t.label}>Consultation</Text>
+          <Text style={t.label} numberOfLines={1}>{sessionName || "Consultation"}</Text>
           <Text style={t.heading} accessibilityRole="header">
             Question {turnCount + 1}
           </Text>
@@ -471,8 +501,14 @@ export default function InterviewScreen() {
       {/* Emergency banner — stays until the session ends */}
       {emergencyBanner && (
         <View style={s.emergency} accessibilityRole="alert">
-          <Ionicons name="warning" size={22} color={color.onPrimary} />
-          <Text style={[t.bodyStrong, { color: color.onPrimary, flex: 1 }]}>{emergencyBanner}</Text>
+          <View style={s.emergencyAccent} />
+          <View style={s.emergencyIconWrap}>
+            <Ionicons name="alert-circle" size={22} color={color.dangerText} />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[t.label, { color: color.dangerText, letterSpacing: 0.4 }]}>EMERGENCY ALERT</Text>
+            <Text style={[t.body, { color: color.dangerText, lineHeight: 20 }]}>{emergencyBanner}</Text>
+          </View>
         </View>
       )}
 
@@ -538,70 +574,106 @@ function renderInput(
   isRecording: boolean,
   isTranscribing: boolean,
 ) {
+  // Compact mic strip shown below structured inputs so voice is always available.
+  const voiceStrip = (
+    <View style={s.voiceStrip}>
+      <Pressable
+        style={({ pressed }) => [
+          s.micSmall,
+          isRecording && s.micRecording,
+          pressed && !isTranscribing && { transform: [{ scale: 0.94 }] },
+        ]}
+        onPress={onMic}
+        disabled={isTranscribing}
+        accessibilityRole="button"
+        accessibilityLabel={isRecording ? "Stop recording" : "Record your answer by voice"}
+        accessibilityState={{ busy: isTranscribing }}
+      >
+        {isTranscribing ? (
+          <ActivityIndicator size="small" color={color.onPrimary} />
+        ) : (
+          <Ionicons name={isRecording ? "stop" : "mic-outline"} size={18} color={isRecording ? color.danger : color.muted} />
+        )}
+      </Pressable>
+      <Text style={[t.caption, { color: isRecording ? color.dangerText : color.muted }]}>
+        {isRecording
+          ? "Listening — tap to stop"
+          : isTranscribing
+          ? "Transcribing…"
+          : "Or speak your answer"}
+      </Text>
+    </View>
+  );
+
   switch (type) {
     case "yes_no":
       return <YesNoInput options={options} onSubmit={onSend} />;
     case "mcq":
-      return <MCQInput options={options} onSubmit={onSend} />;
+      return (
+        <View>
+          <MCQInput options={options} onSubmit={onSend} />
+          {voiceStrip}
+        </View>
+      );
     case "scale":
-      return <ScaleInput onSubmit={onSend} />;
+      return (
+        <View>
+          <ScaleInput onSubmit={onSend} />
+          {voiceStrip}
+        </View>
+      );
     case "number":
-      return <NumberInput onSubmit={onSend} />;
+      return (
+        <View>
+          <NumberInput onSubmit={onSend} />
+          {voiceStrip}
+        </View>
+      );
     default: {
+      const hasText = textInput.trim().length > 0;
       const inputDisabled = isRecording || isTranscribing;
-      const canSend = !inputDisabled && textInput.trim().length > 0;
-      let status = "";
-      if (isRecording) status = "Listening. Tap stop when you're done.";
-      else if (isTranscribing) status = "Turning your voice into text…";
 
       return (
         <View>
-          {/* Voice first: the mic is the biggest control on the screen */}
-          <View style={s.voiceRow}>
-            <Pressable
-              style={({ pressed }) => [
-                s.mic,
-                isRecording && s.micRecording,
-                pressed && !isTranscribing && { transform: [{ scale: 0.96 }] },
-              ]}
-              onPress={onMic}
-              disabled={isTranscribing}
-              accessibilityRole="button"
-              accessibilityLabel={isRecording ? "Stop recording" : "Record your answer"}
-              accessibilityState={{ busy: isTranscribing }}
-            >
-              {isTranscribing ? (
-                <ActivityIndicator color={color.onPrimary} />
-              ) : (
-                <Ionicons name={isRecording ? "stop" : "mic"} size={32} color={color.onPrimary} />
-              )}
-            </Pressable>
-            <Text style={[t.body, { color: isRecording ? color.dangerText : color.muted, flex: 1 }]}>
-              {status || "Tap the microphone and say your answer, or type it below."}
+          {(isRecording || isTranscribing) && (
+            <Text style={s.voiceStatus}>
+              {isRecording ? "Listening — tap the mic to stop" : "Transcribing your voice…"}
             </Text>
-          </View>
-
-          <View style={s.textRow}>
+          )}
+          <View style={[s.inputBar, isRecording && s.inputBarRecording]}>
             <TextInput
-              style={s.textInput}
+              style={s.inputBarText}
               value={textInput}
               onChangeText={setTextInput}
-              placeholder="Type your answer"
-              placeholderTextColor={color.faint}
+              placeholder={isRecording ? "Listening…" : "Message"}
+              placeholderTextColor={isRecording ? color.dangerText : color.faint}
               multiline
               maxLength={600}
               editable={!inputDisabled}
               accessibilityLabel="Your answer"
             />
             <Pressable
-              style={({ pressed }) => [s.send, !canSend && s.sendOff, pressed && canSend && { backgroundColor: color.primaryPressed }]}
-              onPress={() => canSend && onSend(textInput)}
-              disabled={!canSend}
+              style={({ pressed }) => [
+                s.inputBarBtn,
+                (hasText || isRecording) && s.inputBarBtnActive,
+                isRecording && s.inputBarBtnRecord,
+                pressed && { opacity: 0.82 },
+              ]}
+              onPress={() => { if (hasText) onSend(textInput); else onMic(); }}
+              disabled={isTranscribing}
               accessibilityRole="button"
-              accessibilityLabel="Send answer"
-              accessibilityState={{ disabled: !canSend }}
+              accessibilityLabel={hasText ? "Send answer" : isRecording ? "Stop recording" : "Record your answer"}
+              accessibilityState={{ busy: isTranscribing }}
             >
-              <Ionicons name="arrow-up" size={22} color={color.onPrimary} />
+              {isTranscribing ? (
+                <ActivityIndicator size="small" color={color.onPrimary} />
+              ) : hasText ? (
+                <Ionicons name="arrow-up" size={20} color={color.onPrimary} />
+              ) : isRecording ? (
+                <Ionicons name="stop" size={18} color={color.onPrimary} />
+              ) : (
+                <Ionicons name="mic" size={22} color={color.muted} />
+              )}
             </Pressable>
           </View>
         </View>
@@ -611,35 +683,131 @@ function renderInput(
 }
 
 // ── Thinking state ────────────────────────────────────────────────────────────
-// One quiet, steady signal while the next question is prepared.
+
+const THINKING_MESSAGES = [
+  "Reviewing your answer…",
+  "Thinking through your symptoms…",
+  "Preparing your next question…",
+  "Analysing what you shared…",
+];
 
 function ThinkingState() {
-  const dots = [useRef(new Animated.Value(0.3)).current, useRef(new Animated.Value(0.3)).current, useRef(new Animated.Value(0.3)).current];
+  const dots = [
+    useRef(new Animated.Value(0.25)).current,
+    useRef(new Animated.Value(0.25)).current,
+    useRef(new Animated.Value(0.25)).current,
+  ];
+  const ringScale = useRef(new Animated.Value(1)).current;
+  const ringOpacity = useRef(new Animated.Value(0.6)).current;
+  const iconScale = useRef(new Animated.Value(1)).current;
+  const [msgIndex, setMsgIndex] = useState(0);
 
   useEffect(() => {
+    // Staggered dot wave
     const loops = dots.map((d, i) =>
       Animated.loop(
         Animated.sequence([
-          Animated.delay(i * 180),
-          Animated.timing(d, { toValue: 1, duration: 420, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-          Animated.timing(d, { toValue: 0.3, duration: 420, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-          Animated.delay((2 - i) * 180),
+          Animated.delay(i * 160),
+          Animated.timing(d, { toValue: 1, duration: 380, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+          Animated.timing(d, { toValue: 0.25, duration: 380, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+          Animated.delay((2 - i) * 160),
         ]),
       ),
     );
+
+    // Pulsing ring behind the icon
+    const ringLoop = Animated.loop(
+      Animated.sequence([
+        Animated.parallel([
+          Animated.timing(ringScale, { toValue: 1.35, duration: 900, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+          Animated.timing(ringOpacity, { toValue: 0, duration: 900, easing: Easing.out(Easing.ease), useNativeDriver: true }),
+        ]),
+        Animated.parallel([
+          Animated.timing(ringScale, { toValue: 1, duration: 0, useNativeDriver: true }),
+          Animated.timing(ringOpacity, { toValue: 0.5, duration: 0, useNativeDriver: true }),
+        ]),
+        Animated.delay(300),
+      ]),
+    );
+
+    // Icon gentle heartbeat
+    const iconLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(iconScale, { toValue: 1.08, duration: 700, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(iconScale, { toValue: 1, duration: 700, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+      ]),
+    );
+
     loops.forEach((l) => l.start());
-    return () => loops.forEach((l) => l.stop());
+    ringLoop.start();
+    iconLoop.start();
+
+    // Cycle message text every 2.4 s
+    const msgTimer = setInterval(() => {
+      setMsgIndex((i) => (i + 1) % THINKING_MESSAGES.length);
+    }, 2400);
+
+    return () => {
+      loops.forEach((l) => l.stop());
+      ringLoop.stop();
+      iconLoop.stop();
+      clearInterval(msgTimer);
+    };
   }, []);
 
   return (
     <View style={s.thinking} accessibilityLiveRegion="polite" accessibilityLabel="Preparing your next question">
-      <View style={{ flexDirection: "row", gap: space.sm }}>
+      {/* Icon with pulsing ring */}
+      <View style={{ alignItems: "center", justifyContent: "center", marginBottom: space.xl }}>
+        <Animated.View
+          style={{
+            position: "absolute",
+            width: 80,
+            height: 80,
+            borderRadius: 40,
+            borderWidth: 2,
+            borderColor: color.primary,
+            transform: [{ scale: ringScale }],
+            opacity: ringOpacity,
+          }}
+        />
+        <Animated.View
+          style={{
+            width: 64,
+            height: 64,
+            borderRadius: 32,
+            backgroundColor: color.primarySoft,
+            alignItems: "center",
+            justifyContent: "center",
+            transform: [{ scale: iconScale }],
+          }}
+        >
+          <Ionicons name="pulse-outline" size={30} color={color.primary} />
+        </Animated.View>
+      </View>
+
+      {/* Dot wave */}
+      <View style={{ flexDirection: "row", gap: 8 }}>
         {dots.map((d, i) => (
-          <Animated.View key={i} style={[s.dot, { opacity: d }]} />
+          <Animated.View
+            key={i}
+            style={[
+              s.dot,
+              {
+                opacity: d,
+                transform: [{ scale: Animated.add(0.7, Animated.multiply(d, 0.3)) as any }],
+              },
+            ]}
+          />
         ))}
       </View>
-      <Text style={[t.heading, { marginTop: space.lg }]}>Reading your answer</Text>
-      <Text style={[t.body, { color: color.muted }]}>Your next question is on its way.</Text>
+
+      <Text style={[t.heading, { marginTop: space.lg, textAlign: "center" }]}>
+        {THINKING_MESSAGES[msgIndex]}
+      </Text>
+      <Text style={[t.body, { color: color.muted, textAlign: "center", marginTop: space.xs ?? 4 }]}>
+        This usually takes a few seconds.
+      </Text>
     </View>
   );
 }
@@ -715,13 +883,35 @@ const s = StyleSheet.create({
 
   emergency: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: space.md,
+    alignItems: "flex-start",
+    gap: space.sm,
     margin: layout.gutter,
     marginBottom: 0,
-    padding: space.lg,
+    paddingVertical: space.md,
+    paddingRight: space.lg,
+    paddingLeft: 0,
     borderRadius: radius.md,
+    backgroundColor: color.dangerSoft,
+    borderWidth: 1,
+    borderColor: color.dangerLine,
+    overflow: "hidden",
+  },
+  emergencyAccent: {
+    width: 4,
+    alignSelf: "stretch",
     backgroundColor: color.danger,
+    borderTopLeftRadius: radius.md,
+    borderBottomLeftRadius: radius.md,
+    marginRight: space.sm,
+  },
+  emergencyIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#FCDFE1",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 1,
   },
 
   questionArea: { paddingHorizontal: layout.gutter, paddingTop: space.xl, paddingBottom: space.lg, maxWidth: layout.maxWidth },
@@ -736,37 +926,69 @@ const s = StyleSheet.create({
     borderTopColor: color.line,
   },
 
-  voiceRow: { flexDirection: "row", alignItems: "center", gap: space.lg, marginBottom: space.md },
-  mic: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: color.primary,
+  micRecording: { backgroundColor: color.dangerSoft, borderColor: color.danger },
+
+  voiceStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    marginTop: space.md,
+    paddingTop: space.sm,
+    borderTopWidth: 1,
+    borderTopColor: color.line,
+  },
+  micSmall: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: color.line,
+    backgroundColor: color.surface,
     alignItems: "center",
     justifyContent: "center",
-    ...shadow,
   },
-  micRecording: { backgroundColor: color.danger },
 
-  textRow: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
-  textInput: {
-    flex: 1,
-    minHeight: 52,
-    maxHeight: 140,
-    paddingHorizontal: space.lg,
-    paddingTop: 14,
-    paddingBottom: 14,
-    borderRadius: radius.md,
+  voiceStatus: {
+    fontFamily: font.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: color.dangerText,
+    textAlign: "center",
+    marginBottom: space.sm,
+  },
+  inputBar: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    backgroundColor: color.surface,
+    borderRadius: 24,
     borderWidth: 1,
     borderColor: color.lineStrong,
-    backgroundColor: color.surface,
+    paddingLeft: space.lg,
+    paddingRight: 6,
+    paddingVertical: 6,
+    gap: 6,
+  },
+  inputBarRecording: { borderColor: color.danger },
+  inputBarText: {
+    flex: 1,
+    minHeight: 36,
+    maxHeight: 120,
     fontFamily: font.regular,
     fontSize: 16,
     lineHeight: 22,
     color: color.ink,
+    paddingTop: 6,
+    paddingBottom: 6,
   },
-  send: { width: 52, height: 52, borderRadius: radius.md, backgroundColor: color.primary, alignItems: "center", justifyContent: "center" },
-  sendOff: { backgroundColor: color.disabled },
+  inputBarBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  inputBarBtnActive: { backgroundColor: color.primary },
+  inputBarBtnRecord: { backgroundColor: color.danger },
 
   bodyBtn: {
     flexDirection: "row",
@@ -780,8 +1002,8 @@ const s = StyleSheet.create({
   },
   privacy: { flexDirection: "row", alignItems: "center", gap: 6 },
 
-  thinking: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl, gap: 4 },
-  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: color.primary },
+  thinking: { flex: 1, alignItems: "center", justifyContent: "center", padding: space.xl, gap: 6 },
+  dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: color.primary },
 
   greeting: { paddingHorizontal: layout.gutter, width: "100%", maxWidth: layout.maxWidth, alignSelf: "center" },
   greetMark: {

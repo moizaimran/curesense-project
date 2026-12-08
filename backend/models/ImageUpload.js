@@ -61,6 +61,18 @@ const ImageUploadSchema = new mongoose.Schema(
     // Future: result of the LLM call that correlates image findings with the
     // clinical session report (post_session flow only)
     clinical_correlation: { type: mongoose.Schema.Types.Mixed, default: null },
+
+    // ── Patient-supplied metadata ─────────────────────────────────────────────
+    // Date the scan was actually taken (may be historical — different from createdAt)
+    scan_date:        { type: Date, default: null },
+    // Free-text notes from patient: implants, pacemakers, prior surgeries, etc.
+    clinical_context: { type: String, default: "" },
+
+    // ── Quality / analysis metadata ───────────────────────────────────────────
+    // Warning populated when image quality may affect results (dark, overexposed, wrong type)
+    quality_warning:  { type: String, default: "" },
+    // SHA-256 fingerprint of first 50 KB of base64 — used to detect duplicate uploads
+    scan_fingerprint: { type: String, default: "", index: true },
   },
   { timestamps: true }
 );

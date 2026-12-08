@@ -47,4 +47,8 @@ const unshareImage = asyncHandler(async (req, res) => {
   res.json(await require("../services/messagingService").unshareScan(req.params.id, req.params.appointmentId, req.user));
 });
 
-module.exports = { uploadImage, uploadForSession, listImages, listPatientImages, getImageStatus, deleteImage, downloadImagePdf, shareImage, unshareImage };
+const retryAnalysisHandler = asyncHandler(async (req, res) => {
+  res.json(await imageService.retryAnalysis(req.params.id, req.user._id));
+});
+
+module.exports = { uploadImage, uploadForSession, listImages, listPatientImages, getImageStatus, deleteImage, downloadImagePdf, shareImage, unshareImage, retryAnalysisHandler };

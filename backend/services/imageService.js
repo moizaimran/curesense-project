@@ -1,3 +1,4 @@
+const crypto       = require("crypto");
 const storage      = require("./storageService");
 const { AppError } = require("../utils/errors");
 const { canAccessPatient } = require("../middleware/auth");
@@ -11,6 +12,22 @@ const RETRY_DELAYS_MS     = [1000, 2000, 4000];
 const VALID_TYPES         = new Set(["pdf", "xray", "ct_mri"]);
 const MAX_BASE64_BYTES    = { pdf: 55_000_000, xray: 55_000_000, ct_mri: 200_000_000 };
 const ANALYSIS_TIMEOUT_MS = 12 * 60 * 1000;
+
+// ── Duplicate detection fingerprint ──────────────────────────────────────────
+// Hash first 50 KB of base64 (not decoded bytes — faster, still unique enough)
+function _computeFingerprint(base64) {
+  return crypto.createHash("sha256").update(base64.slice(0, 65536)).digest("hex");
+}
+
+// ── Patient age lookup ────────────────────────────────────────────────────────
+async function _getPatientAge(userId) {
+  try {
+    const Patient = require("../models/Patient");
+    const patient = await Patient.findOne({ user_id: userId }).select("date_of_birth").lean();
+    if (!patient?.date_of_birth) return null;
+    return Math.floor((Date.now() - new Date(patient.date_of_birth)) / (365.25 * 24 * 60 * 60 * 1000));
+  } catch (_) { return null; }
+}
 
 // ── File-type detection via magic bytes ──────────────────────────────────────
 
@@ -37,7 +54,7 @@ const _TYPE_RULES = {
 // ── Upload ────────────────────────────────────────────────────────────────────
 
 async function uploadImage(body, user) {
-  const { file_base64, upload_type, original_filename, mime_type } = body;
+  const { file_base64, upload_type, original_filename, mime_type, scan_date, clinical_context } = body;
 
   if (!file_base64) throw new AppError("file_base64 is required", 400);
   if (!VALID_TYPES.has(upload_type))
@@ -52,15 +69,28 @@ async function uploadImage(body, user) {
   if (detectedType !== "unknown" && !rule.allowed.has(detectedType))
     throw new AppError(rule.hint, 422);
 
+  // #5 — Duplicate upload guard: reject if the same file was uploaded in the last 24h
+  const fingerprint = _computeFingerprint(file_base64);
+  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const existing = await ImageUpload.findOne({
+    user_id: user._id, scan_fingerprint: fingerprint, deleted_at: null, createdAt: { $gte: cutoff },
+  }).select("_id status").lean();
+  if (existing) return { id: existing._id, status: existing.status, duplicate: true };
+
+  const patientAge = await _getPatientAge(user._id); // #15
+
   const record = await ImageUpload.create({
     user_id:           user._id,
     upload_type,
     original_filename: original_filename || "",
     mime_type:         mime_type         || "",
     status:            "processing",
+    scan_fingerprint:  fingerprint,
+    scan_date:         scan_date ? new Date(scan_date) : null,  // #14
+    clinical_context:  (clinical_context || "").slice(0, 500),  // #16
   });
 
-  _processInBackground(record._id, file_base64, upload_type, mime_type, original_filename || "upload");
+  _processInBackground(record._id, file_base64, upload_type, mime_type, original_filename || "upload", { patientAge, clinicalContext: clinical_context || "" });
 
   setTimeout(async () => {
     try {
@@ -147,11 +177,35 @@ async function getImageStatus(id, userId) {
 async function deleteImage(id, userId) {
   const record = await ImageUpload.findOne({ _id: id, user_id: userId, deleted_at: null });
   if (!record) throw new AppError("Upload not found", 404);
-  await ImageUpload.findByIdAndUpdate(record._id, { deleted_at: new Date() });
+
+  const now = new Date();
+  await ImageUpload.findByIdAndUpdate(record._id, { deleted_at: now });
+
+  // #13 — auto-revoke all active shares so the doctor's attachment link dies too
+  const activeShares = (record.shared_with || []).filter((s) => !s.revoked_at);
+  if (activeShares.length > 0) {
+    await ImageUpload.updateOne(
+      { _id: record._id },
+      { $set: { "shared_with.$[s].revoked_at": now } },
+      { arrayFilters: [{ "s.revoked_at": null }] }
+    );
+    const Appointment = require("../models/Appointment");
+    for (const share of activeShares) {
+      if (share.message_id) {
+        await Appointment.updateOne(
+          { _id: share.appointment_id, "queries._id": share.message_id },
+          { $set: { "queries.$.revoked_at": now, "queries.$.attachment_url": null, "queries.$.ai_analysis": null, "queries.$.attachment_status": null } }
+        ).catch(() => {});
+      }
+    }
+  }
+
   return { success: true };
 }
 
 // ── Private: format record for API responses ──────────────────────────────────
+
+const AI_DISCLAIMER = "AI analysis is for informational purposes only. It does not replace professional medical diagnosis. Always consult a qualified doctor to interpret these findings.";
 
 function _formatRecord(r) {
   return {
@@ -163,9 +217,15 @@ function _formatRecord(r) {
     original_filename:    r.original_filename,
     model_used:           r.model_used,
     analysis_result:      r.analysis_result,
+    // #1 — AI disclaimer shown whenever analysis is present
+    ...(r.analysis_result ? { ai_disclaimer: AI_DISCLAIMER } : {}),
     flagged_abnormal:     r.flagged_abnormal,
+    // #10 — quality warning when image was too dark, overexposed, or the wrong type
+    ...(r.quality_warning ? { quality_warning: r.quality_warning } : {}),
     error_message:        r.error_message,
     source:               r.source,
+    // #14 — when the scan was actually taken (may differ from upload date)
+    scan_date:            r.scan_date ?? null,
     // Only present for post_session images — null otherwise
     clinical_correlation: r.clinical_correlation ?? null,
     created_at:           r.createdAt,
@@ -204,7 +264,7 @@ async function _storeCtImages(recordId, result, log) {
 
 // ── Private: background processing ───────────────────────────────────────────
 
-async function _processInBackground(recordId, fileBase64, uploadType, mimeType, filename) {
+async function _processInBackground(recordId, fileBase64, uploadType, mimeType, filename, { patientAge = null, clinicalContext = "" } = {}) {
   const log = logger.child({ record_id: recordId.toString(), upload_type: uploadType });
   log.info({ filename }, "Starting image analysis");
   try {
@@ -214,11 +274,20 @@ async function _processInBackground(recordId, fileBase64, uploadType, mimeType, 
     if (uploadType === "pdf") {
       result = await _analyzePdf(fileBase64, filename, log);
     } else {
-      result = await _analyzeMedgemma(fileBase64, uploadType, log);
+      result = await _analyzeMedgemma(fileBase64, uploadType, log, { patientAge, clinicalContext });
     }
 
     if (uploadType === "ct_mri" && result.status === "complete") {
       await _storeCtImages(recordId, result, log);
+    }
+
+    // #6 — warn when CT/MRI was uploaded as a plain image (not ZIP/DICOM)
+    let qualityWarning = result.analysis_result?.quality_warning || "";
+    if (!qualityWarning && uploadType === "ct_mri") {
+      const detected = _detectFileType(fileBase64);
+      if (detected === "image") {
+        qualityWarning = "This looks like a single image, not a DICOM series. For best results, re-upload your CT or MRI as a ZIP file of DICOM images from your hospital.";
+      }
     }
 
     const saved = await ImageUpload.findOneAndUpdate(
@@ -230,21 +299,44 @@ async function _processInBackground(recordId, fileBase64, uploadType, mimeType, 
           analysis_result:  result.analysis_result,
           flagged_abnormal: result.analysis_result?.flagged_abnormal ?? false,
           error_message:    result.error_message || "",
+          quality_warning:  qualityWarning,
         },
       },
       { new: true }
     );
     if (saved) {
-      log.info({ status: saved.status, analysis_keys: Object.keys(saved.analysis_result || {}) }, "Analysis result saved");
+      log.info({ status: saved.status }, "Analysis result saved");
+      // #2 — notify patient if scan flagged abnormal
+      if (saved.flagged_abnormal) {
+        _notifyPatientAbnormal(saved.user_id, saved._id, log);
+      }
     } else {
       log.warn("Save skipped — status was no longer 'processing' (likely timed out)");
     }
   } catch (err) {
+    // #20 — distinguish corrupt file errors from infrastructure errors
+    const isCorrupt = /base64|decode|image|invalid|format/i.test(err?.message || "");
+    const userMsg = isCorrupt
+      ? "The file could not be read. It may be corrupt or in an unsupported format. Please try uploading again."
+      : "An unexpected error occurred. Please try again.";
     log.error({ err: err?.message }, "Unexpected error in image analysis background job");
     await ImageUpload.findOneAndUpdate(
       { _id: recordId, status: "processing" },
-      { status: "error", error_message: "An unexpected error occurred. Please try again." }
+      { status: "error", error_message: userMsg }
     );
+  }
+}
+
+async function _notifyPatientAbnormal(userId, scanId, log) {
+  try {
+    const { notifyUser } = require("./notificationService");
+    await notifyUser(userId, {
+      title: "⚠️ Scan flagged for review",
+      body:  "AI analysis of your recent scan detected findings that may need attention. Please consult your doctor.",
+      data:  { scan_id: String(scanId) },
+    });
+  } catch (err) {
+    log.warn({ err: err?.message }, "Patient abnormal notification failed (non-fatal)");
   }
 }
 
@@ -274,7 +366,7 @@ async function _analyzePdf(pdfBase64, filename, log) {
   return { status: "error", model_used: "gpt", analysis_result: null, error_message: "PDF analysis service unreachable after 3 attempts." };
 }
 
-async function _analyzeMedgemma(imageBase64, uploadType, log) {
+async function _analyzeMedgemma(imageBase64, uploadType, log, { patientAge = null, clinicalContext = "" } = {}) {
   if (!MEDGEMMA_URL) {
     return { status: "unavailable", model_used: "medgemma", analysis_result: null, error_message: "MedGemma service is not currently available. Please try again later." };
   }
@@ -283,7 +375,12 @@ async function _analyzeMedgemma(imageBase64, uploadType, log) {
     try {
       const resp = await axios.post(
         `${MEDGEMMA_URL}${endpoint}`,
-        { image_base64: imageBase64, modality: uploadType === "ct_mri" ? "ct" : undefined },
+        {
+          image_base64:     imageBase64,
+          modality:         uploadType === "ct_mri" ? "ct" : undefined,
+          patient_age:      patientAge   ?? undefined,  // #15
+          clinical_context: clinicalContext || undefined, // #16
+        },
         { timeout: 360_000, validateStatus: () => true }
       );
       log.debug({ http_status: resp.status, attempt: attempt + 1 }, "MedGemma response");
@@ -318,7 +415,7 @@ const _delay = (ms) => new Promise((r) => setTimeout(r, ms));
  * Accepts the same body shape as uploadImage plus session_id.
  */
 async function uploadForSession(body, user) {
-  const { file_base64, upload_type, original_filename, mime_type, session_id } = body;
+  const { file_base64, upload_type, original_filename, mime_type, session_id, scan_date, clinical_context } = body;
 
   if (!file_base64)   throw new AppError("file_base64 is required", 400);
   if (!session_id)    throw new AppError("session_id is required", 400);
@@ -333,6 +430,14 @@ async function uploadForSession(body, user) {
   const rule         = _TYPE_RULES[upload_type];
   if (detectedType !== "unknown" && !rule.allowed.has(detectedType))
     throw new AppError(rule.hint, 422);
+
+  // #5 — Duplicate guard
+  const fingerprint = _computeFingerprint(file_base64);
+  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const existing = await ImageUpload.findOne({
+    user_id: user._id, scan_fingerprint: fingerprint, deleted_at: null, createdAt: { $gte: cutoff },
+  }).select("_id status").lean();
+  if (existing) return { id: existing._id, status: existing.status, duplicate: true };
 
   // Lazy require to avoid circular deps
   const Session = require("../models/Session");
@@ -351,6 +456,8 @@ async function uploadForSession(body, user) {
   const report = await Report.findOne({ session_id, is_deleted: { $ne: true } }).select("_id disease_ranking doctor_report patient_summary interpreted_diagnoses");
   if (!report) throw new AppError("No report found for this session — complete the interview first", 404);
 
+  const patientAge = await _getPatientAge(user._id); // #15
+
   const record = await ImageUpload.create({
     user_id:           user._id,
     upload_type,
@@ -360,6 +467,9 @@ async function uploadForSession(body, user) {
     source:            "post_session",
     session_id,
     report_id:         report._id,
+    scan_fingerprint:  fingerprint,
+    scan_date:         scan_date ? new Date(scan_date) : null,  // #14
+    clinical_context:  (clinical_context || "").slice(0, 500),  // #16
   });
 
   _runSessionImageBackground({
@@ -375,7 +485,9 @@ async function uploadForSession(body, user) {
       rag_summary:           report.doctor_report?.ragSummary              || "",
       interpreted_diagnoses: report.interpreted_diagnoses,
     },
-    patientId: patient._id,
+    patientId:       patient._id,
+    patientAge,                                   // #15
+    clinicalContext: clinical_context || "",      // #16
   });
 
   // Same analysis timeout guard as standalone uploads
@@ -393,6 +505,7 @@ async function uploadForSession(body, user) {
 
 async function _runSessionImageBackground({
   recordId, fileBase64, uploadType, mimeType, filename, reportId, reportData, patientId,
+  patientAge = null, clinicalContext = "",
 }) {
   const log = logger.child({ record_id: recordId.toString(), source: "post_session", upload_type: uploadType });
 
@@ -405,15 +518,24 @@ async function _runSessionImageBackground({
     if (uploadType === "pdf") {
       result = await _analyzePdf(fileBase64, filename, log);
     } else {
-      result = await _analyzeMedgemma(fileBase64, uploadType, log);
+      result = await _analyzeMedgemma(fileBase64, uploadType, log, { patientAge, clinicalContext }); // #15 #16
     }
 
     if (uploadType === "ct_mri" && result.status === "complete") {
       await _storeCtImages(recordId, result, log);
     }
 
+    // #6 — type mismatch warning for CT/MRI uploaded as plain image
+    let qualityWarning = result.analysis_result?.quality_warning || "";
+    if (!qualityWarning && uploadType === "ct_mri") {
+      const detected = _detectFileType(fileBase64);
+      if (detected === "image") {
+        qualityWarning = "This looks like a single image, not a DICOM series. For best results, re-upload your CT or MRI as a ZIP file of DICOM images from your hospital.";
+      }
+    }
+
     // 3. Save analysis result
-    await ImageUpload.findOneAndUpdate(
+    const saved = await ImageUpload.findOneAndUpdate(
       { _id: recordId, status: "processing" },
       { $set: {
         status:           result.status,
@@ -421,8 +543,15 @@ async function _runSessionImageBackground({
         analysis_result:  result.analysis_result,
         flagged_abnormal: result.analysis_result?.flagged_abnormal ?? false,
         error_message:    result.error_message || "",
-      }}
+        quality_warning:  qualityWarning,
+      }},
+      { new: true }
     );
+
+    // #2 — notify patient when scan flagged abnormal
+    if (saved?.flagged_abnormal) {
+      _notifyPatientAbnormal(saved.user_id, saved._id, log);
+    }
 
     // 4. Clinical correlation LLM call — only if analysis succeeded
     if (result.status === "complete" && result.analysis_result && AI_SERVICE_URL) {
@@ -448,12 +577,14 @@ async function _runSessionImageBackground({
       if (appointment) {
         const profile = await DoctorProfile.findById(appointment.doctor_id).select("user_id");
         if (profile?.user_id) {
+          const isAbnormal = result.analysis_result?.flagged_abnormal ?? false;
           await notifyUser(profile.user_id, {
-            title: "Patient uploaded a scan",
+            // #17 — urgent prefix for abnormal scans so doctor sees it immediately
+            title: isAbnormal ? "⚠️ URGENT: Abnormal scan findings" : "Patient uploaded a scan",
             body:  result.status === "complete"
-              ? "AI analysis + clinical correlation ready to review"
+              ? (isAbnormal ? "AI detected potentially abnormal findings — review required." : "AI analysis + clinical correlation ready to review")
               : "Scan received — AI analysis unavailable",
-            data: { appointment_id: String(appointment._id), report_id: reportId.toString() },
+            data: { appointment_id: String(appointment._id), report_id: reportId.toString(), flagged_abnormal: isAbnormal },
           });
         }
       }
@@ -648,8 +779,47 @@ async function _runChatImageBackground({
   }
 }
 
+// ── Retry a failed analysis ───────────────────────────────────────────────────
+// Fetches the original file from S3 and re-runs analysis.
+// Only allowed when status is "error" or "unavailable".
+
+async function retryAnalysis(id, userId) {
+  const record = await ImageUpload.findOne({ _id: id, user_id: userId, deleted_at: null });
+  if (!record) throw new AppError("Upload not found", 404);
+  if (!["error", "unavailable"].includes(record.status))
+    throw new AppError("Only failed or unavailable scans can be retried", 409);
+
+  const fileRef = record.upload_type === "ct_mri" ? (record.zip_url || record.storage_url) : record.storage_url;
+  if (!storage.isRef(fileRef))
+    throw new AppError("Original file is no longer available. Please upload the scan again.", 422);
+
+  const fileBuffer = await storage.getObjectBuffer(fileRef);
+  if (!fileBuffer) throw new AppError("Could not retrieve original file from storage. Please upload again.", 422);
+
+  const fileBase64 = fileBuffer.toString("base64");
+
+  await ImageUpload.findByIdAndUpdate(id, { status: "processing", error_message: "" });
+
+  _processInBackground(id, fileBase64, record.upload_type, record.mime_type, record.original_filename || "scan", {
+    patientAge:      await _getPatientAge(userId),
+    clinicalContext: record.clinical_context || "",
+  });
+
+  setTimeout(async () => {
+    try {
+      await ImageUpload.findOneAndUpdate(
+        { _id: id, status: "processing" },
+        { status: "error", error_message: "Analysis timed out. Please try again." }
+      );
+    } catch (_) {}
+  }, ANALYSIS_TIMEOUT_MS).unref();
+
+  return { id, status: "processing" };
+}
+
 module.exports = {
   uploadImage, listImages, listPatientImages, getImageStatus, deleteImage,
   uploadForSession,
+  retryAnalysis,
   createChatImageRecord, startChatImageBackground,
 };

@@ -208,18 +208,34 @@ def _create_thumbnail_montage(images: list, max_tiles: int = 9, tile_size: int =
 
 # ── Prompts ───────────────────────────────────────────────────────────────────
 
-_XRAY_PROMPT = """\
-You are a radiologist assistant. Analyze this chest X-ray image carefully.
+_XRAY_PROMPT_BASE = """\
+You are a radiologist assistant.
 
-Respond with ONLY a valid JSON object. Begin your response with { and end with }. No preamble, no explanation outside the JSON.
+If this image is NOT a medical X-ray or radiograph (e.g. it is a photo of a person, food, scenery, \
+a screenshot, or any non-medical subject), your entire response must be exactly:
+{{"not_medical": true, "message": "This does not appear to be a medical image. Please upload a valid X-ray, CT scan, or MRI."}}
 
-{
+If it IS a valid X-ray or radiograph, respond with ONLY a valid JSON object. Begin your response with {{ and end with }}. No preamble, no explanation outside the JSON.
+
+{{
   "summary":          "<2-3 sentence plain-language description of what you see>",
   "findings":         ["<finding 1>", "<finding 2>"],
   "flagged_abnormal": false,
   "impression":       "<overall radiological impression>"
-}
+}}
 Set flagged_abnormal to true ONLY if you see clearly pathological findings (e.g. consolidation, effusion, mass, fracture). Set it to false for a normal or unremarkable X-ray. If findings is empty, flagged_abnormal must be false."""
+
+
+def _build_xray_prompt(patient_age: int | None = None, clinical_context: str = "") -> str:
+    prompt = _XRAY_PROMPT_BASE
+    extras = []
+    if patient_age is not None:
+        extras.append(f"Patient age: {patient_age} years — adjust your interpretation of normal anatomy accordingly (e.g. thymus prominence in children, age-related degenerative changes in older adults).")
+    if clinical_context:
+        extras.append(f"Clinical context provided by patient: {clinical_context} — note any relevant implants, devices, or prior procedures visible.")
+    if extras:
+        prompt += "\n\nAdditional context:\n" + "\n".join(extras)
+    return prompt
 
 # CT/MRI prompt is split into instruction (placed before the images) and query
 # (placed after), matching the multi-image format in the official notebook.
@@ -228,18 +244,34 @@ _CT_MRI_INSTRUCTION = (
     "scan slices. Review all slices provided below carefully before responding."
 )
 
-_CT_MRI_QUERY = """\
+_CT_MRI_QUERY_BASE = """\
 
 
-Based on all the slices provided above, respond with ONLY a valid JSON object. Begin your response with { and end with }. No preamble, no explanation outside the JSON.
+If these slices do NOT look like a CT or MRI scan (e.g. they are photos of people, food, scenery, or screenshots), \
+your entire response must be exactly:
+{{"not_medical": true, "message": "This does not appear to be a medical scan. Please upload a valid CT or MRI as a ZIP of DICOM images."}}
 
-{
+If they ARE a valid CT or MRI scan, respond with ONLY a valid JSON object. Begin your response with {{ and end with }}. No preamble, no explanation outside the JSON.
+
+{{
   "summary":          "<2-3 sentence plain-language description of the overall scan>",
   "findings":         ["<finding 1>", "<finding 2>"],
   "flagged_abnormal": false,
   "impression":       "<overall radiological impression>"
-}
+}}
 Set flagged_abnormal to true ONLY if you see clearly pathological findings (e.g. mass, haemorrhage, infarct, fracture, significant oedema). Set it to false for a normal or unremarkable scan. If findings is empty, flagged_abnormal must be false."""
+
+
+def _build_ct_mri_query(patient_age: int | None = None, clinical_context: str = "") -> str:
+    query = _CT_MRI_QUERY_BASE
+    extras = []
+    if patient_age is not None:
+        extras.append(f"Patient age: {patient_age} years — adjust interpretation for developmental/age-related findings.")
+    if clinical_context:
+        extras.append(f"Clinical context: {clinical_context}")
+    if extras:
+        query += "\n\nAdditional context:\n" + "\n".join(extras)
+    return query
 
 
 # ── Text-format fallback parser ───────────────────────────────────────────────
@@ -530,10 +562,21 @@ def _dicoms_from_zip(zf: zipfile.ZipFile, dcm_names: list, modality: str) -> lis
             continue
 
     if not slices:
+        # Try to detect if failures were due to encryption (#4)
+        encryption_hint = ""
+        for name in dcm_names[:3]:
+            try:
+                raw = zf.read(name) if hasattr(zf, 'read') else b""
+                # Encrypted DICOMs often contain "EncryptedAttributesSequence" or specific UIDs
+                if b"EncryptedAttributes" in raw or b"1.2.840.10008.1.2.1.99" in raw:
+                    encryption_hint = " The DICOM files appear to be encrypted — please ask your imaging centre for an unencrypted export."
+                    break
+            except Exception:
+                pass
         raise ValueError(
-            "No readable DICOM slices found. "
-            "The files may be old-format DICOM (pre-1993) without the standard header, "
-            "which is not supported. Please ask your imaging centre for a modern DICOM export."
+            "No readable DICOM slices found." + (encryption_hint or
+            " The files may be old-format DICOM (pre-1993) without the standard header, "
+            "or they may be encrypted. Please ask your imaging centre for a modern unencrypted DICOM export.")
         )
 
     # Multiple series in one ZIP — auto-select the largest (most slices).
@@ -587,12 +630,16 @@ def _dicoms_from_zip(zf: zipfile.ZipFile, dcm_names: list, modality: str) -> lis
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 class XrayRequest(BaseModel):
-    image_base64: str
+    image_base64:     str
+    patient_age:      Optional[int] = None
+    clinical_context: Optional[str] = None
 
 
 class CtMriRequest(BaseModel):
-    image_base64: str
-    modality:     Optional[str] = "ct"  # "ct" or "mri"
+    image_base64:     str
+    modality:         Optional[str] = "ct"  # "ct" or "mri"
+    patient_age:      Optional[int] = None
+    clinical_context: Optional[str] = None
 
 
 @app.get("/health")
@@ -600,13 +647,49 @@ def health():
     return {"status": "ok", "model": "medgemma-1.5-4b-it"}
 
 
+def _check_quality(img) -> str | None:
+    """Return a quality warning string if the image is too dark or overexposed, else None."""
+    import numpy as np
+    gray = np.array(img.convert("L"), dtype=np.float32)
+    mean = gray.mean()
+    if mean < 10:
+        return "Image appears very dark — the scan may be underexposed. Results may be unreliable."
+    if mean > 245:
+        return "Image appears overexposed (nearly all white) — results may be unreliable."
+    return None
+
+
+def _parse_not_medical(result: dict) -> dict:
+    """Raise HTTPException 422 if model flagged not_medical, else return result unchanged."""
+    if result.get("not_medical"):
+        raise HTTPException(
+            status_code=422,
+            detail=result.get("message", "This does not appear to be a medical image. Please upload a valid X-ray, CT, or MRI."),
+        )
+    return result
+
+
 @app.post("/analyze/xray")
 def analyze_xray(req: XrayRequest):
-    from PIL import Image
+    from PIL import Image, ImageOps
 
     img_bytes = base64.b64decode(req.image_base64)
-    img       = Image.open(io.BytesIO(img_bytes)).convert("RGB")
-    return _run_inference(_XRAY_PROMPT, img)
+    img       = Image.open(io.BytesIO(img_bytes))
+    img       = ImageOps.exif_transpose(img)  # auto-rotate based on EXIF orientation (#9)
+    img       = img.convert("RGB")
+
+    quality_warning = _check_quality(img)  # #10
+
+    prompt = _build_xray_prompt(
+        patient_age=req.patient_age,
+        clinical_context=(req.clinical_context or "").strip(),
+    )
+    result = _run_inference(prompt, img)
+    _parse_not_medical(result)
+
+    if quality_warning:
+        result["quality_warning"] = quality_warning
+    return result
 
 
 @app.post("/analyze/ct-mri")
@@ -653,10 +736,16 @@ def analyze_ct_mri(req: CtMriRequest):
         indices         = [int(round(i / (INFERENCE_SLICES - 1) * (n - 1))) for i in range(INFERENCE_SLICES)]
         selected_slices = [volume_images[idx] for idx in indices]
 
+    ct_mri_query = _build_ct_mri_query(
+        patient_age=req.patient_age,
+        clinical_context=(req.clinical_context or "").strip(),
+    )
     try:
-        result = _run_multi_slice_inference(_CT_MRI_INSTRUCTION, _CT_MRI_QUERY, selected_slices)
+        result = _run_multi_slice_inference(_CT_MRI_INSTRUCTION, ct_mri_query, selected_slices)
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Inference failed: {exc}")
+
+    _parse_not_medical(result)
 
     result["modality"]      = modality
     result["model_used"]    = "medgemma-1.5-4b"

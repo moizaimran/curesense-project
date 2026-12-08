@@ -12,6 +12,18 @@ export const SCAN_FAILED_MESSAGE =
 export const SCAN_TIMEOUT_MESSAGE =
   "The analysis took too long and stopped. Try uploading the scan again in a few minutes.";
 
+// #19 — shown when the upload itself fails (network drop, request never reached backend)
+export const SCAN_UPLOAD_FAILED_MESSAGE =
+  "Upload failed. Check your internet connection and try again. Your scan was not saved.";
+
+// #7 / #8 — shown as a tip in the upload UI before sending
+export const SCAN_UPLOAD_QUALITY_TIP =
+  "For best results, upload the original digital file from your hospital or radiology centre — not a photo or screenshot of the scan.";
+
+// #1 — AI analysis disclaimer (also returned by backend as ai_disclaimer field)
+export const AI_DISCLAIMER =
+  "AI analysis is for informational purposes only. It does not replace professional medical diagnosis. Always consult a qualified doctor to interpret these findings.";
+
 const TECHNICAL = [
   /https?:\/\//i,
   /\b(aws|sagemaker|cloudwatch|endpoint|invoke\w*|boto|botocore|lambda)\b/i,
@@ -27,5 +39,7 @@ export function friendlyScanError(raw?: string | null): string {
   if (!msg) return SCAN_FAILED_MESSAGE;
   const technical = msg.length > 160 || TECHNICAL.some((re) => re.test(msg));
   if (!technical) return msg;
-  return /timed? ?out|timeout/i.test(msg) ? SCAN_TIMEOUT_MESSAGE : SCAN_FAILED_MESSAGE;
+  if (/timed? ?out|timeout/i.test(msg)) return SCAN_TIMEOUT_MESSAGE;
+  if (/network|ECONNREFUSED|ENOTFOUND|fetch/i.test(msg)) return SCAN_UPLOAD_FAILED_MESSAGE;
+  return SCAN_FAILED_MESSAGE;
 }
