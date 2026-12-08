@@ -3,7 +3,13 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 const mockPush = jest.fn();
 const mockNavigate = jest.fn();
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, navigate: mockNavigate, replace: jest.fn() }) }));
+jest.mock('expo-router', () => {
+  const React = require('react');
+  return {
+    useRouter: () => ({ push: mockPush, navigate: mockNavigate, replace: jest.fn() }),
+    useFocusEffect: (cb: () => void) => React.useEffect(cb, []),
+  };
+});
 jest.mock('@/utils/storage', () => ({
   getAuthToken: jest.fn().mockResolvedValue('tok'),
   getItemAsync: jest.fn().mockResolvedValue('pat1'),
@@ -23,7 +29,8 @@ const pickRemove = () =>
 const row = (over: object) => ({
   _id: 's1', status: 'completed', session_name: 'Back Pain', turn_count: 5,
   started_at: '2026-11-24T04:00:00Z', completed_at: '2026-11-24T04:20:00Z', last_activity_at: '2026-11-24T04:20:00Z',
-  consultation_type: 'text', report: { _id: 'r1', appointment_id: 'a1', referral_specialty: 'Orthopedic Surgeon' }, appointment: null,
+  consultation_type: 'text', report: { _id: 'r1', appointment_id: 'a1', referral_specialty: 'Orthopedic Surgeon' },
+  appointment: { _id: 'a1', status: 'awaiting_payment', date: null, doctor_name: 'Dr. Test' },
   ...over,
 });
 
@@ -59,7 +66,7 @@ describe('Health Reports screen', () => {
     expect(await findByText('Back Pain')).toBeTruthy();
     expect(historyCalls()[0]).toContain('http://api/api/sessions/patient/pat1/history?page=1&limit=30&sort=newest');
     expect(getByText('Referred to Orthopedic Surgeon')).toBeTruthy();
-    expect(getByText('Appointment booked')).toBeTruthy();
+    expect(getByText(/Appointment booked/)).toBeTruthy();
     expect(getByText('Continue consultation')).toBeTruthy();
     expect(getByText(/timed out/)).toBeTruthy();
     expect(getByText('3 consultations')).toBeTruthy();

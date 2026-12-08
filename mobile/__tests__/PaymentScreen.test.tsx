@@ -57,7 +57,7 @@ test('a valid card is sent to the server and the success screen shows', async ()
   expect(screen.getByText(/paid with Visa ending 4242/)).toBeTruthy();
 
   await fireEvent.press(screen.getByText('View appointment'));
-  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(patient)/appointment-detail', params: { appointment_id: 'appt-1' } });
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(patient)/appointment-detail', params: { appointment_id: 'appt-1', from_payment: '1' } });
 });
 
 test.each([

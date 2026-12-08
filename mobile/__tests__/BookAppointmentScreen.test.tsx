@@ -46,6 +46,9 @@ test('a free consultation: pick a day, request it, open the new appointment', as
   await fireEvent.press(await screen.findByLabelText('5 January 2099, 3 places left'));
   await fireEvent.press(await screen.findByText('Request appointment'));
 
+  // Free booking shows a success panel first; "View appointment" triggers the navigation
+  await fireEvent.press(await screen.findByText('View appointment'));
+
   await waitFor(() => expect(mockReplace).toHaveBeenCalled());
   const post = fetchMock.mock.calls.find(([url, init]) => String(url).endsWith('/api/appointments') && init?.method === 'POST')!;
   expect(JSON.parse((post[1] as any).body)).toEqual({
