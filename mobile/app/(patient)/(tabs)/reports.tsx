@@ -430,23 +430,29 @@ export default function ReportsScreen() {
                     <Text style={type.caption}>{fmtDate(sess.completed_at ?? sess.started_at)}</Text>
                   </View>
                 </View>
-                {(report?.patient_summary?.referralSpecialty || (report?.appointment_id && sess.appointment?.status !== "cancelled")) && (
-                  <View style={s.facts}>
-                    {!!report?.patient_summary?.referralSpecialty && (
-                      <Text style={s.fact}>Referred to {report.patient_summary.referralSpecialty}</Text>
-                    )}
-                    {!!report?.appointment_id && sess.appointment?.status !== "cancelled" && (
-                      <Pressable onPress={() => router.push({ pathname: "/(patient)/appointment-detail", params: { appointment_id: sess.appointment!._id } } as any)}>
-                        <Text style={[s.fact, s.factGood]}>
-                          {sess.appointment?.status === "confirmed" ? "Appointment confirmed ›" :
-                           sess.appointment?.status === "pending_admin_review" ? "Appointment pending ›" :
-                           sess.appointment?.status === "completed" ? "Appointment completed ›" :
-                           "Appointment booked ›"}
-                        </Text>
-                      </Pressable>
-                    )}
-                  </View>
-                )}
+                {(() => {
+                  const TERMINAL = ["cancelled", "rejected", "no_show"];
+                  const apptActive = !!report?.appointment_id && !TERMINAL.includes(sess.appointment?.status ?? "");
+                  const hasReferral = !!report?.patient_summary?.referralSpecialty;
+                  if (!hasReferral && !apptActive) return null;
+                  return (
+                    <View style={s.facts}>
+                      {hasReferral && (
+                        <Text style={s.fact}>Referred to {report!.patient_summary.referralSpecialty}</Text>
+                      )}
+                      {apptActive && sess.appointment && (
+                        <Pressable onPress={() => router.push({ pathname: "/(patient)/appointment-detail", params: { appointment_id: sess.appointment!._id } } as any)}>
+                          <Text style={[s.fact, s.factGood]}>
+                            {sess.appointment.status === "confirmed"           ? "Appointment confirmed ›"  :
+                             sess.appointment.status === "pending_admin_review" ? "Appointment pending ›"    :
+                             sess.appointment.status === "completed"            ? "Appointment completed ›"  :
+                                                                                  "Appointment booked ›"}
+                          </Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  );
+                })()}
                 <View style={s.openRow}>
                   <Text style={[type.bodyStrong, { color: color.primary }]}>Open report</Text>
                   <Ionicons name="chevron-forward" size={18} color={color.primary} />
