@@ -121,25 +121,9 @@ export default function ShareScanScreen() {
         </View>
 
         <ScrollView contentContainerStyle={[s.body, { paddingBottom: insets.bottom + space.xxl }]} keyboardShouldPersistTaps="handled">
-          <View style={s.info}>
-            <Ionicons name="lock-closed" size={18} color={color.navy} />
-            <Text style={[t.body, { flex: 1, color: color.inkSoft }]}>
-              Only the doctor you choose can see this scan. It goes into your conversation with them, and you can stop sharing at any time.
-            </Text>
-          </View>
-
-          <TextField
-            label="Note for your doctor (optional)"
-            value={note}
-            onChangeText={setNote}
-            maxLength={500}
-            placeholder="For example: this is the X-ray from last week"
-            multiline
-          />
-
           {!!error && <Notice tone="danger">{error}</Notice>}
 
-          <Text style={[t.heading, { color: color.navy, marginTop: space.sm }]} accessibilityRole="header">Your doctors</Text>
+          <Text style={[t.heading, { color: color.navy }]} accessibilityRole="header">Choose a doctor</Text>
 
           {loading ? (
             <ActivityIndicator color={color.primary} style={{ marginTop: 30 }} accessibilityLabel="Loading your doctors" />
@@ -191,6 +175,23 @@ export default function ShareScanScreen() {
               );
             })
           )}
+
+          {/* Note field and privacy notice below the doctor list */}
+          <TextField
+            label="Note for your doctor (optional)"
+            value={note}
+            onChangeText={setNote}
+            maxLength={500}
+            placeholder="For example: this is the X-ray from last week"
+            multiline
+          />
+
+          <View style={s.info}>
+            <Ionicons name="lock-closed" size={16} color={color.navy} />
+            <Text style={[t.caption, { flex: 1, color: color.inkSoft }]}>
+              Only the doctor you choose can see this scan. It goes into your conversation with them, and you can stop sharing at any time.
+            </Text>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>

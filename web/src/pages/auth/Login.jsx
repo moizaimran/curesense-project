@@ -11,6 +11,8 @@ import {
     loginFailure,
     selectAuthLoading,
     selectAuthError,
+    selectToken,
+    selectUser,
 } from "../../features/auth/authSlice";
 import { signInToPortal } from "../../utils/auth";
 import { api } from "../../utils/api";
@@ -21,6 +23,14 @@ const Login = () => {
     const location  = useLocation();
     const loading   = useSelector(selectAuthLoading);
     const authError = useSelector(selectAuthError);
+    const token     = useSelector(selectToken);
+    const user      = useSelector(selectUser);
+
+    // Already signed in — skip the login form entirely
+    useEffect(() => {
+        if (!token || !user) return;
+        navigate(user.role === "admin" ? "/admin" : "/", { replace: true });
+    }, [token, user, navigate]);
 
     const [role,     setRole]    = useState("doctor");
     const [email,    setEmail]   = useState("");

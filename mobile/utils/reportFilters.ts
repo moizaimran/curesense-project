@@ -8,7 +8,7 @@ import { prettyDate } from "@/utils/calendar";
 
 export type DateRange = "" | "today" | "last_7_days" | "this_month" | "previous_month" | "custom";
 export type TimeSlot = "" | "morning" | "afternoon" | "evening" | "night";
-export type AppointmentFilter = "" | "has" | "not_booked";
+export type AppointmentFilter = "" | "has" | "not_booked" | "cancelled";
 export type SortKey = "newest" | "oldest";
 
 export const NOT_REFERRED = "__not_referred__";
@@ -55,6 +55,7 @@ export const TIME_SLOTS: { key: TimeSlot; label: string; hint: string; icon: str
 export const APPOINTMENT_FILTERS: { key: AppointmentFilter; label: string }[] = [
   { key: "has", label: "Appointment booked" },
   { key: "not_booked", label: "No appointment" },
+  { key: "cancelled", label: "Appointment cancelled" },
 ];
 
 export const SORTS: { key: SortKey; label: string }[] = [

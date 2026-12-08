@@ -6,11 +6,12 @@
 // an Assignment is terminated. Only access (PatientDoctorAssignment) is revoked.
 //
 // status lifecycle:
-//   pending_admin_review → admin reviews first-visit requests
-//   confirmed            → admin approved (or auto-confirmed for repeat visits)
+//   awaiting_payment     → paid booking created; slot held until payment arrives
+//   pending_admin_review → payment confirmed (or free); waiting for admin approval
+//   confirmed            → admin approved (or auto-confirmed for free repeat visits)
 //   rejected             → admin rejected the slot request
 //   completed            → visit happened
-//   cancelled            → patient or doctor cancelled
+//   cancelled            → patient or doctor cancelled, or payment window expired
 //   no_show              → patient didn't attend
 //
 // First appointment per pair requires admin review.
@@ -229,6 +230,7 @@ const AppointmentSchema = new mongoose.Schema(
     status: {
       type: String,
       enum: [
+        "awaiting_payment",
         "pending_admin_review",
         "confirmed",
         "rejected",

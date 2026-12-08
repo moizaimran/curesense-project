@@ -123,7 +123,7 @@ async function createAppointment(body, user) {
     const bookedCount = await Appointment.countDocuments({
       doctor_id: doctor._id,
       "requested_slot.date": requestedDate,
-      status: { $in: ["confirmed", "pending_admin_review"] },
+      status: { $in: ["confirmed", "pending_admin_review", "awaiting_payment"] },
     });
     if (bookedCount >= exceptionForDate.max_patients)
       throw new AppError("This day is fully booked — please choose another date", 409);
@@ -135,12 +135,21 @@ async function createAppointment(body, user) {
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
 
-  // Paid consultations always go through admin review so the admin can verify
-  // the payment. Free repeat visits are confirmed straight away (as before).
-  const payment           = paymentService.initialPayment(doctor);
-  const isRepeatVisit     = assignment.status === "active";
-  const needsReview       = !isRepeatVisit || payment.required;
-  const appointmentStatus = needsReview ? "pending_admin_review" : "confirmed";
+  // Paid bookings start in awaiting_payment — the slot is held while the patient
+  // pays. Once payment is confirmed, paymentService transitions the appointment
+  // to pending_admin_review so the admin can review it.
+  // Free first-visits need admin review; free repeat-visits auto-confirm.
+  const payment       = paymentService.initialPayment(doctor);
+  const isRepeatVisit = assignment.status === "active";
+  let appointmentStatus;
+  if (payment.required) {
+    appointmentStatus = "awaiting_payment";
+  } else if (!isRepeatVisit) {
+    appointmentStatus = "pending_admin_review";
+  } else {
+    appointmentStatus = "confirmed";
+  }
+  const needsReview = appointmentStatus === "pending_admin_review";
 
   const appointment = await Appointment.create({
     patient_id:     patientId,
@@ -227,9 +236,12 @@ async function getDoctorAppointments(userId, query) {
   if (!profile) throw new AppError("Doctor profile not found", 404);
 
   const { status } = query;
-  if (status === "pending_admin_review") return [];
+  if (status === "pending_admin_review" || status === "awaiting_payment") return [];
 
-  const filter = { doctor_id: profile._id, status: { $ne: "pending_admin_review" } };
+  const filter = {
+    doctor_id: profile._id,
+    status: { $nin: ["pending_admin_review", "awaiting_payment"] },
+  };
   if (status) filter.status = status;
 
   return Appointment.find(filter)
@@ -520,7 +532,7 @@ async function cancelAppointment(appointmentId, user) {
   if (!appointment) throw new AppError("Appointment not found", 404);
   if (appointment.patient_id.toString() !== user.patient_id?.toString())
     throw new AppError("Access denied", 403);
-  if (!["confirmed", "pending_admin_review"].includes(appointment.status))
+  if (!["confirmed", "pending_admin_review", "awaiting_payment"].includes(appointment.status))
     throw new AppError(`Cannot cancel an appointment with status '${appointment.status}'`, 409);
 
   appointment.status = "cancelled";

@@ -119,7 +119,7 @@ function statusAfterRelease(payment) {
 // has passed, so the slot frees up for other patients.
 async function expireUnpaidAppointments({ doctorId } = {}) {
   const filter = {
-    status: "pending_admin_review",
+    status: { $in: ["awaiting_payment", "pending_admin_review"] },
     "payment.status": "unpaid",
     "payment.due_by": { $lt: new Date() },
   };
@@ -152,7 +152,7 @@ async function loadPayableAppointment(appointmentId, user) {
 
   const p = appointment.payment;
   if (!p?.required) throw new AppError("No payment is required for this appointment", 409);
-  if (appointment.status !== "pending_admin_review")
+  if (!["awaiting_payment", "pending_admin_review"].includes(appointment.status))
     throw new AppError(`This appointment is already ${appointment.status}`, 409);
   if (p.status !== "unpaid")
     throw new AppError(["paid", "verified"].includes(p.status)
@@ -180,6 +180,10 @@ async function payByCard(appointmentId, user, body) {
     gateway_ref: charge.gateway_ref,
     paid_at:     new Date(),
   });
+  // Payment done — move to admin review queue now
+  if (appointment.status === "awaiting_payment") {
+    appointment.status = "pending_admin_review";
+  }
   await appointment.save();
   activity.cardPaymentReceived(appointment);
   return { payment: appointment.payment };
@@ -300,13 +304,16 @@ async function verifySafepayPayment(appointmentId, user) {
   if (!PAID_STATES.includes(state))
     return { payment: p, safepay_state: state, confirmed: false };
 
-  // Update appointment as paid
+  // Update appointment as paid and move it to admin review queue
   Object.assign(p, {
     status:           "paid",
     paid_at:          new Date(),
     card_brand:       txn?.card?.scheme    || "",
     card_last4:       txn?.card?.last_four || "",
   });
+  if (appointment.status === "awaiting_payment") {
+    appointment.status = "pending_admin_review";
+  }
   await appointment.save();
   activity.cardPaymentReceived(appointment);
   return { payment: p, safepay_state: state, confirmed: true };
@@ -336,6 +343,9 @@ async function handleSafepayWebhook(payload, rawBody, signature) {
     card_brand:       data?.transaction?.card?.scheme     || "",
     card_last4:       data?.transaction?.card?.last_four  || "",
   });
+  if (appointment.status === "awaiting_payment") {
+    appointment.status = "pending_admin_review";
+  }
   await appointment.save();
   activity.cardPaymentReceived(appointment);
   return { success: true };

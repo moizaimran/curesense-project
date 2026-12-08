@@ -11,6 +11,7 @@ const logger       = require("../utils/logger");
 const emailService = require("./emailService");
 const User         = require("../models/User");
 const DoctorProfile = require("../models/DoctorProfile");
+const Settings     = require("../models/Settings");
 
 const CATEGORIES = ["appointment_updates", "payment_updates", "messages"];
 
@@ -40,6 +41,13 @@ async function emailDoctor(doctorProfileId, category, message) {
 }
 
 async function emailAdmins(category, message) {
+  // Gated by the systemAlerts setting — defaults to true if the setting is missing
+  try {
+    const s = await Settings.findOne({ _key: "singleton" }).select("systemAlerts").lean();
+    if (s?.systemAlerts === false) return 0;
+  } catch {
+    // DB error reading settings — proceed and send anyway (fail-open)
+  }
   const admins = await User.find({ role: "admin" }).select("_id").lean();
   const sent = await Promise.all(admins.map((a) => emailUser(a._id, category, message)));
   return sent.filter(Boolean).length;

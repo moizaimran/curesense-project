@@ -53,7 +53,8 @@ export default function AppointmentDetailScreen() {
   const router = useRouter();
 
   // `tab` is set when opened from a notification (e.g. a new prescription → details)
-  const { appointment_id, tab: requestedTab } = useLocalSearchParams<{ appointment_id: string; tab?: string }>();
+  // `from_payment` is set when arriving from the payment screen — back should go to the appointments tab
+  const { appointment_id, tab: requestedTab, from_payment } = useLocalSearchParams<{ appointment_id: string; tab?: string; from_payment?: string }>();
 
   const [appt, setAppt] = useState<Appointment | null>(null);
   const [loading, setLoading] = useState(true);
@@ -530,7 +531,11 @@ export default function AppointmentDetailScreen() {
 
   const isCompleted = appt.status === "completed";
 
-  const isPending = appt.status === "pending_admin_review";
+  const isAwaitingPayment = appt.status === "awaiting_payment";
+
+  const isPendingReview = appt.status === "pending_admin_review";
+
+  const isPending = isAwaitingPayment || isPendingReview;
 
   const canCancel = isOngoing || isPending;
 
@@ -542,7 +547,8 @@ export default function AppointmentDetailScreen() {
     (isOngoing || isCompleted) && testsRequested.length > 0;
 
   let chatClosedNote = "Chat is closed for this appointment.";
-  if (isPending) chatClosedNote = "You can message your doctor once the appointment is confirmed.";
+  if (isAwaitingPayment) chatClosedNote = "Complete your payment to get started with this appointment.";
+  else if (isPendingReview) chatClosedNote = "You can message your doctor once the appointment is confirmed.";
   else if (isCompleted) chatClosedNote = "This consultation has ended — messages are read-only.";
 
   const canSend = (!!messageText.trim() || !!pendingFile) && !sending;
@@ -560,7 +566,7 @@ export default function AppointmentDetailScreen() {
 
         <View style={[ui.header, { paddingTop: insets.top + 8 }]}>
           <TouchableOpacity
-            onPress={() => router.back()}
+            onPress={() => from_payment ? router.replace("/(patient)/(tabs)/chat" as any) : router.back()}
             style={ui.backBtn}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityLabel="Back"
@@ -945,7 +951,7 @@ export default function AppointmentDetailScreen() {
               {appt.payment.status === "refund_due" && (
                 <Text style={s.paymentStatus}>Your payment will be refunded by CureSense.</Text>
               )}
-              {isPending && appt.payment.status === "unpaid" && (
+              {(isAwaitingPayment || isPendingReview) && appt.payment.status === "unpaid" && (
                 <TouchableOpacity
                   style={s.payBtn}
                   activeOpacity={0.85}
@@ -965,14 +971,22 @@ export default function AppointmentDetailScreen() {
 
           {/* Pending info note */}
 
-          {isPending && (
+          {isAwaitingPayment && (
+            <View style={s.infoNote}>
+              <Ionicons name="card-outline" size={20} color={color.warning} />
+              <Text style={s.infoNoteText}>
+                Your slot is reserved. Complete your payment above to submit the appointment for review.
+              </Text>
+            </View>
+          )}
+
+          {isPendingReview && (
             <View style={s.infoNote}>
               <Ionicons
                 name="information-circle-outline"
                 size={20}
                 color={color.warning}
               />
-
               <Text style={s.infoNoteText}>
                 Your appointment request is being reviewed. You'll be notified
                 once confirmed.

@@ -74,7 +74,12 @@ export default function ProfileScreen() {
       const patient_id = await Storage.getItemAsync("patient_id");
 
       if (!token) {
-        router.replace("/" as any);
+        // null can mean the refresh token is gone (not signed in) OR a network
+        // error hit while trying to refresh a valid session. Only redirect on
+        // the former — a network blip shouldn't sign the user out.
+        const rt = await Storage.getItemAsync("refresh_token");
+        if (!rt) router.replace("/" as any);
+        setError("Could not connect. Check your connection and try again.");
         return;
       }
 

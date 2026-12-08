@@ -104,7 +104,7 @@ export default function PaymentScreen() {
   const canPay = payment?.status === "unpaid";
 
   function goToAppointment() {
-    router.replace({ pathname: "/(patient)/appointment-detail", params: { appointment_id } } as any);
+    router.replace({ pathname: "/(patient)/appointment-detail", params: { appointment_id, from_payment: "1" } } as any);
   }
 
   async function submitSafepay() {
@@ -186,7 +186,7 @@ export default function PaymentScreen() {
           <ScreenHeader
             title="Payment"
             subtitle={doctor_name ? `Consultation with Dr. ${doctor_name}` : undefined}
-            onBack={goToAppointment}
+            onBack={done ? goToAppointment : () => router.back()}
           />
         </View>
 

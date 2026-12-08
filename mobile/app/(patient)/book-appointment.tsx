@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Ionicons } from "@expo/vector-icons";
 import { Button, Notice, ScreenHeader } from "@/components/ui";
 import { API_URL } from "@/constants/api";
 import { color, font, layout, radius, space, type as t } from "@/constants/theme";
@@ -120,6 +121,8 @@ export default function BookAppointmentScreen() {
   const [bookingError, setBookingError] = useState("");
   // Consultation fee (PKR) — shown before booking; null while loading
   const [fee, setFee] = useState<number | null>(null);
+  // Set after a free booking is confirmed; shows success panel instead of redirecting
+  const [booked, setBooked] = useState<{ appointment_id: string } | null>(null);
 
   useEffect(() => {
     if (!doctor_profile_id) return;
@@ -190,12 +193,16 @@ export default function BookAppointmentScreen() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Booking failed");
 
-      // Paid consultation → go straight to checkout (slot is held while paying).
-      // Free → open the new appointment. (No Alert: it does nothing on web.)
-      router.replace({
-        pathname: data.payment_required ? "/(patient)/payment" : "/(patient)/appointment-detail",
-        params: { appointment_id: data.appointment._id, doctor_name: doctor_name ?? "" },
-      } as any);
+      // Paid: slot is held — go straight to checkout with no delay.
+      // Free: show a success panel with "View appointment" and "Back to Reports" options.
+      if (data.payment_required) {
+        router.replace({
+          pathname: "/(patient)/payment",
+          params: { appointment_id: data.appointment._id, doctor_name: doctor_name ?? "" },
+        } as any);
+      } else {
+        setBooked({ appointment_id: data.appointment._id });
+      }
     } catch (e: any) {
       // If the day filled up right as we tried to book, refresh both the
       // date list and the slots for this date so the patient sees it.
@@ -221,6 +228,35 @@ export default function BookAppointmentScreen() {
       </View>
 
       <ScrollView contentContainerStyle={[s.container, { paddingBottom: insets.bottom + space.xxl }]} showsVerticalScrollIndicator={false}>
+        {/* ── Booking confirmed (free consultations) ─────────────────────────── */}
+        {booked ? (
+          <View style={s.successBox}>
+            <View style={s.successIcon}>
+              <Ionicons name="checkmark-circle" size={48} color={color.success} />
+            </View>
+            <Text style={[s.step, { textAlign: "center" }]}>Appointment requested</Text>
+            <Text style={[t.body, { color: color.inkSoft, textAlign: "center" }]}>
+              An admin reviews your request before the doctor is notified. You'll see the status in Appointments.
+            </Text>
+            <Button
+              icon="calendar-outline"
+              label="View appointment"
+              onPress={() =>
+                router.replace({
+                  pathname: "/(patient)/appointment-detail",
+                  params: { appointment_id: booked.appointment_id, doctor_name: doctor_name ?? "" },
+                } as any)
+              }
+            />
+            <Button
+              variant="secondary"
+              icon="document-text-outline"
+              label="Back to Reports"
+              onPress={() => router.replace("/(patient)/(tabs)/reports" as any)}
+            />
+          </View>
+        ) : (
+          <>
         {/* Step 1: date */}
         <View style={s.section}>
           <Text style={s.step} accessibilityRole="header">1. Choose a day</Text>
@@ -305,6 +341,8 @@ export default function BookAppointmentScreen() {
             </Text>
           </View>
         )}
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -331,6 +369,16 @@ const s = StyleSheet.create({
   container: { width: "100%", maxWidth: layout.maxWidth, alignSelf: "center", paddingHorizontal: layout.gutter, gap: space.xl },
   section: { gap: space.md },
   step: { ...t.heading, color: color.navy },
+  successBox: {
+    gap: space.lg,
+    padding: space.xl,
+    borderRadius: radius.lg,
+    backgroundColor: color.surface,
+    borderWidth: 1,
+    borderColor: color.line,
+    alignItems: "center",
+  },
+  successIcon: { marginBottom: space.xs },
   summary: {
     backgroundColor: color.surface,
     borderRadius: radius.lg,

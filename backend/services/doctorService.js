@@ -12,6 +12,17 @@ const INVALID_SPECIALTY = "specialty must be one of the listed specialties (GET 
 const User               = require("../models/User");
 const DoctorProfile      = require("../models/DoctorProfile");
 const DoctorAvailability = require("../models/DoctorAvailability");
+const Settings           = require("../models/Settings");
+
+// Returns the boolean value of a Settings flag; defaults to true (send) on any error.
+async function getSettingFlag(field) {
+  try {
+    const s = await Settings.findOne({ _key: "singleton" }).select(field).lean();
+    return s?.[field] !== false;
+  } catch {
+    return true;
+  }
+}
 
 // ── POST /api/doctors/register ────────────────────────────────────────────────
 
@@ -123,10 +134,13 @@ async function registerDoctor(body) {
     })
   ).catch((err) => console.error("[registerDoctor] PMDC check failed:", err.message));
 
-  // Send registration confirmation email (fire-and-forget)
-  sendDoctorRegistrationEmail(normalizedEmail, name).catch((err) =>
-    console.error("[registerDoctor] registration email failed:", err.message)
-  );
+  // Send registration confirmation email (fire-and-forget, gated by doctorApprovalEmails setting)
+  getSettingFlag("doctorApprovalEmails").then((enabled) => {
+    if (!enabled) return;
+    sendDoctorRegistrationEmail(normalizedEmail, name).catch((err) =>
+      console.error("[registerDoctor] registration email failed:", err.message)
+    );
+  });
 
   return {
     user: {
@@ -465,22 +479,28 @@ async function adminVerifyDoctor(id, { decision, rejection_reason }, verifiedByI
     profile.verified_by = verifiedById;
     profile.verified_at = new Date();
 
-    // Notify doctor their account is approved
+    // Notify doctor their account is approved (gated by doctorApprovalEmails setting)
     if (doctorUser?.email) {
-      sendDoctorApprovalEmail(doctorUser.email, doctorUser.name || "Doctor").catch((err) =>
-        console.error("[adminVerifyDoctor] approval email failed:", err.message)
-      );
+      getSettingFlag("doctorApprovalEmails").then((enabled) => {
+        if (!enabled) return;
+        sendDoctorApprovalEmail(doctorUser.email, doctorUser.name || "Doctor").catch((err) =>
+          console.error("[adminVerifyDoctor] approval email failed:", err.message)
+        );
+      });
     }
   } else {
     if (!rejection_reason?.trim()) throw new AppError("rejection_reason is required when rejecting", 400);
     profile.status           = "rejected";
     profile.rejection_reason = rejection_reason.trim();
 
-    // Notify doctor their account was rejected with reason
+    // Notify doctor their account was rejected with reason (gated by doctorApprovalEmails setting)
     if (doctorUser?.email) {
-      sendDoctorRejectionEmail(doctorUser.email, doctorUser.name || "Doctor", rejection_reason.trim()).catch((err) =>
-        console.error("[adminVerifyDoctor] rejection email failed:", err.message)
-      );
+      getSettingFlag("doctorApprovalEmails").then((enabled) => {
+        if (!enabled) return;
+        sendDoctorRejectionEmail(doctorUser.email, doctorUser.name || "Doctor", rejection_reason.trim()).catch((err) =>
+          console.error("[adminVerifyDoctor] rejection email failed:", err.message)
+        );
+      });
     }
   }
 

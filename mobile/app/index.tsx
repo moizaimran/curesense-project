@@ -3,7 +3,8 @@ import { Ionicons } from "@expo/vector-icons";
 // import { GoogleSignin, statusCodes } from "@react-native-google-signin/google-signin";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import * as Storage from "@/utils/storage";
 
 // GoogleSignin.configure({ ... });
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -22,6 +23,15 @@ export default function HomeScreen() {
   const [error, setError]         = useState("");
   const [loading, setLoading]     = useState(false);
   const [gLoading, setGLoading]   = useState(false);
+
+  // If a session is already stored, skip the login form and go straight in.
+  // This handles the case where the app opens to the login screen but the
+  // user is already authenticated (e.g. navigation state was reset).
+  useEffect(() => {
+    Storage.getItemAsync("refresh_token").then((rt) => {
+      if (rt) router.replace("/(patient)/profile" as any);
+    });
+  }, []);
 
   function handleGoogleSignIn() {
     setError("Google Sign-In unavailable in Expo Go. Use email/password or run a dev build.");

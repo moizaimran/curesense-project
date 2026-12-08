@@ -2,6 +2,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
+import * as Storage from '@/utils/storage';
 import { initPushNotifications } from '@/utils/pushNotifications';
 import { connectSocket } from '@/utils/socket';
 import { refreshUnreadReplies } from '@/utils/unreadReplies';
@@ -10,6 +11,15 @@ import { refreshUnreadReplies } from '@/utils/unreadReplies';
 // notifications are registered and notification taps are handled.
 export default function PatientLayout() {
   const router = useRouter();
+
+  // Guard: if no refresh token is stored the user is not signed in at all.
+  // Redirect to login immediately, before any patient screen is painted.
+  // This handles cold-start + navigation-state restoration without a flicker.
+  useEffect(() => {
+    Storage.getItemAsync("refresh_token").then((rt) => {
+      if (!rt) router.replace("/" as any);
+    });
+  }, []);
 
   useEffect(() => {
     const stopPush = initPushNotifications((route) => router.push(route as any));

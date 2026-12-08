@@ -102,12 +102,12 @@ describe("doctor fee", () => {
 // ── Booking ──────────────────────────────────────────────────────────────────
 
 describe("booking with a fee", () => {
-  test("creates an unpaid, pending-review appointment with the fee snapshot", async () => {
+  test("creates an awaiting_payment appointment with the fee snapshot", async () => {
     const f = await fixture({ fee: 1500 });
     const res = await book(f);
     expect(res.status).toBe(201);
     expect(res.body.payment_required).toBe(true);
-    expect(res.body.appointment.status).toBe("pending_admin_review");
+    expect(res.body.appointment.status).toBe("awaiting_payment");
     expect(res.body.appointment.payment).toMatchObject({ required: true, amount: 1500, currency: "PKR", status: "unpaid" });
     expect(new Date(res.body.appointment.payment.due_by) > new Date()).toBe(true);
   });
@@ -119,12 +119,14 @@ describe("booking with a fee", () => {
     expect(res.body.appointment.payment.status).toBe("not_required");
   });
 
-  test("a paid repeat visit still goes to admin review (payment must be verified)", async () => {
+  test("a paid repeat visit waits for payment first, then admin review", async () => {
     const f = await fixture({ fee: 1500 });
     await PatientDoctorAssignment.create({ patient_id: f.patient._id, doctor_id: f.doctor._id, status: "active" });
     const res = await book(f);
-    expect(res.body.appointment.status).toBe("pending_admin_review");
-    expect(res.body.requires_admin_review).toBe(true);
+    expect(res.body.appointment.status).toBe("awaiting_payment");
+    expect(res.body.payment_required).toBe(true);
+    // requires_admin_review is false at booking time — admin step comes after payment
+    expect(res.body.requires_admin_review).toBe(false);
   });
 
   test("a free repeat visit is still confirmed immediately (unchanged)", async () => {
@@ -132,6 +134,88 @@ describe("booking with a fee", () => {
     await PatientDoctorAssignment.create({ patient_id: f.patient._id, doctor_id: f.doctor._id, status: "active" });
     const res = await book(f);
     expect(res.body.appointment.status).toBe("confirmed");
+  });
+});
+
+// ── awaiting_payment lifecycle ───────────────────────────────────────────────
+
+describe("awaiting_payment status lifecycle", () => {
+  test("card payment transitions appointment from awaiting_payment to pending_admin_review", async () => {
+    const f = await fixture();
+    const { body } = await book(f);
+    expect(body.appointment.status).toBe("awaiting_payment");
+
+    await payCard(f, body.appointment._id);
+
+    const updated = await Appointment.findById(body.appointment._id);
+    expect(updated.status).toBe("pending_admin_review");
+    expect(updated.payment.status).toBe("paid");
+  });
+
+  test("awaiting_payment appointment holds the slot (counted in capacity)", async () => {
+    const f = await fixture();
+    // Cap this date at 1 patient
+    await DoctorAvailability.updateOne(
+      { doctor_id: f.doctor._id },
+      { $push: { exceptions: { date: "2027-01-04", available: true, max_patients: 1 } } }
+    );
+
+    const first = await book(f);
+    expect(first.status).toBe(201);
+    expect(first.body.appointment.status).toBe("awaiting_payment");
+
+    // A second patient tries the same doctor's slot — awaiting_payment should block it
+    const f2 = await fixture();
+    const second = await request(app)
+      .post("/api/appointments")
+      .set("Authorization", auth(f2.patientUser._id))
+      .send({ doctor_profile_id: f.doctor._id, slot: SLOT, report_id: f2.report._id });
+    expect(second.status).toBe(409);
+    expect(second.body.error).toMatch(/fully booked/i);
+  });
+
+  test("awaiting_payment appointments are excluded from the doctor's appointment list", async () => {
+    const f = await fixture();
+    await book(f);  // creates awaiting_payment
+
+    const res = await request(app)
+      .get("/api/appointments/doctor")
+      .set("Authorization", auth(f.doctorUser._id));
+    expect(res.status).toBe(200);
+    // Doctor should not see the awaiting_payment appointment
+    const statuses = (res.body.results ?? res.body).map((a) => a.status);
+    expect(statuses).not.toContain("awaiting_payment");
+  });
+
+  test("patient can cancel an awaiting_payment appointment; payment becomes void", async () => {
+    const f = await fixture();
+    const { body } = await book(f);
+    expect(body.appointment.status).toBe("awaiting_payment");
+
+    const cancel = await request(app)
+      .post(`/api/appointments/${body.appointment._id}/cancel`)
+      .set("Authorization", auth(f.patientUser._id));
+    expect(cancel.status).toBe(200);
+
+    const updated = await Appointment.findById(body.appointment._id);
+    expect(updated.status).toBe("cancelled");
+    expect(updated.payment.status).toBe("void");
+  });
+
+  test("expireUnpaidAppointments cancels awaiting_payment when window expires", async () => {
+    const f = await fixture();
+    const { body } = await book(f);
+    const id = body.appointment._id;
+    expect((await Appointment.findById(id)).status).toBe("awaiting_payment");
+
+    await Appointment.updateOne({ _id: id }, { $set: { "payment.due_by": new Date(Date.now() - 60_000) } });
+
+    const cancelled = await expireUnpaidAppointments();
+    expect(cancelled).toBe(1);
+
+    const updated = await Appointment.findById(id);
+    expect(updated.status).toBe("cancelled");
+    expect(updated.payment.status).toBe("void");
   });
 });
 

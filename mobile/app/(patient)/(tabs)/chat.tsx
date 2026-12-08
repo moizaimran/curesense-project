@@ -206,9 +206,8 @@ export default function AppointmentsScreen() {
     setError("");
     try {
       const token = await Storage.getAuthToken();
-      const patient_id = await Storage.getItemAsync("patient_id");
       const res = await fetch(
-        `${API_URL}/api/patients/${patient_id}/appointments`,
+        `${API_URL}/api/appointments/my`,
         { headers: { Authorization: `Bearer ${token}` } },
       );
       if (!res.ok) throw new Error("Failed to load appointments");

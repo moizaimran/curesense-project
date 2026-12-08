@@ -155,17 +155,25 @@ export default function Settings() {
 
                         {/* AI Configuration */}
 
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 opacity-60">
 
-                <h2 className="text-2xl font-bold text-slate-800 mb-6">
-                    AI Configuration
-                </h2>
+                <div className="flex items-center gap-3 mb-2">
+                    <h2 className="text-2xl font-bold text-slate-800">
+                        AI Configuration
+                    </h2>
+                    <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1">
+                        Not yet enforced
+                    </span>
+                </div>
+                <p className="text-sm text-slate-400 mb-6">
+                    These values are stored but not currently read by the AI service. They will take effect once AI enforcement is wired up.
+                </p>
 
                 <div className="grid grid-cols-2 gap-6">
 
                     <div>
 
-                        <label className="block mb-2 font-medium">
+                        <label className="block mb-2 font-medium text-slate-400">
                             AI Confidence Threshold (%)
                         </label>
 
@@ -174,7 +182,8 @@ export default function Settings() {
                             name="aiConfidence"
                             value={formData.aiConfidence}
                             onChange={handleChange}
-                            className="w-full border rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-[#264296]"
+                            disabled
+                            className="w-full border rounded-xl px-4 py-3 outline-none bg-slate-50 text-slate-400 cursor-not-allowed"
                         />
 
                     </div>
@@ -186,9 +195,10 @@ export default function Settings() {
                             name="aiDiagnosis"
                             checked={formData.aiDiagnosis}
                             onChange={handleChange}
+                            disabled
                         />
 
-                        <label>
+                        <label className="text-slate-400">
                             Enable AI Diagnosis
                         </label>
 
@@ -201,9 +211,10 @@ export default function Settings() {
                             name="imageAnalysis"
                             checked={formData.imageAnalysis}
                             onChange={handleChange}
+                            disabled
                         />
 
-                        <label>
+                        <label className="text-slate-400">
                             Enable Image Analysis
                         </label>
 
@@ -215,17 +226,25 @@ export default function Settings() {
 
             {/* Security */}
 
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
+            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 opacity-60">
 
-                <h2 className="text-2xl font-bold text-slate-800 mb-6">
-                    Security
-                </h2>
+                <div className="flex items-center gap-3 mb-2">
+                    <h2 className="text-2xl font-bold text-slate-800">
+                        Security
+                    </h2>
+                    <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1">
+                        Not yet enforced
+                    </span>
+                </div>
+                <p className="text-sm text-slate-400 mb-6">
+                    Session timeout and two-factor authentication are stored but not currently enforced. They will take effect once the security layer is implemented.
+                </p>
 
                 <div className="grid grid-cols-2 gap-6">
 
                     <div>
 
-                        <label className="block mb-2 font-medium">
+                        <label className="block mb-2 font-medium text-slate-400">
                             Session Timeout (Minutes)
                         </label>
 
@@ -234,7 +253,8 @@ export default function Settings() {
                             name="sessionTimeout"
                             value={formData.sessionTimeout}
                             onChange={handleChange}
-                            className="w-full border rounded-xl px-4 py-3 outline-none focus:ring-2 focus:ring-[#264296]"
+                            disabled
+                            className="w-full border rounded-xl px-4 py-3 outline-none bg-slate-50 text-slate-400 cursor-not-allowed"
                         />
 
                     </div>
@@ -246,9 +266,10 @@ export default function Settings() {
                             name="twoFactorAuth"
                             checked={formData.twoFactorAuth}
                             onChange={handleChange}
+                            disabled
                         />
 
-                        <label>
+                        <label className="text-slate-400">
                             Enable Two-Factor Authentication
                         </label>
 
@@ -266,51 +287,55 @@ export default function Settings() {
                     Notifications
                 </h2>
 
-                <div className="space-y-4">
+                <div className="space-y-5">
 
-                    <div className="flex items-center gap-3">
-
+                    <div className="flex items-start gap-3">
                         <input
                             type="checkbox"
                             name="doctorApprovalEmails"
                             checked={formData.doctorApprovalEmails}
                             onChange={handleChange}
+                            className="mt-1"
                         />
-
-                        <label>
-                            Doctor Approval Emails
-                        </label>
-
+                        <div>
+                            <label className="font-medium text-slate-800">Doctor Approval Emails</label>
+                            <p className="text-sm text-slate-500 mt-0.5">
+                                Send emails to doctors when their account is submitted for review, approved, or rejected.
+                            </p>
+                        </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
-
+                    <div className="flex items-start gap-3">
                         <input
                             type="checkbox"
                             name="patientRegistrationEmails"
                             checked={formData.patientRegistrationEmails}
                             onChange={handleChange}
+                            className="mt-1"
+                            disabled
                         />
-
-                        <label>
-                            Patient Registration Emails
-                        </label>
-
+                        <div>
+                            <label className="font-medium text-slate-400">Patient Registration Emails</label>
+                            <p className="text-sm text-slate-400 mt-0.5">
+                                Welcome email to new patients after registration. <span className="italic">Not yet active.</span>
+                            </p>
+                        </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
-
+                    <div className="flex items-start gap-3">
                         <input
                             type="checkbox"
                             name="systemAlerts"
                             checked={formData.systemAlerts}
                             onChange={handleChange}
+                            className="mt-1"
                         />
-
-                        <label>
-                            System Alerts
-                        </label>
-
+                        <div>
+                            <label className="font-medium text-slate-800">System Alerts</label>
+                            <p className="text-sm text-slate-500 mt-0.5">
+                                Send email alerts to admin accounts for payment events and other system activity.
+                            </p>
+                        </div>
                     </div>
 
                 </div>

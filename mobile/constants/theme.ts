@@ -86,6 +86,7 @@ export const shadow: ViewStyle = Platform.select<ViewStyle>({
 
 // Appointment / consultation status → label + colours (shared by every screen)
 export const status: Record<string, { label: string; fg: string; dot: string; bg: string }> = {
+  awaiting_payment: { label: "Awaiting payment", fg: color.warningText, dot: color.warning, bg: color.warningSoft },
   pending_admin_review: { label: "Pending review", fg: color.warningText, dot: color.warning, bg: color.warningSoft },
   confirmed: { label: "Ongoing", fg: color.successText, dot: color.success, bg: color.successSoft },
   completed: { label: "Completed", fg: color.primary, dot: color.primary, bg: color.primarySoft },

@@ -705,7 +705,7 @@ function ResultModal({
               {item.status === "complete" && (
                 <View style={{ gap: space.sm }}>
                   <PdfButton path={`/api/images/${item.id}/pdf`} label="Download analysis (PDF)" />
-                  <ShareScanButton imageId={item.id} label={item.original_filename} />
+                  <ShareScanButton imageId={item.id} label={item.original_filename} onBeforeNavigate={onClose} />
                 </View>
               )}
             </>

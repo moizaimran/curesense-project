@@ -289,6 +289,9 @@ export default function AppointmentReview() {
                                                 {p?.contact?.email && (
                                                     <p className="text-xs text-gray-400 truncate">{p.contact.email}</p>
                                                 )}
+                                                {p?.contact?.phone && (
+                                                    <p className="text-xs text-gray-400">{p.contact.phone}</p>
+                                                )}
                                             </div>
                                         </div>
                                     </div>
@@ -359,6 +362,31 @@ export default function AppointmentReview() {
                                     </div>
                                     )}
                                 </div>
+
+                                {/* Refund contact — shown for cancelled / rejected / no-show when payment was required */}
+                                {["cancelled", "rejected", "no_show"].includes(appt.status) && appt.payment?.required && (
+                                    <div className="mt-5 pt-5 border-t border-gray-100">
+                                        <p className="text-xs uppercase tracking-wider text-orange-500 font-semibold mb-2">Refund Contact</p>
+                                        <div className="bg-orange-50 border border-orange-200 rounded-xl px-4 py-3 flex flex-wrap gap-4 items-center">
+                                            <span className="text-sm text-slate-700 font-medium">{p?.name || "Patient"}</span>
+                                            {p?.contact?.email && (
+                                                <a href={`mailto:${p.contact.email}`}
+                                                    className="text-sm text-blue-600 hover:underline flex items-center gap-1">
+                                                    ✉ {p.contact.email}
+                                                </a>
+                                            )}
+                                            {p?.contact?.phone && (
+                                                <a href={`tel:${p.contact.phone}`}
+                                                    className="text-sm text-blue-600 hover:underline flex items-center gap-1">
+                                                    📞 {p.contact.phone}
+                                                </a>
+                                            )}
+                                            {!p?.contact?.phone && !p?.contact?.email && (
+                                                <span className="text-sm text-gray-400">No contact info on file</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
 
                                 {/* Payment — the admin verifies it while approving */}
                                 <div className="mt-5 pt-5 border-t border-gray-100">
