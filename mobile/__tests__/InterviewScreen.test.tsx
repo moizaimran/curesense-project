@@ -121,7 +121,9 @@ test('an empty answer is not sent', async () => {
   const fetchMock = mockApi([]);
   const screen = await render(<InterviewScreen />);
   await start(screen);
+  // Whitespace-only input: the send button is replaced by the mic button,
+  // so there is nothing to press — the UI itself prevents the empty send.
   await fireEvent.changeText(screen.getByLabelText('Your answer'), '   ');
-  await fireEvent.press(screen.getByLabelText('Send answer'));
+  expect(screen.queryByLabelText('Send answer')).toBeNull();
   expect(turnBodies(fetchMock)).toEqual([]);
 });
