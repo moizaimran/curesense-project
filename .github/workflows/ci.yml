@@ -75,16 +75,19 @@ jobs:
       - run: npm ci
       # Tests + coverage; fails if coverage drops below the floor in jest.config.js
       - run: npx jest --ci --coverage
-      - name: Coverage summary
-        if: always()
-        run: node ../.github/scripts/coverage-summary.js "Backend"
       - name: Upload HTML coverage report
+        id: upload_cov
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: backend-coverage-${{ github.run_number }}
           path: backend/coverage
           retention-days: 14
+      - name: Coverage summary
+        if: always()
+        run: |
+          node ../.github/scripts/coverage-summary.js "Backend"
+          echo "[View full HTML report](${{ steps.upload_cov.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish test results
         if: always()
         uses: dorny/test-reporter@v1
@@ -113,9 +116,19 @@ jobs:
       - run: npm run lint
       # Tests + coverage; fails if coverage drops below the floor in vitest.config.js
       - run: npx vitest run --coverage
+      - name: Upload HTML coverage report
+        id: upload_cov
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-coverage-${{ github.run_number }}
+          path: web/coverage
+          retention-days: 14
       - name: Coverage summary
         if: always()
-        run: node ../.github/scripts/coverage-summary.js "Web"
+        run: |
+          node ../.github/scripts/coverage-summary.js "Web"
+          echo "[View full HTML report](${{ steps.upload_cov.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
       # Building on Linux catches import paths whose letter case doesn't match the file.
       - run: npm run build
 
@@ -204,7 +217,18 @@ jobs:
           cache-dependency-path: ai-service/requirements-test.txt
       - run: pip install -r requirements-test.txt
       # Tests + coverage; fails if coverage drops below the floor
-      - run: python -m pytest -q --cov=api --cov=glinker --cov-report=term --cov-report=markdown-append:$GITHUB_STEP_SUMMARY --cov-fail-under=52
+      - run: python -m pytest -q --cov=api --cov=glinker --cov-report=term --cov-report=html:coverage --cov-report=markdown-append:$GITHUB_STEP_SUMMARY --cov-fail-under=52
+      - name: Upload HTML coverage report
+        id: upload_cov
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-coverage-${{ github.run_number }}
+          path: ai-service/coverage
+          retention-days: 14
+      - name: Coverage link
+        if: always()
+        run: echo "[View full HTML report](${{ steps.upload_cov.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
 
   mobile:
     name: Mobile — types and tests
@@ -225,16 +249,19 @@ jobs:
       - run: npx tsc --noEmit
       # Tests + coverage; fails if coverage drops below the floor in package.json
       - run: npx jest --ci --coverage
-      - name: Coverage summary
-        if: always()
-        run: node ../.github/scripts/coverage-summary.js "Mobile"
       - name: Upload HTML coverage report
+        id: upload_cov
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: mobile-coverage-${{ github.run_number }}
           path: mobile/coverage
           retention-days: 14
+      - name: Coverage summary
+        if: always()
+        run: |
+          node ../.github/scripts/coverage-summary.js "Mobile"
+          echo "[View full HTML report](${{ steps.upload_cov.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish test results
         if: always()
         uses: dorny/test-reporter@v1

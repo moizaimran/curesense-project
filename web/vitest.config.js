@@ -12,7 +12,7 @@ export default defineConfig({
     // npm run test:coverage → summary in the terminal + coverage/coverage-summary.json
     coverage: {
       provider: "v8",
-      reporter: ["text-summary", "json-summary"],
+      reporter: ["text-summary", "json-summary", "html"],
       include:  ["src/**/*.{js,jsx,ts,tsx}"],
       exclude:  [
         "src/**/*.test.{js,jsx,ts,tsx}",
