@@ -14,10 +14,12 @@ async function finishSignIn(data: any): Promise<SignInResult> {
     await Storage.signOut();
     return { ok: false, error: "This app is for patients. Doctors and admins sign in on the CureSense web portal." };
   }
+  const profileComplete = data.user.profile_complete !== false;
   await Storage.saveSession(data);
   await Storage.setItemAsync("role", data.user.role);
   await Storage.setItemAsync("patient_id", data.user.patient_id?.toString() ?? "");
-  return { ok: true, profileComplete: data.user.profile_complete !== false };
+  await Storage.setItemAsync("profile_complete", profileComplete ? "true" : "false");
+  return { ok: true, profileComplete };
 }
 
 async function post(path: string, body: object) {
@@ -30,6 +32,7 @@ async function post(path: string, body: object) {
 }
 
 export async function signInWithPassword(email: string, password: string): Promise<SignInResult> {
+  console.log("[auth] API_URL =", API_URL);
   try {
     const { res, data } = await post("/api/auth/login", { email: email.trim(), password });
     if (data.code === "EMAIL_NOT_VERIFIED") return { ok: false, unverified: true };

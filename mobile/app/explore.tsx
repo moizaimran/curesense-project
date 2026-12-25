@@ -1,12 +1,10 @@
-// "How CureSense works": the explainer linked from the sign-in screen.
-// Top bar with Back, a short intro, the walkthrough video area, what the app
-// does, the consultation steps, a reassurance note and the two existing ways
-// forward (create an account / back to sign in). Presentation only.
+// CureSense landing/explainer — linked from the sign-in screen.
+// Hero → video → feature grid → steps → reassurance → CTAs.
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/ui";
@@ -18,30 +16,30 @@ const FEATURES: { icon: IconName; title: string; body: string }[] = [
   {
     icon: "chatbubble-ellipses-outline",
     title: "Talk through your symptoms",
-    body: "Describe how you feel by text or voice. The questions follow what you say, not a fixed form.",
+    body: "Text or voice — the questions follow what you say.",
   },
   {
     icon: "document-text-outline",
-    title: "Get a report for your doctor",
-    body: "Your answers become a short, structured summary a doctor can read in a minute.",
+    title: "Report for your doctor",
+    body: "A structured summary a doctor can read in a minute.",
   },
   {
     icon: "scan-outline",
-    title: "Add scans and test results",
-    body: "Upload an X-ray, CT scan or PDF report and see a plain-language reading next to your summary.",
+    title: "Upload scans & tests",
+    body: "X-ray, CT or PDF — get a plain-language reading.",
   },
   {
     icon: "calendar-outline",
     title: "Book the right specialist",
-    body: "See which kind of doctor to visit, then book and message them in the app.",
+    body: "See which doctor to visit and book in the app.",
   },
 ];
 
 const STEPS = [
-  "Tell CureSense how you feel, in your own words.",
-  "Answer a few follow-up questions.",
-  "Read your report and share it with a doctor.",
-  "Book an appointment and keep your notes in one place.",
+  { n: "01", title: "Describe how you feel", body: "In your own words, by voice or text." },
+  { n: "02", title: "Answer follow-up questions", body: "Usually 5–10, depending on your symptoms." },
+  { n: "03", title: "Review your report", body: "Read the summary and share it with a doctor." },
+  { n: "04", title: "Book your appointment", body: "Connect with the right specialist in the app." },
 ];
 
 export default function ExploreScreen() {
@@ -50,109 +48,164 @@ export default function ExploreScreen() {
 
   return (
     <View style={s.root}>
-      <StatusBar style="dark" />
-
-      {/* Top app bar */}
-      <View style={[s.bar, { paddingTop: insets.top + space.sm }]}>
-        <Pressable
-          onPress={() => router.back()}
-          style={({ pressed }) => [s.back, pressed && { backgroundColor: color.primarySoft }]}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          hitSlop={6}
-        >
-          <Ionicons name="chevron-back" size={24} color={color.navy} />
-        </Pressable>
-        <Text style={s.barTitle} accessibilityRole="header">How CureSense works</Text>
-        <View style={{ width: layout.tapTarget }} />
-      </View>
+      <StatusBar style="light" />
 
       <ScrollView
-        contentContainerStyle={[s.content, { paddingBottom: insets.bottom + space.xxl }]}
+        contentContainerStyle={{ paddingBottom: insets.bottom + space.xxl }}
         showsVerticalScrollIndicator={false}
       >
-        {/* Intro */}
-        <View style={s.intro}>
-          <View style={s.introBadge}>
-            <Ionicons name="sparkles-outline" size={14} color={color.primary} />
-            <Text style={s.introBadgeText}>Getting started</Text>
+        {/* ── Hero ──────────────────────────────────────────────────────── */}
+        <LinearGradient
+          colors={[color.navyDeep, color.navy, "#1A5490"]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[s.hero, { paddingTop: insets.top + space.md }]}
+        >
+          {/* Back button lives inside the hero */}
+          <Pressable
+            onPress={() => router.back()}
+            style={({ pressed }) => [s.back, pressed && { backgroundColor: "rgba(255,255,255,0.12)" }]}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            hitSlop={6}
+          >
+            <Ionicons name="chevron-back" size={22} color="rgba(255,255,255,0.9)" />
+          </Pressable>
+
+          <View style={s.heroBody}>
+            {/* Badge */}
+            <View style={s.heroBadge}>
+              <Ionicons name="sparkles" size={12} color={color.navy} />
+              <Text style={s.heroBadgeText}>AI-powered health companion</Text>
+            </View>
+
+            <Text style={s.heroH1}>Your health journey,{"\n"}made clearer.</Text>
+
+            <Text style={s.heroLead}>
+              Describe your symptoms before a visit so your doctor starts with the full picture.
+            </Text>
+
+            {/* Trust indicators */}
+            <View style={s.heroTrust}>
+              <View style={s.trustPill}>
+                <Ionicons name="lock-closed" size={12} color="rgba(255,255,255,0.8)" />
+                <Text style={s.trustText}>Reports private to your doctor</Text>
+              </View>
+              <View style={s.trustPill}>
+                <Ionicons name="mic-outline" size={12} color="rgba(255,255,255,0.8)" />
+                <Text style={s.trustText}>Voice or text</Text>
+              </View>
+            </View>
           </View>
-          <Text style={s.h1}>A simple guide to getting started</Text>
-          <Text style={s.lead}>
-            CureSense helps you describe your symptoms before a visit, so your doctor starts with the full picture.
-          </Text>
-        </View>
+        </LinearGradient>
 
-        {/* Walkthrough video area (asset not ready yet: poster only) */}
-        <View style={s.videoWrap} accessible accessibilityLabel="Walkthrough video, coming soon">
-          <LinearGradient colors={[color.navy, color.primaryPressed]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.video}>
-            <Image source={require("@/assets/images/explore-video.jpg")} style={s.videoPhoto} resizeMode="cover" />
-            <View style={s.videoShade} />
-            <View style={s.play}>
-              <Ionicons name="play" size={28} color={color.onPrimary} style={{ marginLeft: 3 }} />
-            </View>
-            <View style={s.soon}>
-              <Text style={s.soonText}>Video coming soon</Text>
-            </View>
-          </LinearGradient>
-        </View>
-        <View style={{ gap: 2 }}>
-          <Text style={type.heading}>Getting started with CureSense</Text>
-          <Text style={[type.body, { color: color.faint }]}>
-            A short tour from your first consultation to booking a doctor.
-          </Text>
-        </View>
+        <View style={s.page}>
+          {/* ── Video ───────────────────────────────────────────────────── */}
+          <View>
+            <Text style={s.eyebrow}>Walkthrough</Text>
+            <Text style={s.sectionTitle}>See CureSense in action</Text>
+          </View>
 
-        {/* What you can do */}
-        <Text style={s.sectionTitle} accessibilityRole="header">What you can do</Text>
-        <View style={s.card}>
-          {FEATURES.map((f, i) => (
-            <View key={f.title} style={[s.feature, i > 0 && s.divider]} accessible accessibilityLabel={`${f.title}. ${f.body}`}>
-              <View style={s.icon}>
-                <Ionicons name={f.icon} size={22} color={color.primary} />
+          <Pressable
+            style={({ pressed }) => [s.videoWrap, pressed && { opacity: 0.88 }]}
+            onPress={() => Linking.openURL("https://youtu.be/09Rd6H7CiMo")}
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel="Watch CureSense walkthrough on YouTube"
+          >
+            <LinearGradient
+              colors={[color.navy, color.primaryPressed]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={s.video}
+            >
+              <Image
+                source={require("@/assets/images/explore-video.jpg")}
+                style={s.videoPhoto}
+                resizeMode="cover"
+              />
+              <View style={s.videoShade} />
+              <View style={s.playBtn}>
+                <Ionicons name="play" size={26} color={color.onPrimary} style={{ marginLeft: 3 }} />
               </View>
-              <View style={{ flex: 1, gap: 3 }}>
-                <Text style={type.bodyStrong}>{f.title}</Text>
-                <Text style={[type.body, { color: color.inkSoft }]}>{f.body}</Text>
+              <View style={s.videoLabel}>
+                <Ionicons name="logo-youtube" size={14} color="rgba(255,255,255,0.9)" />
+                <Text style={s.videoLabelText}>Watch on YouTube</Text>
               </View>
-            </View>
-          ))}
-        </View>
+            </LinearGradient>
+          </Pressable>
 
-        {/* Steps */}
-        <Text style={s.sectionTitle} accessibilityRole="header">A consultation, step by step</Text>
-        <View style={s.steps}>
-          {STEPS.map((step, i) => (
-            <View key={i} style={s.step} accessible accessibilityLabel={`Step ${i + 1}: ${step}`}>
-              <View style={s.rail}>
-                <View style={s.num}>
-                  <Text style={s.numText}>{i + 1}</Text>
+          {/* ── Features ────────────────────────────────────────────────── */}
+          <View>
+            <Text style={s.eyebrow}>Features</Text>
+            <Text style={s.sectionTitle}>Everything you need</Text>
+          </View>
+
+          <View style={s.featureGrid}>
+            {FEATURES.map((f) => (
+              <View key={f.title} style={[s.featureCard, shadow]}>
+                <View style={s.featureIcon}>
+                  <Ionicons name={f.icon} size={22} color={color.primary} />
                 </View>
-                {i < STEPS.length - 1 && <View style={s.railLine} />}
+                <Text style={s.featureTitle}>{f.title}</Text>
+                <Text style={s.featureBody}>{f.body}</Text>
               </View>
-              <Text style={[type.body, s.stepText]}>{step}</Text>
-            </View>
-          ))}
-        </View>
-
-        {/* Reassurance */}
-        <View style={s.note}>
-          <View style={s.noteIcon}>
-            <Ionicons name="shield-checkmark-outline" size={20} color={color.navy} />
+            ))}
           </View>
-          <Text style={[type.body, { flex: 1, color: color.inkSoft }]}>
-            CureSense doesn't replace a doctor. Your reports are private and only shared with doctors you choose.
+
+          {/* ── Steps ───────────────────────────────────────────────────── */}
+          <View>
+            <Text style={s.eyebrow}>How it works</Text>
+            <Text style={s.sectionTitle}>From symptom to doctor in minutes</Text>
+          </View>
+
+          <View style={[s.stepsCard, shadow]}>
+            {STEPS.map((step, i) => (
+              <View key={step.n} style={[s.step, i < STEPS.length - 1 && s.stepBorder]}>
+                <View style={s.stepLeft}>
+                  <View style={s.stepNum}>
+                    <Text style={s.stepNumText}>{step.n}</Text>
+                  </View>
+                  {i < STEPS.length - 1 && <View style={s.stepLine} />}
+                </View>
+                <View style={s.stepContent}>
+                  <Text style={type.bodyStrong}>{step.title}</Text>
+                  <Text style={[type.body, { color: color.inkSoft, marginTop: 2 }]}>{step.body}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+
+          {/* ── Reassurance note ────────────────────────────────────────── */}
+          <View style={s.note}>
+            <View style={s.noteIcon}>
+              <Ionicons name="shield-checkmark-outline" size={20} color={color.navy} />
+            </View>
+            <Text style={[type.body, { flex: 1, color: color.inkSoft, lineHeight: 21 }]}>
+              CureSense supports your care — it doesn't replace a qualified doctor. Your reports are
+              private and only shared with doctors you choose.
+            </Text>
+          </View>
+
+          {/* ── CTAs ────────────────────────────────────────────────────── */}
+          <View style={s.ctas}>
+            <Button
+              label="Create an account"
+              icon="person-add-outline"
+              onPress={() => router.push("/(auth)/register" as any)}
+              style={s.ctaPrimary}
+            />
+            <Button
+              label="Back to sign in"
+              variant="ghost"
+              onPress={() => router.back()}
+            />
+          </View>
+
+          <Text style={[type.caption, { textAlign: "center" }]}>
+            Photo: Vitaly Gariev · Unsplash
           </Text>
         </View>
-
-        {/* Ways forward (unchanged actions) */}
-        <View style={{ gap: space.sm, marginTop: space.sm }}>
-          <Button label="Create an account" onPress={() => router.push("/(auth)/register" as any)} />
-          <Button label="Back to sign in" variant="ghost" onPress={() => router.back()} />
-        </View>
-        <Text style={[type.caption, { textAlign: "center", fontSize: 12 }]}>
-          Photo: Vitaly Gariev on Unsplash
-        </Text>
       </ScrollView>
     </View>
   );
@@ -161,15 +214,10 @@ export default function ExploreScreen() {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.bg },
 
-  bar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: space.sm,
-    paddingBottom: space.sm,
-    backgroundColor: color.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: color.line,
+  // ── Hero
+  hero: {
+    paddingHorizontal: layout.gutter,
+    paddingBottom: space.xxl + space.md,
   },
   back: {
     width: layout.tapTarget,
@@ -177,20 +225,10 @@ const s = StyleSheet.create({
     borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
+    marginLeft: -space.sm,
   },
-  barTitle: { fontFamily: font.semibold, fontSize: 18, lineHeight: 24, color: color.navy },
-
-  content: {
-    paddingHorizontal: space.lg + 4,
-    paddingTop: space.xl,
-    gap: space.lg,
-    width: "100%",
-    maxWidth: 560,
-    alignSelf: "center",
-  },
-
-  intro: { gap: space.sm },
-  introBadge: {
+  heroBody: { gap: space.lg, marginTop: space.md },
+  heroBadge: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
@@ -198,58 +236,112 @@ const s = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: 6,
     borderRadius: radius.pill,
-    backgroundColor: color.primarySoft,
-    borderWidth: 1,
-    borderColor: color.primaryLine,
+    backgroundColor: "rgba(255,255,255,0.92)",
   },
-  introBadgeText: { fontFamily: font.semibold, fontSize: 13, color: color.primary },
-  h1: { fontFamily: font.bold, fontSize: 26, lineHeight: 32, color: color.navy, letterSpacing: -0.3 },
-  lead: { ...type.body, fontSize: 16, lineHeight: 24, color: color.inkSoft },
+  heroBadgeText: { fontFamily: font.semibold, fontSize: 12, color: color.navy, letterSpacing: 0.1 },
+  heroH1: {
+    fontFamily: font.extrabold,
+    fontSize: 32,
+    lineHeight: 38,
+    color: "#FFFFFF",
+    letterSpacing: -0.5,
+  },
+  heroLead: {
+    fontFamily: font.regular,
+    fontSize: 16,
+    lineHeight: 24,
+    color: "rgba(255,255,255,0.80)",
+    marginTop: -space.sm,
+  },
+  heroTrust: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: -space.sm },
+  trustPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: space.sm + 2,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.18)",
+  },
+  trustText: { fontFamily: font.regular, fontSize: 12, color: "rgba(255,255,255,0.85)" },
 
-  videoWrap: { borderRadius: radius.lg, ...shadow },
+  // ── Page content
+  page: {
+    paddingHorizontal: layout.gutter,
+    paddingTop: space.xl,
+    gap: space.xl,
+    maxWidth: 560,
+    alignSelf: "center",
+    width: "100%",
+  },
+
+  eyebrow: {
+    fontFamily: font.semibold,
+    fontSize: 12,
+    letterSpacing: 0.8,
+    color: color.primary,
+    textTransform: "uppercase",
+    marginBottom: 4,
+  },
+  sectionTitle: {
+    fontFamily: font.bold,
+    fontSize: 20,
+    lineHeight: 26,
+    color: color.navy,
+    letterSpacing: -0.2,
+  },
+
+  // ── Video
+  videoWrap: { borderRadius: radius.lg, overflow: "hidden", ...shadow },
   video: {
     aspectRatio: 16 / 9,
-    borderRadius: radius.lg,
-    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
   },
   videoPhoto: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" },
-  videoShade: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(12,40,67,0.50)" },
-  play: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+  videoShade: {
+    position: "absolute",
+    top: 0, left: 0, right: 0, bottom: 0,
+    backgroundColor: "rgba(12,40,67,0.52)",
+  },
+  playBtn: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: color.primary,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 6,
-    borderColor: "rgba(255,255,255,0.18)",
+    borderWidth: 5,
+    borderColor: "rgba(255,255,255,0.20)",
   },
-  soon: {
+  videoLabel: {
     position: "absolute",
     left: space.md,
     bottom: space.md,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     paddingHorizontal: space.sm + 2,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: radius.pill,
-    backgroundColor: "rgba(255,255,255,0.16)",
+    backgroundColor: "rgba(0,0,0,0.42)",
   },
-  soonText: { fontFamily: font.semibold, fontSize: 13, color: color.onPrimary },
+  videoLabelText: { fontFamily: font.semibold, fontSize: 12, color: "#FFFFFF" },
 
-  sectionTitle: { fontFamily: font.semibold, fontSize: 19, lineHeight: 25, color: color.navy, marginTop: space.sm },
-
-  card: {
+  // ── Feature grid
+  featureGrid: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
+  featureCard: {
+    width: "47.5%",
     backgroundColor: color.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: color.line,
-    paddingHorizontal: space.lg,
-    ...shadow,
+    padding: space.lg,
+    gap: space.sm,
   },
-  feature: { flexDirection: "row", gap: space.md, paddingVertical: space.lg },
-  divider: { borderTopWidth: 1, borderTopColor: color.line },
-  icon: {
+  featureIcon: {
     width: 44,
     height: 44,
     borderRadius: radius.md,
@@ -257,29 +349,33 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  featureTitle: { fontFamily: font.semibold, fontSize: 14, lineHeight: 19, color: color.navy },
+  featureBody: { fontFamily: font.regular, fontSize: 13, lineHeight: 18, color: color.inkSoft },
 
-  steps: {
+  // ── Steps
+  stepsCard: {
     backgroundColor: color.surface,
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: color.line,
-    padding: space.lg,
-    ...shadow,
+    paddingHorizontal: space.lg,
   },
-  step: { flexDirection: "row", gap: space.md },
-  rail: { alignItems: "center", width: 30 },
-  num: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+  step: { flexDirection: "row", gap: space.md, paddingVertical: space.lg },
+  stepBorder: { borderBottomWidth: 1, borderBottomColor: color.line },
+  stepLeft: { alignItems: "center", width: 32 },
+  stepNum: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: color.navy,
     alignItems: "center",
     justifyContent: "center",
   },
-  numText: { fontFamily: font.bold, color: color.onPrimary, fontSize: 14 },
-  railLine: { flex: 1, width: 2, backgroundColor: color.primaryTint, marginVertical: 4, minHeight: 14 },
-  stepText: { flex: 1, paddingTop: 4, paddingBottom: space.md },
+  stepNumText: { fontFamily: font.bold, fontSize: 12, color: color.onPrimary, letterSpacing: 0.5 },
+  stepLine: { flex: 1, width: 2, backgroundColor: color.primaryTint, marginVertical: 4, minHeight: 10 },
+  stepContent: { flex: 1, justifyContent: "center" },
 
+  // ── Note
   note: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -291,11 +387,16 @@ const s = StyleSheet.create({
     borderColor: color.primaryLine,
   },
   noteIcon: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     borderRadius: radius.md,
     backgroundColor: color.surface,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
   },
+
+  // ── CTAs
+  ctas: { gap: space.sm },
+  ctaPrimary: { minHeight: 54 },
 });

@@ -3,6 +3,7 @@ import * as Crypto from "expo-crypto";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
+import { useAutoError } from "@/utils/useAutoMessage";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -60,7 +61,7 @@ export default function ShareScanScreen() {
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useAutoError();
   const [done, setDone] = useState<string | null>(null);
 
   useEffect(() => {

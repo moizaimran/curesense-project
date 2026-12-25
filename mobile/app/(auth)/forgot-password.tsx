@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
+import { useAutoError } from "@/utils/useAutoMessage";
 import { Pressable, Text } from "react-native";
 
 import { Button, Notice, TextField } from "@/components/ui";
@@ -16,7 +17,7 @@ export default function ForgotPasswordScreen() {
 
   const [email, setEmail]     = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError]     = useState("");
+  const [error, setError]     = useAutoError();
 
   async function handleSubmit() {
     const trimmed = email.trim();

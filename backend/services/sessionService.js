@@ -295,7 +295,7 @@ async function transcribeAudio(sessionId, body, user) {
     (async () => {
       const openai    = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
       const audioFile = await toFile(buffer, "audio.m4a", { type: mimeType });
-      return openai.audio.transcriptions.create({ file: audioFile, model: "whisper-1" });
+      return openai.audio.transcriptions.create({ file: audioFile, model: "whisper-1", language: "en" });
     })(),
   ]);
 

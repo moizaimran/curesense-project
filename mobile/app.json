@@ -7,7 +7,7 @@
     "icon": "./assets/images/icon.png",
     "scheme": [
       "mobile",
-      "com.googleusercontent.apps.404929302395-ul8nq13macaht9u6bp8egheh0vb50ftg"
+      "com.googleusercontent.apps.280753047687-hvv88ln7ei0ne019bfjpdbcjl3eqs5cp"
     ],
     "userInterfaceStyle": "light",
     "ios": {
@@ -59,7 +59,7 @@
       [
         "@react-native-google-signin/google-signin",
         {
-          "iosUrlScheme": "com.googleusercontent.apps.404929302395-ul8nq13macaht9u6bp8egheh0vb50ftg"
+          "iosUrlScheme": "com.googleusercontent.apps.280753047687-hvv88ln7ei0ne019bfjpdbcjl3eqs5cp"
         }
       ]
     ],

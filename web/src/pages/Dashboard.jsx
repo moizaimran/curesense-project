@@ -1,7 +1,29 @@
 // import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { Users, Brain, TriangleAlert, FileCheck, ChevronRight } from "lucide-react";
+import { Users, Brain, TriangleAlert, FileCheck, ChevronRight, Clock, Trash2 } from "lucide-react";
+
+// ── 2-minute auto-discard timer (frontend-only, persisted in localStorage) ────
+const TIMER_MS = 2 * 60 * 1000;
+const LS_KEY   = "cs_appt_first_seen";
+
+function getFirstSeen() {
+    try { return JSON.parse(localStorage.getItem(LS_KEY) || "{}"); } catch { return {}; }
+}
+function recordFirstSeen(appts) {
+    const seen = getFirstSeen();
+    let dirty = false;
+    for (const a of appts) { if (!seen[a._id]) { seen[a._id] = Date.now(); dirty = true; } }
+    if (dirty) localStorage.setItem(LS_KEY, JSON.stringify(seen));
+}
+function remainingMs(apptId, now) {
+    const seen = getFirstSeen();
+    return seen[apptId] ? Math.max(0, seen[apptId] + TIMER_MS - now) : TIMER_MS;
+}
+function fmtCountdown(ms) {
+    const s = Math.ceil(ms / 1000);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
 import PageHeader from "../components/common/PageHeader";
 import Avatar from "../components/common/Avatar";
 import SummaryCard from "../components/Dashboard/SummaryCard";
@@ -41,6 +63,18 @@ function getDisplayStatus(appt) {
     return appt?.status;
 }
 
+function CountdownBadge({ ms }) {
+    const urgent = ms < 30_000;
+    return (
+        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-mono font-bold ${
+            urgent ? "bg-red-100 text-red-700 animate-pulse" : "bg-orange-100 text-orange-700"
+        }`}>
+            <Clock size={10} />
+            {fmtCountdown(ms)}
+        </span>
+    );
+}
+
 function StatusBadge({ appt }) {
     const displayStatus = getDisplayStatus(appt);
     const meta = displayStatus === "new"
@@ -57,12 +91,13 @@ function StatusBadge({ appt }) {
 }
 
 // ── Appointment row used in both preview and tab lists ────────────────────────
-function ApptRow({ appt, navigate }) {
+function ApptRow({ appt, navigate, countdown }) {
     const patient = appt.patient_id;
+    const discarded = countdown === 0;
     return (
         <tr
-            onClick={() => navigate(`/cases/${appt._id}`, { state: { appointment: appt } })}
-            className="border-b border-slate-100 hover:bg-blue-50 transition duration-150 cursor-pointer"
+            onClick={() => !discarded && navigate(`/cases/${appt._id}`, { state: { appointment: appt } })}
+            className={`border-b border-slate-100 transition duration-150 ${discarded ? "opacity-60 bg-slate-50" : "hover:bg-blue-50 cursor-pointer"}`}
         >
             <td className="px-5 py-4">
                 <div className="flex items-center gap-3">
@@ -82,15 +117,27 @@ function ApptRow({ appt, navigate }) {
                 </div>
             </td>
             <td className="px-5 py-4 text-sm text-slate-600">{fmtSlot(appt.requested_slot)}</td>
-            <td className="px-5 py-4"><StatusBadge appt={appt} /></td>
+            <td className="px-5 py-4">
+                <div className="flex items-center gap-2 flex-wrap">
+                    <StatusBadge appt={appt} />
+                    {countdown !== undefined && countdown > 0 && <CountdownBadge ms={countdown} />}
+                    {discarded && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-600">
+                            <Trash2 size={10} /> Not opened
+                        </span>
+                    )}
+                </div>
+            </td>
             <td className="px-5 py-4 text-right">
-                <button
-                    type="button"
-                    onClick={(e) => { e.stopPropagation(); navigate(`/cases/${appt._id}`, { state: { appointment: appt } }); }}
-                    className="inline-flex items-center gap-1 text-blue-700 hover:text-blue-900 font-semibold transition whitespace-nowrap text-sm"
-                >
-                    Open case <ChevronRight size={16} />
-                </button>
+                {!discarded && (
+                    <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); navigate(`/cases/${appt._id}`, { state: { appointment: appt } }); }}
+                        className="inline-flex items-center gap-1 text-blue-700 hover:text-blue-900 font-semibold transition whitespace-nowrap text-sm"
+                    >
+                        Open case <ChevronRight size={16} />
+                    </button>
+                )}
             </td>
         </tr>
     );
@@ -130,7 +177,7 @@ function fmtDay(iso) {
 }
 
 // Upcoming appointments, grouped by appointment day
-function UpcomingSchedule({ rows, navigate }) {
+function UpcomingSchedule({ rows, navigate, countdownFn }) {
     const byDay = rows.reduce((acc, a) => {
         const day = String(a.requested_slot?.date || "").slice(0, 10);
         (acc[day] ||= []).push(a);
@@ -148,7 +195,7 @@ function UpcomingSchedule({ rows, navigate }) {
                         <div className="overflow-x-auto rounded-xl border border-slate-100">
                             <table className="w-full min-w-[560px]">
                                 <tbody>
-                                    {byDay[day].map((a) => <ApptRow key={a._id} appt={a} navigate={navigate} />)}
+                                    {byDay[day].map((a) => <ApptRow key={a._id} appt={a} navigate={navigate} countdown={countdownFn?.(a._id)} />)}
                                 </tbody>
                             </table>
                         </div>
@@ -193,7 +240,7 @@ function PreviewTable({ title, rows, onViewAll, navigate, emptyMsg }) {
 }
 
 // ── Full tab table (no row limit) ─────────────────────────────────────────────
-function TabTable({ rows, loading, error, emptyMsg, navigate }) {
+function TabTable({ rows, loading, error, emptyMsg, navigate, countdownFn }) {
     if (loading) return <div className="py-12 text-center text-gray-400">Loading…</div>;
     if (error)   return <div className="py-12 text-center text-red-500">{error}</div>;
     if (rows.length === 0) return <div className="py-12 text-center text-gray-400">{emptyMsg}</div>;
@@ -209,7 +256,7 @@ function TabTable({ rows, loading, error, emptyMsg, navigate }) {
                     </tr>
                 </thead>
                 <tbody>
-                    {rows.map(a => <ApptRow key={a._id} appt={a} navigate={navigate} />)}
+                    {rows.map(a => <ApptRow key={a._id} appt={a} navigate={navigate} countdown={countdownFn?.(a._id)} />)}
                 </tbody>
             </table>
         </div>
@@ -253,11 +300,18 @@ export default function Dashboard() {
     const [previewCompleted, setPreviewCompleted]= useState([]);
     const [previewLoading,   setPreviewLoading]  = useState(true);
 
-    const [activeTab,  setActiveTab]  = useState(null); // null = overview; else "all"|"new"|"ongoing"|"completed"
+    const [activeTab,  setActiveTab]  = useState(null); // null = overview; else "all"|"new"|"ongoing"|"completed"|"discarded"
     const [tabData,    setTabData]    = useState([]);
     const [tabLoading, setTabLoading] = useState(false);
     const [tabError,   setTabError]   = useState(null);
     const [range,      setRange]      = useState("all");
+    const [tick,       setTick]       = useState(Date.now());
+
+    // ── 1-second tick for countdown timers ───────────────────────────────────
+    useEffect(() => {
+        const id = setInterval(() => setTick(Date.now()), 1000);
+        return () => clearInterval(id);
+    }, []);
 
     // ── Fetch summary counts ──────────────────────────────────────────────────
     // The backend still stores active appointments as "confirmed". For the
@@ -297,9 +351,10 @@ export default function Dashboard() {
             .then(([confirmed, completed]) => {
                 const sortUnread = arr =>
                     [...arr].sort((a, b) => (b.has_unread_patient_query ? 1 : 0) - (a.has_unread_patient_query ? 1 : 0));
-                const ongoing = (Array.isArray(confirmed) ? confirmed : []).filter(
-                    a => Array.isArray(a.queries) && a.queries.some(q => q?.sender === "doctor")
-                );
+                const all = Array.isArray(confirmed) ? confirmed : [];
+                const newAppts = all.filter(a => !Array.isArray(a.queries) || !a.queries.some(q => q?.sender === "doctor"));
+                recordFirstSeen(newAppts); // start timers as soon as appts appear
+                const ongoing = all.filter(a => Array.isArray(a.queries) && a.queries.some(q => q?.sender === "doctor"));
                 setPreviewOngoing(sortUnread(ongoing).slice(0, 5));
                 setPreviewCompleted(Array.isArray(completed) ? completed.slice(0, 5) : []);
             })
@@ -312,7 +367,7 @@ export default function Dashboard() {
         if (!activeTab || !token) return;
         setTabLoading(true);
         setTabError(null);
-        const statusMap = { new: "confirmed", ongoing: "confirmed", completed: "completed" };
+        const statusMap = { new: "confirmed", ongoing: "confirmed", completed: "completed", discarded: "confirmed" };
         const status    = statusMap[activeTab];
         const url       = status ? `/api/appointments/doctor?status=${status}` : "/api/appointments/doctor";
 
@@ -350,6 +405,13 @@ export default function Dashboard() {
                 } else if (activeTab === "completed") {
                     // The request already asks for status=completed.
                     setTabData(appointments);
+                } else if (activeTab === "discarded") {
+                    // All confirmed appts with no doctor query — timers determine which are discarded.
+                    const newAppts = appointments.filter(
+                        a => !Array.isArray(a.queries) || !a.queries.some(q => q?.sender === "doctor")
+                    );
+                    recordFirstSeen(newAppts);
+                    setTabData(newAppts);
                 }
             })
             .catch(err => setTabError(err.message))
@@ -363,15 +425,34 @@ export default function Dashboard() {
 
     const todayIso    = localIso(new Date());
     const isUpcoming  = (a) => String(a.requested_slot?.date || "").slice(0, 10) > todayIso;
-    const upcomingRows = tabData.filter(isUpcoming);
-    const pastRows     = tabData.filter((a) => !isUpcoming(a) && bookedInRange(a, range));
+
+    // countdown helpers — re-computed each tick
+    const countdownFn    = (id) => remainingMs(id, tick);
+    const isDiscarded    = (a) => remainingMs(a._id, tick) === 0;
+    const isStillActive  = (a) => remainingMs(a._id, tick) > 0;
+
+    // For "new" tab: only show appointments still within timer; for "discarded": only timed-out
+    const visibleTabData = activeTab === "new"
+        ? tabData.filter(isStillActive)
+        : activeTab === "discarded"
+        ? tabData.filter(isDiscarded)
+        : tabData;
+
+    const upcomingRows = visibleTabData.filter(isUpcoming);
+    const pastRows     = visibleTabData.filter((a) => !isUpcoming(a) && bookedInRange(a, range));
     const rangeLabel   = RANGES.find((r) => r.key === range)?.label;
+
+    // Discard count — from localStorage timers only (no extra fetch needed)
+    const discardCount = Object.entries(getFirstSeen()).filter(
+        ([, ts]) => Date.now() - ts >= TIMER_MS
+    ).length;
 
     const TAB_EMPTY = {
         all:       "No assigned patients yet.",
         new:       "No new cases — all caught up.",
         ongoing:   "No ongoing appointments.",
         completed: "No completed appointments yet.",
+        discarded: "No discarded appointments.",
     };
 
     return (
@@ -414,6 +495,7 @@ export default function Dashboard() {
                         { key: "new",       label: "Pending / New",   badge: summary.pending_new         },
                         { key: "ongoing",   label: "Ongoing",         badge: summary.ongoing             },
                         { key: "completed", label: "Completed"                                           },
+                        { key: "discarded", label: "Discarded",       badge: discardCount                },
                     ].map(({ key, label, badge }) => (
                         <Tab
                             key={key}
@@ -435,7 +517,7 @@ export default function Dashboard() {
                 </div>
 
                 {activeTab && !tabLoading && !tabError && upcomingRows.length > 0 && (
-                    <UpcomingSchedule rows={upcomingRows} navigate={navigate} />
+                    <UpcomingSchedule rows={upcomingRows} navigate={navigate} countdownFn={activeTab === "new" || activeTab === "discarded" ? countdownFn : undefined} />
                 )}
 
                 {activeTab && (
@@ -470,6 +552,7 @@ export default function Dashboard() {
                         error={tabError}
                         emptyMsg={range === "all" ? TAB_EMPTY[activeTab] : `No cases booked ${rangeLabel.toLowerCase()}.`}
                         navigate={navigate}
+                        countdownFn={activeTab === "new" || activeTab === "discarded" ? countdownFn : undefined}
                     />
                 )}
             </div>

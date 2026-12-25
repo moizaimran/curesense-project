@@ -9,8 +9,10 @@ import { Platform } from "react-native";
 //     address (port 5000) — this works on any Wi-Fi with nothing to edit.
 //  3. Browser (`expo start --web`) or no dev-server address: localhost.
 const BACKEND_PORT = 5000;
+const DEV_IP = "3.105.138.217"; // EC2 backend
 
 function devMachineUrl(): string | undefined {
+  if (DEV_IP) return `http://${DEV_IP}:${BACKEND_PORT}`;
   // e.g. "192.168.1.23:8081" — only present while running from the dev server.
   const host = Constants.expoConfig?.hostUri?.split(":")[0];
   // A tunnel host (*.exp.direct) only serves the app code, not the backend.
@@ -22,8 +24,6 @@ function resolveApiUrl(): string {
   if (configured) return configured.replace(/\/+$/, "");
 
   if (!__DEV__) {
-    // A release build without a backend URL can't work — fail at launch, loudly,
-    // instead of quietly calling a made-up address.
     throw new Error("EXPO_PUBLIC_API_URL is not set for this build. Set it in the EAS environment and rebuild.");
   }
   if (Platform.OS !== "web") {

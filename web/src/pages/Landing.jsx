@@ -377,10 +377,14 @@ export default function Landing() {
                         <SectionHead eyebrow="Walkthrough" title="See how CureSense works" body="A short tour of the patient app, from your first consultation to booking a doctor." />
                         <div className="lp-video mt-12">
                             {DEMO_VIDEO_URL ? (
-                                <video controls preload="metadata" poster={IMG("app-consult.png")} className="w-full h-full object-cover">
-                                    <source src={DEMO_VIDEO_URL} />
-                                    Your browser can’t play this video.
-                                </video>
+                                <iframe
+                                    src={DEMO_VIDEO_URL}
+                                    className="w-full h-full"
+                                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                    allowFullScreen
+                                    title="CureSense walkthrough video"
+                                    loading="lazy"
+                                />
                             ) : (
                                 <div className="lp-video-poster">
                                     <div className="lp-video-shots" aria-hidden="true">

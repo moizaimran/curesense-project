@@ -174,6 +174,8 @@ export default function ScanScreen() {
   const [uploading, setUploading] = useState<UploadType | null>(null);
   const [selected, setSelected] = useState<ImageUpload | null>(null);
   const [listError, setListError] = useState("");
+  const [uploadError, setUploadError] = useState("");
+  const [retrying, setRetrying] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -314,8 +316,30 @@ export default function ScanScreen() {
   const chips = scanChips(filters);
   const filtering = filters.type !== "all" || chips.length > 0 || !!filters.q.trim();
 
+  // ── Retry a failed analysis ────────────────────────────────────────────────
+  async function handleRetry(item: ImageUpload) {
+    setRetrying(item.id);
+    try {
+      const headers = await authHeaders();
+      const res = await fetch(`${API_URL}/api/images/${item.id}/retry`, {
+        method: "POST",
+        headers,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error ?? "Retry failed");
+      setItems((prev) =>
+        prev.map((i) => (i.id === item.id ? { ...i, status: "processing", error_message: "" } : i)),
+      );
+    } catch (e: any) {
+      notify("Retry failed", e.message ?? "Could not retry. Please upload the file again.");
+    } finally {
+      setRetrying(null);
+    }
+  }
+
   // ── File pick → upload ─────────────────────────────────────────────────────
   async function handleUpload(opt: (typeof UPLOAD_OPTIONS)[number]) {
+    setUploadError("");
     setUploading(opt.type);
     try {
       const picked = await DocumentPicker.getDocumentAsync({
@@ -359,7 +383,7 @@ export default function ScanScreen() {
       // the native iOS networking layer times out first. XMLHttpRequest.timeout
       // propagates to the native layer and prevents that.
       const uploadTimeout = opt.type === "ct_mri" ? 300_000 : 90_000;
-      // POST /api/images answers { id, status: "processing" }
+      // POST /api/images answers { id, status }
       const serverJson = await new Promise<{ id: string; status: UploadStatus }>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.timeout = uploadTimeout;
@@ -395,12 +419,9 @@ export default function ScanScreen() {
         created_at: new Date().toISOString(),
       };
 
-      setItems((prev) => [newRecord, ...prev]);
+      setItems((prev) => [newRecord, ...prev.filter((i) => i.id !== newRecord.id)]);
     } catch (e: any) {
-      notify(
-        "Upload Error",
-        e.message ?? "Could not upload file. Please try again.",
-      );
+      setUploadError(e.message ?? "Could not upload the file. Please try again.");
     } finally {
       setUploading(null);
     }
@@ -462,6 +483,21 @@ export default function ScanScreen() {
         })}
       </View>
 
+      {uploadError ? (
+        <View style={{ marginTop: space.lg, gap: space.sm }}>
+          <View style={s.uploadErrorBox}>
+            <Ionicons name="alert-circle" size={20} color={color.dangerText} />
+            <Text style={[t.body, { color: color.dangerText, flex: 1 }]}>{uploadError}</Text>
+          </View>
+          <Button
+            label="Dismiss"
+            variant="secondary"
+            icon="close"
+            onPress={() => setUploadError("")}
+          />
+        </View>
+      ) : null}
+
       {listError ? (
         <View style={{ marginTop: space.lg, gap: space.sm }}>
           <Notice tone="danger">{listError}</Notice>
@@ -505,12 +541,14 @@ export default function ScanScreen() {
         testID="scan-history"
         data={items.length > 0 ? visibleItems : []}
         keyExtractor={(item) => item.id}
-        extraData={{ uploading, filtersOpen, search, filters, listError, deleting }}
+        extraData={{ uploading, filtersOpen, search, filters, listError, deleting, retrying, uploadError }}
         ListHeaderComponent={header}
         renderItem={({ item }) => (
           <HistoryRow
             item={item}
             onPress={() => (item.status !== "processing" ? setSelected(item) : null)}
+            onRetry={handleRetry}
+            retrying={retrying === item.id}
           />
         )}
         ItemSeparatorComponent={() => <View style={{ height: space.sm }} />}
@@ -558,9 +596,13 @@ export default function ScanScreen() {
 function HistoryRow({
   item,
   onPress,
+  onRetry,
+  retrying,
 }: {
   item: ImageUpload;
   onPress: () => void;
+  onRetry: (item: ImageUpload) => void;
+  retrying: boolean;
 }) {
   const isProcessing = item.status === "processing";
   const st = SCAN_STATUS[item.status] ?? SCAN_STATUS.unavailable;
@@ -602,7 +644,7 @@ function HistoryRow({
             </View>
           )}
           {failed ? (
-            <Text style={[t.caption, { color: color.dangerText }]} numberOfLines={2}>
+            <Text style={[t.caption, { color: color.dangerText }]}>
               {friendlyScanError(item.error_message)}
             </Text>
           ) : null}
@@ -611,7 +653,24 @@ function HistoryRow({
         {!isProcessing && <Ionicons name="chevron-forward" size={18} color={color.disabled} />}
       </Pressable>
 
-      {/* Removing a scan lives inside its result ("Remove from history"), not on every row */}
+      {failed && (
+        <Pressable
+          onPress={() => onRetry(item)}
+          disabled={retrying}
+          accessibilityRole="button"
+          accessibilityLabel="Retry analysis"
+          style={({ pressed }) => [s.retryBtn, pressed && { opacity: 0.7 }]}
+        >
+          {retrying ? (
+            <ActivityIndicator size="small" color={color.primary} />
+          ) : (
+            <>
+              <Ionicons name="refresh" size={15} color={color.primary} />
+              <Text style={[t.label, { color: color.primary }]}>Retry</Text>
+            </>
+          )}
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -691,7 +750,7 @@ function ResultModal({
               {findings.length > 0 && (
                 <ResultSection title="Findings">
                   {findings.map((f, i) => (
-                    <BulletItem key={i} text={f} />
+                    <BulletItem key={`finding-${i}-${f.slice(0, 20)}`} text={f} />
                   ))}
                 </ResultSection>
               )}
@@ -701,6 +760,13 @@ function ResultModal({
                   <Text style={t.body}>{r.impression}</Text>
                 </ResultSection>
               ) : null}
+
+              {/* When analysis ran but returned no readable content */}
+              {item.status === "complete" && !r.summary && findings.length === 0 && !r.impression && (
+                <Notice tone="info">
+                  {"The document was processed but no clinical content could be extracted. If this is a medical document, try re-uploading a clearer copy."}
+                </Notice>
+              )}
 
               {item.status === "complete" && (
                 <View style={{ gap: space.sm }}>
@@ -855,5 +921,27 @@ const s = StyleSheet.create({
     padding: space.md,
     borderRadius: radius.md,
     backgroundColor: color.surfaceAlt,
+  },
+  uploadErrorBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: color.dangerSoft,
+    borderWidth: 1,
+    borderColor: color.danger,
+  },
+  retryBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    borderTopWidth: 1,
+    borderTopColor: color.line,
+    backgroundColor: color.primarySoft,
+    minHeight: 36,
+    justifyContent: "center",
   },
 });

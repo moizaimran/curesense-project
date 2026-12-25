@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
+import { useAutoError } from "@/utils/useAutoMessage";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Button, Notice, TextField } from "@/components/ui";
@@ -16,7 +17,7 @@ export default function CompleteProfileScreen() {
   const [dob, setDob]       = useState("");
   const [gender, setGender] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError]   = useState("");
+  const [error, setError]   = useAutoError();
 
   async function handleSave() {
     if (!dob.trim()) { setError("Date of birth is required."); return; }
@@ -43,6 +44,7 @@ export default function CompleteProfileScreen() {
         return;
       }
 
+      await Storage.setItemAsync("profile_complete", "true");
       router.replace("/(patient)/profile" as any);
     } catch {
       setError("Could not connect to the server. Please try again.");
@@ -91,7 +93,6 @@ export default function CompleteProfileScreen() {
       {!!error && <Notice>{error}</Notice>}
 
       <Button label="Save and continue" onPress={handleSave} loading={loading} style={{ minHeight: 54 }} />
-      <Button label="Skip for now" variant="ghost" onPress={() => router.replace("/(patient)/profile" as any)} />
     </AuthLayout>
   );
 }

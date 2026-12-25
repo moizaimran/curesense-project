@@ -52,6 +52,22 @@ Rules:
 - Return empty list [] for findings if no clinically relevant content is present."""
 
 
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def _decode_base64(b64: str) -> bytes:
+    """Strip optional data-URL prefix, fix padding, then decode."""
+    if "," in b64[:80]:
+        b64 = b64.split(",", 1)[1]
+    b64 = b64.strip()
+    missing = len(b64) % 4
+    if missing:
+        b64 += "=" * (4 - missing)
+    try:
+        return base64.b64decode(b64)
+    except Exception as exc:
+        raise ValueError(f"Invalid base64 data: {exc}") from exc
+
+
 # ── Public entry point ────────────────────────────────────────────────────────
 
 def analyze_pdf(pdf_base64: str, filename: str) -> dict:
@@ -65,7 +81,7 @@ def analyze_pdf(pdf_base64: str, filename: str) -> dict:
     Returns the same JSON schema on both paths. Raises ValueError if the document
     cannot be read at all.
     """
-    pdf_bytes = base64.b64decode(pdf_base64)
+    pdf_bytes = _decode_base64(pdf_base64)
 
     text = ""
     try:

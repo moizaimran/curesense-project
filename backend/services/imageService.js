@@ -8,10 +8,105 @@ const logger       = require("../utils/logger");
 
 const AI_SERVICE_URL      = process.env.AI_SERVICE_URL       || "";
 const MEDGEMMA_URL        = process.env.MEDGEMMA_SERVICE_URL  || "";
+const OLLAMA_URL          = process.env.OLLAMA_URL            || "";
+const OLLAMA_MODEL        = process.env.OLLAMA_MODEL          || "medgemma2";
 const RETRY_DELAYS_MS     = [1000, 2000, 4000];
 const VALID_TYPES         = new Set(["pdf", "xray", "ct_mri"]);
 const MAX_BASE64_BYTES    = { pdf: 55_000_000, xray: 55_000_000, ct_mri: 200_000_000 };
 const ANALYSIS_TIMEOUT_MS = 12 * 60 * 1000;
+
+// ── Ollama prompts (same logic as EC2 Flask medgemma_app.py) ──────────────────
+
+const _XRAY_PROMPT_BASE = `You are a radiologist assistant.
+
+If this image is NOT a medical X-ray or radiograph (e.g. it is a photo of a person, food, scenery, a screenshot, or any non-medical subject), your entire response must be exactly:
+{"not_medical": true, "message": "This does not appear to be a medical image. Please upload a valid X-ray, CT scan, or MRI."}
+
+If it IS a valid X-ray or radiograph, respond with ONLY a valid JSON object. Begin your response with { and end with }. No preamble, no explanation outside the JSON.
+
+{
+  "summary":          "<2-3 sentence plain-language description of what you see>",
+  "findings":         ["<finding 1>", "<finding 2>"],
+  "flagged_abnormal": false,
+  "impression":       "<overall radiological impression>"
+}
+Set flagged_abnormal to true ONLY if you see clearly pathological findings (e.g. consolidation, effusion, mass, fracture). Set it to false for a normal or unremarkable X-ray.`;
+
+function _buildXrayPrompt(patientAge, clinicalContext) {
+  let prompt = _XRAY_PROMPT_BASE;
+  const extras = [];
+  if (patientAge != null) extras.push(`Patient age: ${patientAge} years.`);
+  if (clinicalContext)    extras.push(`Clinical context: ${clinicalContext}`);
+  if (extras.length)      prompt += "\n\nAdditional context:\n" + extras.join("\n");
+  return prompt;
+}
+
+const _CT_MRI_PROMPT_BASE = `You are a radiologist assistant analyzing a medical scan image.
+
+If this image is NOT a CT or MRI scan, your entire response must be exactly:
+{"not_medical": true, "message": "This does not appear to be a medical scan. Please upload a valid CT or MRI."}
+
+If it IS a valid CT or MRI scan, respond with ONLY a valid JSON object. Begin your response with { and end with }.
+
+{
+  "summary":          "<2-3 sentence plain-language description>",
+  "findings":         ["<finding 1>", "<finding 2>"],
+  "flagged_abnormal": false,
+  "impression":       "<overall radiological impression>"
+}
+Set flagged_abnormal to true ONLY if you see clearly pathological findings.`;
+
+function _buildCtMriPrompt(patientAge, clinicalContext) {
+  let prompt = _CT_MRI_PROMPT_BASE;
+  const extras = [];
+  if (patientAge != null) extras.push(`Patient age: ${patientAge} years.`);
+  if (clinicalContext)    extras.push(`Clinical context: ${clinicalContext}`);
+  if (extras.length)      prompt += "\n\nAdditional context:\n" + extras.join("\n");
+  return prompt;
+}
+
+function _parseOllamaText(text) {
+  const start = text.indexOf("{");
+  const end   = text.lastIndexOf("}") + 1;
+  if (start !== -1 && end > 0) {
+    try { return JSON.parse(text.slice(start, end)); } catch (_) {}
+  }
+  return { summary: text.trim(), findings: [], flagged_abnormal: false, impression: "" };
+}
+
+async function _analyzeWithOllama(imageBase64, uploadType, log, { patientAge = null, clinicalContext = "" } = {}) {
+  const prompt = uploadType === "xray"
+    ? _buildXrayPrompt(patientAge, clinicalContext)
+    : _buildCtMriPrompt(patientAge, clinicalContext);
+
+  try {
+    const resp = await axios.post(
+      `${OLLAMA_URL}/api/generate`,
+      { model: OLLAMA_MODEL, prompt, images: [imageBase64], stream: false },
+      { timeout: 180_000, validateStatus: () => true }
+    );
+
+    log.debug({ http_status: resp.status }, "Ollama response");
+
+    if (resp.status !== 200) {
+      const msg = resp.data?.error || `Ollama returned HTTP ${resp.status}`;
+      log.error({ http_status: resp.status }, "Ollama error");
+      return { status: "error", model_used: OLLAMA_MODEL, analysis_result: null, error_message: msg };
+    }
+
+    const text   = resp.data?.response || "";
+    const result = _parseOllamaText(text);
+
+    if (result.not_medical) {
+      return { status: "error", model_used: OLLAMA_MODEL, analysis_result: null, error_message: result.message || "Not a medical image." };
+    }
+
+    return { status: "complete", model_used: OLLAMA_MODEL, analysis_result: result, error_message: "" };
+  } catch (err) {
+    log.warn({ err: err?.message }, "Ollama network error");
+    return { status: "error", model_used: OLLAMA_MODEL, analysis_result: null, error_message: "Ollama service unreachable. Is it running?" };
+  }
+}
 
 // ── Duplicate detection fingerprint ──────────────────────────────────────────
 // Hash first 50 KB of base64 (not decoded bytes — faster, still unique enough)
@@ -69,13 +164,7 @@ async function uploadImage(body, user) {
   if (detectedType !== "unknown" && !rule.allowed.has(detectedType))
     throw new AppError(rule.hint, 422);
 
-  // #5 — Duplicate upload guard: reject if the same file was uploaded in the last 24h
   const fingerprint = _computeFingerprint(file_base64);
-  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const existing = await ImageUpload.findOne({
-    user_id: user._id, scan_fingerprint: fingerprint, deleted_at: null, createdAt: { $gte: cutoff },
-  }).select("_id status").lean();
-  if (existing) return { id: existing._id, status: existing.status, duplicate: true };
 
   const patientAge = await _getPatientAge(user._id); // #15
 
@@ -367,6 +456,11 @@ async function _analyzePdf(pdfBase64, filename, log) {
 }
 
 async function _analyzeMedgemma(imageBase64, uploadType, log, { patientAge = null, clinicalContext = "" } = {}) {
+  // Local Ollama takes priority when configured (dev/testing mode)
+  if (OLLAMA_URL) {
+    return _analyzeWithOllama(imageBase64, uploadType, log, { patientAge, clinicalContext });
+  }
+
   if (!MEDGEMMA_URL) {
     return { status: "unavailable", model_used: "medgemma", analysis_result: null, error_message: "MedGemma service is not currently available. Please try again later." };
   }
@@ -431,13 +525,7 @@ async function uploadForSession(body, user) {
   if (detectedType !== "unknown" && !rule.allowed.has(detectedType))
     throw new AppError(rule.hint, 422);
 
-  // #5 — Duplicate guard
   const fingerprint = _computeFingerprint(file_base64);
-  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const existing = await ImageUpload.findOne({
-    user_id: user._id, scan_fingerprint: fingerprint, deleted_at: null, createdAt: { $gte: cutoff },
-  }).select("_id status").lean();
-  if (existing) return { id: existing._id, status: existing.status, duplicate: true };
 
   // Lazy require to avoid circular deps
   const Session = require("../models/Session");

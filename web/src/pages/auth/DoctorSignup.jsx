@@ -1,10 +1,10 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import AuthLayout from "../../components/auth/AuthLayout";
 import InputField from "../../components/auth/InputField";
 import PasswordInput from "../../components/auth/PasswordInput";
-import { loginStart, loginFailure, selectAuthLoading, selectAuthError } from "../../features/auth/authSlice";
+import { loginStart, loginFailure, clearError, selectAuthLoading, selectAuthError } from "../../features/auth/authSlice";
 import { api } from "../../utils/api";
 import { useSpecialties } from "../../utils/useSpecialties";
 
@@ -14,6 +14,12 @@ const DoctorSignup = () => {
     const dispatch  = useDispatch();
     const loading   = useSelector(selectAuthLoading);
     const authError = useSelector(selectAuthError);
+
+    useEffect(() => {
+        if (!authError) return;
+        const t = setTimeout(() => dispatch(clearError()), 5000);
+        return () => clearTimeout(t);
+    }, [authError, dispatch]);
 
     const cnicInputRef   = useRef(null);
     const videoRef       = useRef(null);

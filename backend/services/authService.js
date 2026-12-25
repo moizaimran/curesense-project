@@ -560,8 +560,6 @@ async function updateSettings(body) {
   const Settings = require("../models/Settings");
   const allowed = [
     "systemName", "supportEmail", "supportPhone",
-    "aiConfidence", "aiDiagnosis", "imageAnalysis",
-    "sessionTimeout", "twoFactorAuth",
     "doctorApprovalEmails", "patientRegistrationEmails", "systemAlerts",
   ];
   const update = {};

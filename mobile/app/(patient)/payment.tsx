@@ -9,6 +9,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
+import { useAutoError } from "@/utils/useAutoMessage";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -75,7 +76,7 @@ export default function PaymentScreen() {
   const [loadError, setLoadError] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useAutoError();
   const [done, setDone] = useState<Payment | null>(null);
   // true after the Safepay browser is opened — user returns and can refresh status
   const [safepayPending, setSafepayPending] = useState(false);

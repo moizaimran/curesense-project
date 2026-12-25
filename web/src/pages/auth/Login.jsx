@@ -4,11 +4,11 @@ import { useDispatch, useSelector } from "react-redux";
 import AuthLayout from "../../components/auth/AuthLayout";
 import InputField from "../../components/auth/InputField";
 import PasswordInput from "../../components/auth/PasswordInput";
-import GoogleSignInButton from "../../components/auth/GoogleSignInButton";
 import {
     loginStart,
     loginSuccess,
     loginFailure,
+    clearError,
     selectAuthLoading,
     selectAuthError,
     selectToken,
@@ -52,6 +52,13 @@ const Login = () => {
         const t = setTimeout(() => setShowVerified(false), 8000);
         return () => clearTimeout(t);
     }, [showVerified]);
+
+    // Auto-dismiss auth errors after 5 seconds
+    useEffect(() => {
+        if (!authError) return;
+        const t = setTimeout(() => dispatch(clearError()), 5000);
+        return () => clearTimeout(t);
+    }, [authError, dispatch]);
 
     const switchRole = (next) => {
         if (next === role) return;
@@ -157,10 +164,10 @@ const Login = () => {
                         type="email"
                         placeholder={role === "admin" ? "admin@curesense.com" : "doctor@example.com"}
                         value={email}
-                        onChange={(e) => setEmail(e.target.value)}
+                        onChange={(e) => { setEmail(e.target.value); if (authError) dispatch(clearError()); }}
                     />
 
-                    <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} />
+                    <PasswordInput value={password} onChange={(e) => { setPassword(e.target.value); if (authError) dispatch(clearError()); }} />
 
                     <div className="flex justify-between items-center mb-6">
                         <label className="flex items-center gap-2 text-sm text-gray-600">
@@ -184,10 +191,6 @@ const Login = () => {
                     </button>
                 </form>
 
-                <GoogleSignInButton
-                    role={role}
-                    redirectTo={role === "admin" ? "/admin" : "/"}
-                />
 
                 {role === "doctor" && (
                     <p className="text-center text-sm text-gray-600 mt-6">

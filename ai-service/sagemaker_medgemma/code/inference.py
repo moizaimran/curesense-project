@@ -1,8 +1,11 @@
 # ==============================================================================
 # sagemaker_medgemma/code/inference.py
 #
-# SageMaker inference handler for MedGemma 1.5-4B.
-# DLC: huggingface-pytorch-inference:2.6.0-transformers4.51.3-gpu-py312-cu124
+# SageMaker inference handler for MedGemma 2 E4B.
+# DLC: huggingface-pytorch-inference:2.6.0-transformers5.5.3-gpu-py312-cu124
+#
+# 4-bit quantization (BitsAndBytes) required: 8B model in bfloat16 uses ~16 GB
+# on a T4 (14.57 GB usable), OOMing during attention. 4-bit cuts VRAM to ~8 GB.
 #
 # Input:  {"image_base64": "<base64 PIL-ready JPEG/PNG>", "prompt": "<text>"}
 # Output: {"raw_text": "<model output>"}
@@ -16,15 +19,11 @@ import os
 
 import torch
 from PIL import Image
+from transformers import AutoModelForImageTextToText, AutoProcessor, BitsAndBytesConfig
 
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
-try:
-    from transformers import AutoModelForImageTextToText, AutoProcessor
-except ImportError:
-    from transformers import AutoModelForCausalLM as AutoModelForImageTextToText, AutoProcessor
-
-MODEL_ID = "google/medgemma-1.5-4b-it"
+MODEL_ID = "google/medgemma-2-E4B-it"
 
 _model     = None
 _processor = None
@@ -33,24 +32,37 @@ _processor = None
 def model_fn(model_dir, context=None):
     global _model, _processor
 
+    # bitsandbytes is not in this DLC — install it into conda site-packages before use.
+    # This is safe: unlike huggingface_hub, bnb is not pre-imported at DLC startup.
+    import subprocess, sys
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "bitsandbytes>=0.46.1"])
+    import bitsandbytes  # noqa: F401 — confirm it loads correctly after install
+
     import torch._dynamo
     torch._dynamo.config.disable = True
 
-    print(f"[MedGemma] Loading {MODEL_ID} from {model_dir} ...")
+    print(f"[MedGemma2] Loading {MODEL_ID} from {model_dir} with 4-bit quantization ...")
+
+    bnb_config = BitsAndBytesConfig(
+        load_in_4bit              = True,
+        bnb_4bit_quant_type       = "nf4",
+        bnb_4bit_compute_dtype    = torch.bfloat16,
+        bnb_4bit_use_double_quant = True,
+    )
 
     _processor = AutoProcessor.from_pretrained(model_dir)
     _model     = AutoModelForImageTextToText.from_pretrained(
         model_dir,
-        torch_dtype         = torch.bfloat16,
+        quantization_config = bnb_config,
         device_map          = "auto",
-        attn_implementation = "eager",
+        attn_implementation = "sdpa",
     )
 
     if torch.cuda.is_available():
         free, total = torch.cuda.mem_get_info(0)
-        print(f"[MedGemma] GPU VRAM after load: {free/1e9:.1f} GB free / {total/1e9:.1f} GB total")
+        print(f"[MedGemma2] GPU VRAM after load: {free/1e9:.1f} GB free / {total/1e9:.1f} GB total")
 
-    print("[MedGemma] Model ready.")
+    print("[MedGemma2] Model ready.")
     return {"model": _model, "processor": _processor}
 
 

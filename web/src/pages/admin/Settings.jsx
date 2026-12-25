@@ -8,8 +8,6 @@ import { api } from "../../utils/api";
 
 const DEFAULTS = {
     systemName: "CureSense", supportEmail: "", supportPhone: "",
-    aiConfidence: 85, aiDiagnosis: true, imageAnalysis: true,
-    sessionTimeout: 30, twoFactorAuth: false,
     doctorApprovalEmails: true, patientRegistrationEmails: true, systemAlerts: true,
 };
 
@@ -153,133 +151,7 @@ export default function Settings() {
 
             </div>
 
-                        {/* AI Configuration */}
-
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 opacity-60">
-
-                <div className="flex items-center gap-3 mb-2">
-                    <h2 className="text-2xl font-bold text-slate-800">
-                        AI Configuration
-                    </h2>
-                    <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1">
-                        Not yet enforced
-                    </span>
-                </div>
-                <p className="text-sm text-slate-400 mb-6">
-                    These values are stored but not currently read by the AI service. They will take effect once AI enforcement is wired up.
-                </p>
-
-                <div className="grid grid-cols-2 gap-6">
-
-                    <div>
-
-                        <label className="block mb-2 font-medium text-slate-400">
-                            AI Confidence Threshold (%)
-                        </label>
-
-                        <input
-                            type="number"
-                            name="aiConfidence"
-                            value={formData.aiConfidence}
-                            onChange={handleChange}
-                            disabled
-                            className="w-full border rounded-xl px-4 py-3 outline-none bg-slate-50 text-slate-400 cursor-not-allowed"
-                        />
-
-                    </div>
-
-                    <div className="flex items-center gap-3 mt-8">
-
-                        <input
-                            type="checkbox"
-                            name="aiDiagnosis"
-                            checked={formData.aiDiagnosis}
-                            onChange={handleChange}
-                            disabled
-                        />
-
-                        <label className="text-slate-400">
-                            Enable AI Diagnosis
-                        </label>
-
-                    </div>
-
-                    <div className="flex items-center gap-3">
-
-                        <input
-                            type="checkbox"
-                            name="imageAnalysis"
-                            checked={formData.imageAnalysis}
-                            onChange={handleChange}
-                            disabled
-                        />
-
-                        <label className="text-slate-400">
-                            Enable Image Analysis
-                        </label>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-            {/* Security */}
-
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 opacity-60">
-
-                <div className="flex items-center gap-3 mb-2">
-                    <h2 className="text-2xl font-bold text-slate-800">
-                        Security
-                    </h2>
-                    <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-3 py-1">
-                        Not yet enforced
-                    </span>
-                </div>
-                <p className="text-sm text-slate-400 mb-6">
-                    Session timeout and two-factor authentication are stored but not currently enforced. They will take effect once the security layer is implemented.
-                </p>
-
-                <div className="grid grid-cols-2 gap-6">
-
-                    <div>
-
-                        <label className="block mb-2 font-medium text-slate-400">
-                            Session Timeout (Minutes)
-                        </label>
-
-                        <input
-                            type="number"
-                            name="sessionTimeout"
-                            value={formData.sessionTimeout}
-                            onChange={handleChange}
-                            disabled
-                            className="w-full border rounded-xl px-4 py-3 outline-none bg-slate-50 text-slate-400 cursor-not-allowed"
-                        />
-
-                    </div>
-
-                    <div className="flex items-center gap-3 mt-8">
-
-                        <input
-                            type="checkbox"
-                            name="twoFactorAuth"
-                            checked={formData.twoFactorAuth}
-                            onChange={handleChange}
-                            disabled
-                        />
-
-                        <label className="text-slate-400">
-                            Enable Two-Factor Authentication
-                        </label>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-            {/* Notifications */}
+                        {/* Notifications */}
 
             <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
 

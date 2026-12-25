@@ -5,8 +5,6 @@
 // weekly_schedule: recurring weekly windows (day_of_week 0=Sunday … 6=Saturday).
 // exceptions:      one-off overrides — a holiday (available:false) or an extra
 //                  session on a normally-off day (available:true, custom_hours).
-// slot_duration_minutes: legacy, unused — patients book the day's online hours
-//                        (custom_hours), optionally capped by max_patients.
 // =============================================================================
 const mongoose = require("mongoose");
 
@@ -62,9 +60,8 @@ const DoctorAvailabilitySchema = new mongoose.Schema(
       required: true,
       unique:   true,
     },
-    weekly_schedule:       { type: [WeeklySlotSchema], default: [] },
-    slot_duration_minutes: { type: Number, default: 30, min: 5 },
-    exceptions:            { type: [ExceptionSchema], default: [] },
+    weekly_schedule: { type: [WeeklySlotSchema], default: [] },
+    exceptions:      { type: [ExceptionSchema], default: [] },
   },
   { timestamps: { createdAt: "created_at", updatedAt: "updated_at" } }
 );

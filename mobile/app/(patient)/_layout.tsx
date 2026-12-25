@@ -16,8 +16,15 @@ export default function PatientLayout() {
   // Redirect to login immediately, before any patient screen is painted.
   // This handles cold-start + navigation-state restoration without a flicker.
   useEffect(() => {
-    Storage.getItemAsync("refresh_token").then((rt) => {
+    void Storage.getItemAsync("refresh_token").then((rt) => {
       if (!rt) router.replace("/" as any);
+    });
+  }, []);
+
+  // Guard: profile must be complete before the patient can use the app.
+  useEffect(() => {
+    void Storage.getItemAsync("profile_complete").then((v) => {
+      if (v === "false") router.replace("/(auth)/complete-profile" as any);
     });
   }, []);
 

@@ -15,13 +15,6 @@ const SettingsSchema = new mongoose.Schema(
     supportEmail: { type: String, default: "support@curesense.com" },
     supportPhone: { type: String, default: "" },
 
-    aiConfidence:  { type: Number,  default: 85 },
-    aiDiagnosis:   { type: Boolean, default: true },
-    imageAnalysis: { type: Boolean, default: true },
-
-    sessionTimeout: { type: Number,  default: 30 },
-    twoFactorAuth:  { type: Boolean, default: false },
-
     doctorApprovalEmails:      { type: Boolean, default: true },
     patientRegistrationEmails: { type: Boolean, default: true },
     systemAlerts:              { type: Boolean, default: true },

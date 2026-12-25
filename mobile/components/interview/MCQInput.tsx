@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { color, font, radius, space, type } from '@/constants/theme';
 
@@ -8,21 +8,27 @@ interface Props {
   options: string[];
   onSubmit: (text: string) => void;
   disabled?: boolean;
+  // Controlled text + voice props (wired from parent so transcript appears here)
+  value: string;
+  onChangeText: (v: string) => void;
+  onMic: () => void;
+  isRecording: boolean;
+  isTranscribing: boolean;
 }
 
-export default function MCQInput({ options, onSubmit, disabled }: Props) {
+export default function MCQInput({ options, onSubmit, disabled, value, onChangeText, onMic, isRecording, isTranscribing }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
-  const [custom, setCustom] = useState('');
 
   function handleSubmit() {
-    const text = custom.trim() || selected;
+    const text = value.trim() || selected;
     if (!text) return;
     onSubmit(text);
     setSelected(null);
-    setCustom('');
+    onChangeText('');
   }
 
-  const canSubmit = !!(custom.trim() || selected);
+  const canSubmit = !!(value.trim() || selected);
+  const inputDisabled = disabled || isRecording || isTranscribing;
 
   return (
     <View style={s.wrap}>
@@ -49,26 +55,43 @@ export default function MCQInput({ options, onSubmit, disabled }: Props) {
         })}
       </View>
 
-      <TextInput
-        style={s.input}
-        value={custom}
-        onChangeText={setCustom}
-        placeholder="Or type your own answer"
-        placeholderTextColor={color.faint}
-        multiline
-        maxLength={400}
-        editable={!disabled}
-      />
-
-      <Pressable
-        style={({ pressed }) => [s.send, (!canSubmit || disabled) && s.sendOff, pressed && canSubmit && { backgroundColor: color.primaryPressed }]}
-        onPress={handleSubmit}
-        disabled={!canSubmit || disabled}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !canSubmit || !!disabled }}
-      >
-        <Text style={[type.bodyStrong, { color: color.onPrimary }]}>Send</Text>
-      </Pressable>
+      {/* Inline text + mic/send bar — same pattern as the text question type */}
+      <View style={[s.inputBar, isRecording && s.inputBarRecording]}>
+        <TextInput
+          style={s.inputBarText}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={isRecording ? 'Listening…' : 'Or type or speak your answer'}
+          placeholderTextColor={isRecording ? color.dangerText : color.faint}
+          multiline
+          maxLength={400}
+          editable={!inputDisabled}
+          accessibilityLabel="Your answer"
+        />
+        <Pressable
+          style={({ pressed }) => [
+            s.inputBarBtn,
+            (canSubmit || isRecording) && s.inputBarBtnActive,
+            isRecording && s.inputBarBtnRecord,
+            pressed && { opacity: 0.82 },
+          ]}
+          onPress={() => { if (canSubmit) handleSubmit(); else onMic(); }}
+          disabled={isTranscribing || !!disabled}
+          accessibilityRole="button"
+          accessibilityLabel={canSubmit ? 'Send answer' : isRecording ? 'Stop recording' : 'Record your answer by voice'}
+          accessibilityState={{ busy: isTranscribing }}
+        >
+          {isTranscribing ? (
+            <ActivityIndicator size="small" color={color.onPrimary} />
+          ) : canSubmit ? (
+            <Ionicons name="arrow-up" size={20} color={color.onPrimary} />
+          ) : isRecording ? (
+            <Ionicons name="stop" size={18} color={color.onPrimary} />
+          ) : (
+            <Ionicons name="mic" size={22} color={color.muted} />
+          )}
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -91,19 +114,38 @@ const s = StyleSheet.create({
   optionActive: { borderColor: color.primary, backgroundColor: color.primarySoft },
   optionText: { ...type.body, fontSize: 16, flex: 1 },
   optionTextActive: { fontFamily: font.semibold, color: color.navy },
-  input: {
-    minHeight: 52,
-    maxHeight: 120,
-    paddingHorizontal: space.lg,
-    paddingVertical: 14,
-    borderRadius: radius.md,
+
+  inputBar: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    backgroundColor: color.surface,
+    borderRadius: 24,
     borderWidth: 1,
     borderColor: color.lineStrong,
-    backgroundColor: color.surface,
+    paddingLeft: space.lg,
+    paddingRight: 6,
+    paddingVertical: 6,
+    gap: 6,
+  },
+  inputBarRecording: { borderColor: color.danger },
+  inputBarText: {
+    flex: 1,
+    minHeight: 36,
+    maxHeight: 120,
     fontFamily: font.regular,
     fontSize: 16,
+    lineHeight: 22,
     color: color.ink,
+    paddingTop: 6,
+    paddingBottom: 6,
   },
-  send: { minHeight: 52, borderRadius: radius.md, backgroundColor: color.primary, alignItems: 'center', justifyContent: 'center' },
-  sendOff: { backgroundColor: color.disabled },
+  inputBarBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inputBarBtnActive: { backgroundColor: color.primary },
+  inputBarBtnRecord: { backgroundColor: color.danger },
 });

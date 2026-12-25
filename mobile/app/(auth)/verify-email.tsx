@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Text } from "react-native";
 
 import { Button, Notice } from "@/components/ui";
@@ -14,6 +14,16 @@ export default function VerifyEmailScreen() {
   const [resending, setResending] = useState(false);
   const [feedback, setFeedback]   = useState("");
   const [isError, setIsError]     = useState(false);
+  const dismissTimer = useRef<ReturnType<typeof setTimeout>>();
+
+  useEffect(() => () => { if (dismissTimer.current) clearTimeout(dismissTimer.current); }, []);
+
+  const showFeedback = useCallback((text: string, error: boolean) => {
+    if (dismissTimer.current) clearTimeout(dismissTimer.current);
+    setIsError(error);
+    setFeedback(text);
+    dismissTimer.current = setTimeout(() => setFeedback(""), error ? 5000 : 4000);
+  }, []);
 
   async function handleResend() {
     setResending(true);
@@ -25,12 +35,10 @@ export default function VerifyEmailScreen() {
         body:    JSON.stringify({ email }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setIsError(true); setFeedback(data.error ?? "Could not resend link."); return; }
-      setIsError(false);
-      setFeedback("If your account still needs verifying, a new link is on its way to your inbox.");
+      if (!res.ok) { showFeedback(data.error ?? "Could not resend link.", true); return; }
+      showFeedback("If your account still needs verifying, a new link is on its way to your inbox.", false);
     } catch {
-      setIsError(true);
-      setFeedback("Could not connect to the server.");
+      showFeedback("Could not connect to the server.", true);
     } finally {
       setResending(false);
     }

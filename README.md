@@ -15,8 +15,8 @@ One repository and one `main` branch, with each part of the system in its own fo
 |---|---|---|---|
 | [`backend/`](backend/) | REST API + live chat | Node.js, Express, MongoDB, Socket.io | [README](backend/README.md) |
 | [`web/`](web/) | Doctor and admin portal | React 19, Vite, Tailwind, Redux | [README](web/README.md) |
-| [`mobile/`](mobile/) | Patient app | Expo SDK 57, React Native, Expo Router | [README](mobile/README.md) |
-| [`ai-service/`](ai-service/) | Interview, diagnosis, scan analysis | Python, Flask, OpenAI, FAISS, SageMaker | [README](ai-service/README.md) |
+| [`mobile/`](mobile/) | Patient app | Expo SDK 58, React Native, Expo Router | [README](mobile/README.md) |
+| [`ai-service/`](ai-service/) | Interview, diagnosis, scan analysis | Python, Flask, OpenAI, FAISS, EC2/Ollama | [README](ai-service/README.md) |
 
 Each folder is self-contained: it has its own dependencies, `.env.example` and tests, and you run commands from inside it.
 
@@ -39,8 +39,8 @@ Each folder is self-contained: it has its own dependencies, `.env.example` and t
                     │  HTTP
                     ▼
  ┌─────────────────────────────────────────┐
- │  AI service (Flask on EC2)              │──► OpenAI GPT + Whisper
- │  interview · diagnosis · PDF analysis   │──► SageMaker: MedGemma (X-ray / CT / MRI)
+ │  AI service (Flask on EC2, port 5001)   │──► OpenAI GPT + Whisper
+ │  interview · diagnosis · PDF analysis   │──► MedGemma via Ollama (X-ray / CT / MRI)
  └─────────────────────────────────────────┘
 ```
 
@@ -51,6 +51,54 @@ Each folder is self-contained: it has its own dependencies, `.env.example` and t
 | Patient | Mobile app | Self sign-up with email verification, or Google |
 | Doctor | Web portal | Self sign-up with CNIC + selfie; **an admin must approve them** before they can sign in |
 | Admin | Web portal | Created by another admin. The first one comes from `node scripts/seed-admin.js` in `backend/` |
+
+## Server commands
+
+### EC2 (backend + AI service)
+
+**Start:**
+```bash
+# 1. Start the EC2 instance
+aws ec2 start-instances --instance-ids i-0c875ff75ecf16897 --region ap-southeast-2
+
+# 2. Wait ~60 s for it to boot, then SSH in and start the services
+ssh -i ~/.ssh/curesense-ai-key.pem ubuntu@3.105.138.217 \
+  "pm2 start all && sudo systemctl start curesense-ai && pm2 list"
+```
+
+**Stop:**
+```bash
+# 1. Stop services inside EC2
+ssh -i ~/.ssh/curesense-ai-key.pem ubuntu@3.105.138.217 \
+  "pm2 stop all && sudo systemctl stop curesense-ai"
+
+# 2. Stop the EC2 instance (saves cost)
+aws ec2 stop-instances --instance-ids i-0c875ff75ecf16897 --region ap-southeast-2
+```
+
+**Check status:**
+```bash
+ssh -i ~/.ssh/curesense-ai-key.pem ubuntu@3.105.138.217 "pm2 list && sudo systemctl status curesense-ai --no-pager | tail -5"
+```
+
+> EC2 IP: `3.105.138.217` (ap-southeast-2, Elastic IP — never changes)
+> Backend: port `5000` · AI service: port `5001`
+
+### Web portal (local)
+
+```bash
+cd web && npm run dev          # http://localhost:5173
+# Stop: Ctrl+C
+```
+
+### Mobile app (local)
+
+```bash
+cd mobile && npx expo start --clear    # scan QR with Expo Go (SDK 58)
+# Stop: Ctrl+C
+```
+
+---
 
 ## Run everything locally
 
@@ -71,11 +119,11 @@ ngrok http 5000 --domain=<your-ngrok-domain>
 # 3. Web portal: http://localhost:5173
 cd web && npm install && npm run dev
 
-# 4. Mobile app: scan the QR code with Expo Go (SDK 57)
-cd mobile && cp .env.example .env.local && npm install && npx expo start
+# 4. Mobile app: scan the QR code with Expo Go (SDK 58)
+cd mobile && cp .env.example .env.local && npm install && npx expo start --clear
 ```
 
-The AI features need the EC2 instance running and the SageMaker endpoint deployed (see the [AI service README](ai-service/README.md)). Without them, interviews and scan analysis fail; everything else works.
+The AI features need the EC2 instance running (see Server commands above). Without it, interviews and scan analysis fail; everything else works.
 
 ## Configuration
 
@@ -86,7 +134,7 @@ Every part has a commented `.env.example`. Copy it, then fill it in. Real env fi
 | `backend/` | `.env` | `MONGODB_URI`, `JWT_SECRET`, AWS / S3, `AI_SERVICE_URL`, SMTP, payments |
 | `web/` | `.env.local` | `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID` |
 | `mobile/` | `.env.local` | `EXPO_PUBLIC_API_URL` |
-| `ai-service/` | `.env` | `OPENAI_API_KEY`, index folders, SageMaker endpoint |
+| `ai-service/` | `.env` | `OPENAI_API_KEY`, index folders, Ollama host |
 
 Rules for secrets:
 
@@ -163,4 +211,4 @@ The AI's medical quality is checked separately with the evaluation set in `ai-se
 - [ ] Rotate every key that was ever shared or used in development (AWS, OpenAI, Hugging Face, Safepay, SMTP).
 - [ ] Web is built with the production `VITE_API_URL`, and the host serves `index.html` for every path.
 - [ ] Mobile is built with EAS using the production `EXPO_PUBLIC_API_URL`, with push credentials uploaded.
-- [ ] AI service: installed from `requirements.lock.txt`, running under a process manager; the SageMaker endpoint is sized for the load.
+- [ ] AI service: installed from `requirements.lock.txt`, running under systemd/gunicorn on EC2; Ollama installed with `medgemma2` model pulled for scan analysis.

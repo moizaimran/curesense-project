@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
+import { useAutoError } from "@/utils/useAutoMessage";
 import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -9,82 +10,10 @@ import { AuthLayout } from "@/components/ui/AuthLayout";
 import { color, font, layout, radius, space, type } from "@/constants/theme";
 import { MultiSelect } from "@/components/MultiSelect";
 import { API_URL } from "@/constants/api";
+import { COMMON_CONDITIONS, COMMON_ALLERGIES } from "@/constants/medicalOptions";
 
 // ── Data ──────────────────────────────────────────────────────────────────────
 
-const COMMON_CONDITIONS = [
-  "Hypertension (High Blood Pressure)",
-  "Type 2 Diabetes",
-  "Type 1 Diabetes",
-  "Tuberculosis (TB)",
-  "Asthma",
-  "Coronary Heart Disease",
-  "Heart Failure",
-  "Hypothyroidism",
-  "Hyperthyroidism",
-  "Osteoarthritis",
-  "Rheumatoid Arthritis",
-  "Chronic Kidney Disease",
-  "COPD",
-  "Migraine",
-  "Epilepsy / Seizure Disorder",
-  "Anxiety Disorder",
-  "Depression",
-  "Bipolar Disorder",
-  "GERD / Acid Reflux",
-  "Iron-Deficiency Anemia",
-  "Sickle Cell Disease",
-  "Obesity",
-  "Stroke (history of)",
-  "Hepatitis B",
-  "Hepatitis C",
-  "HIV / AIDS",
-  "PCOS (Polycystic Ovary Syndrome)",
-  "Osteoporosis",
-  "Glaucoma",
-  "Psoriasis",
-  "Eczema / Atopic Dermatitis",
-  "Celiac Disease",
-  "Irritable Bowel Syndrome (IBS)",
-  "Crohn's Disease",
-  "Lupus (SLE)",
-  "Multiple Sclerosis",
-  "Parkinson's Disease",
-  "Alzheimer's / Dementia",
-  "Cancer (any type)",
-  "Thalassemia",
-];
-
-const COMMON_ALLERGIES = [
-  "Penicillin",
-  "Amoxicillin / Ampicillin",
-  "Sulfa Drugs (Sulfonamides)",
-  "Aspirin",
-  "Ibuprofen / NSAIDs",
-  "Codeine / Opioids",
-  "Iodine (contrast dye)",
-  "Local Anaesthetics (Lidocaine etc.)",
-  "Metronidazole",
-  "Cephalosporins",
-  "Peanuts",
-  "Tree Nuts (Almonds, Cashews, etc.)",
-  "Shellfish",
-  "Fish",
-  "Milk / Dairy",
-  "Eggs",
-  "Wheat / Gluten",
-  "Soy",
-  "Sesame",
-  "Pollen (Hay Fever)",
-  "Dust Mites",
-  "Pet Dander (Cats / Dogs)",
-  "Mould / Fungal Spores",
-  "Bee Stings / Insect Venom",
-  "Latex",
-  "Nickel (contact allergy)",
-  "Fragrance / Perfume",
-  "Chlorhexidine",
-];
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -153,7 +82,7 @@ export default function RegisterScreen() {
 
   // UI state
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useAutoError();
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   // ── Field-level validators ──────────────────────────────────────────────────

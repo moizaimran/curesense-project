@@ -40,6 +40,52 @@ import { color, font, layout, radius, shadow, space, type as t } from "@/constan
 
 type Stage = "checking" | "greeting" | "question";
 
+// ── Voice auto-match ──────────────────────────────────────────────────────────
+
+const _WORD_NUMS: Record<string, string> = {
+  zero: "0", one: "1", two: "2", three: "3", four: "4", five: "5",
+  six: "6", seven: "7", eight: "8", nine: "9", ten: "10",
+};
+
+const _YES_WORDS = ["yes", "yeah", "yep", "yup", "sure", "correct", "right", "true", "definitely", "absolutely", "positive", "affirmative", "agreed", "of course"];
+const _NO_WORDS  = ["no", "nope", "nah", "negative", "incorrect", "false", "never", "none", "not really", "disagree", "nada"];
+
+function matchVoiceToOption(transcript: string, type: QuestionType, options: string[]): string | null {
+  const t = transcript.toLowerCase().trim();
+
+  if (type === "yes_no") {
+    if (_YES_WORDS.some(w => t === w || t.startsWith(w + " ") || t.endsWith(" " + w)))
+      return options.find(o => /^yes/i.test(o)) ?? "Yes";
+    if (_NO_WORDS.some(w => t === w || t.startsWith(w + " ") || t.endsWith(" " + w)))
+      return options.find(o => /^no/i.test(o)) ?? "No";
+    return null;
+  }
+
+  if (type === "scale" || type === "number") {
+    const digit = t.match(/\b(\d+)\b/);
+    if (digit) return digit[1];
+    for (const [word, num] of Object.entries(_WORD_NUMS)) {
+      if (t.includes(word)) return num;
+    }
+    return null;
+  }
+
+  if (type === "mcq") {
+    // Exact
+    for (const opt of options) if (t === opt.toLowerCase()) return opt;
+    // Option text found inside transcript
+    for (const opt of options) if (t.includes(opt.toLowerCase())) return opt;
+    // Any significant word from option found in transcript
+    for (const opt of options) {
+      const sig = opt.toLowerCase().split(/\s+/).filter(w => w.length > 3);
+      if (sig.length > 0 && sig.some(w => t.includes(w))) return opt;
+    }
+    return null;
+  }
+
+  return null;
+}
+
 type QuestionType = "yes_no" | "mcq" | "scale" | "text" | "number";
 
 const SESSION_KEY = "current_session_id";
@@ -277,12 +323,13 @@ export default function InterviewScreen() {
 
   // ── Send text turn ───────────────────────────────────────────────────────────
 
-  async function sendTurn(patientText: string) {
+  async function sendTurn(patientText: string, inlineAudioUrl?: string | null) {
     if (!patientText.trim() || sending || !sessionId) {
       return;
     }
 
     const sid = sessionId;
+    const audioUrl = inlineAudioUrl ?? pendingAudioUrl;
 
     setSending(true);
     setTextInput("");
@@ -300,7 +347,7 @@ export default function InterviewScreen() {
 
         body: JSON.stringify({
           patient_text: patientText,
-          ...(pendingAudioUrl ? { voice_message_url: pendingAudioUrl } : {}),
+          ...(audioUrl ? { voice_message_url: audioUrl } : {}),
         }),
       });
 
@@ -414,8 +461,24 @@ export default function InterviewScreen() {
           return;
         }
 
-        setTextInput(data.transcribedText ?? "");
-        setPendingAudioUrl(data.audioUrl ?? null);
+        const transcribed = data.transcribedText ?? "";
+        const audioUrl    = data.audioUrl ?? null;
+
+        // For structured question types, attempt to match transcript to an option
+        // and auto-submit — user just speaks "yes", "moderate", "7" etc.
+        if (questionType !== "text" && transcribed) {
+          const matched = matchVoiceToOption(transcribed, questionType, options);
+          if (matched) {
+            setPendingAudioUrl(null);
+            sendTurn(matched, audioUrl);
+            return;
+          }
+        }
+
+        // No match (or free-text question) — populate the input field so the
+        // user can review and send manually.
+        setTextInput(transcribed);
+        setPendingAudioUrl(audioUrl);
       } catch (err) {
         console.error("[transcribe] fetch error:", err);
         Alert.alert("Error", String(err));
@@ -574,34 +637,48 @@ function renderInput(
   isRecording: boolean,
   isTranscribing: boolean,
 ) {
-  // Compact mic strip shown below structured inputs so voice is always available.
-  const voiceStrip = (
-    <View style={s.voiceStrip}>
+  const hasTranscript = textInput.trim().length > 0 && !isRecording && !isTranscribing;
+
+  // Inline voice bar — same visual as the text question type (inputBar + mic/send on right).
+  // Used for yes_no / scale / number where the structured widget handles its own submission,
+  // but voice still needs to show transcript before sending.
+  const inlineVoiceBar = (
+    <View style={[s.inputBar, isRecording && s.inputBarRecording]}>
+      <TextInput
+        key={isTranscribing ? "transcribing" : "ready"}
+        style={s.inputBarText}
+        value={textInput}
+        onChangeText={setTextInput}
+        placeholder={isRecording ? "Listening…" : "Or speak your answer"}
+        placeholderTextColor={isRecording ? color.dangerText : color.faint}
+        multiline
+        maxLength={300}
+        editable={!isRecording && !isTranscribing}
+        accessibilityLabel="Your answer"
+      />
       <Pressable
         style={({ pressed }) => [
-          s.micSmall,
-          isRecording && s.micRecording,
-          pressed && !isTranscribing && { transform: [{ scale: 0.94 }] },
+          s.inputBarBtn,
+          (hasTranscript || isRecording) && s.inputBarBtnActive,
+          isRecording && s.inputBarBtnRecord,
+          pressed && { opacity: 0.82 },
         ]}
-        onPress={onMic}
+        onPress={() => { if (hasTranscript) onSend(textInput); else onMic(); }}
         disabled={isTranscribing}
         accessibilityRole="button"
-        accessibilityLabel={isRecording ? "Stop recording" : "Record your answer by voice"}
+        accessibilityLabel={hasTranscript ? "Send voice answer" : isRecording ? "Stop recording" : "Record your answer by voice"}
         accessibilityState={{ busy: isTranscribing }}
       >
         {isTranscribing ? (
           <ActivityIndicator size="small" color={color.onPrimary} />
+        ) : hasTranscript ? (
+          <Ionicons name="arrow-up" size={20} color={color.onPrimary} />
+        ) : isRecording ? (
+          <Ionicons name="stop" size={18} color={color.onPrimary} />
         ) : (
-          <Ionicons name={isRecording ? "stop" : "mic-outline"} size={18} color={isRecording ? color.danger : color.muted} />
+          <Ionicons name="mic" size={22} color={color.muted} />
         )}
       </Pressable>
-      <Text style={[t.caption, { color: isRecording ? color.dangerText : color.muted }]}>
-        {isRecording
-          ? "Listening — tap to stop"
-          : isTranscribing
-          ? "Transcribing…"
-          : "Or speak your answer"}
-      </Text>
     </View>
   );
 
@@ -610,23 +687,23 @@ function renderInput(
       return <YesNoInput options={options} onSubmit={onSend} />;
     case "mcq":
       return (
-        <View>
-          <MCQInput options={options} onSubmit={onSend} />
-          {voiceStrip}
-        </View>
+        <MCQInput
+          options={options}
+          onSubmit={onSend}
+          value={textInput}
+          onChangeText={setTextInput}
+          onMic={onMic}
+          isRecording={isRecording}
+          isTranscribing={isTranscribing}
+        />
       );
     case "scale":
-      return (
-        <View>
-          <ScaleInput onSubmit={onSend} />
-          {voiceStrip}
-        </View>
-      );
+      return <ScaleInput onSubmit={onSend} />;
     case "number":
       return (
-        <View>
+        <View style={{ gap: space.md }}>
           <NumberInput onSubmit={onSend} />
-          {voiceStrip}
+          {inlineVoiceBar}
         </View>
       );
     default: {
@@ -642,6 +719,7 @@ function renderInput(
           )}
           <View style={[s.inputBar, isRecording && s.inputBarRecording]}>
             <TextInput
+              key={isTranscribing ? "transcribing" : "ready"}
               style={s.inputBarText}
               value={textInput}
               onChangeText={setTextInput}
@@ -924,28 +1002,6 @@ const s = StyleSheet.create({
     backgroundColor: color.surface,
     borderTopWidth: 1,
     borderTopColor: color.line,
-  },
-
-  micRecording: { backgroundColor: color.dangerSoft, borderColor: color.danger },
-
-  voiceStrip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    marginTop: space.md,
-    paddingTop: space.sm,
-    borderTopWidth: 1,
-    borderTopColor: color.line,
-  },
-  micSmall: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: color.line,
-    backgroundColor: color.surface,
-    alignItems: "center",
-    justifyContent: "center",
   },
 
   voiceStatus: {

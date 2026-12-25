@@ -359,9 +359,8 @@ async function getDoctorAvailability(doctorProfileId, queryDate) {
 
   if (!queryDate) {
     return {
-      weekly_schedule:       avail.weekly_schedule,
-      slot_duration_minutes: avail.slot_duration_minutes,
-      exceptions:            avail.exceptions,
+      weekly_schedule: avail.weekly_schedule,
+      exceptions:      avail.exceptions,
     };
   }
 
@@ -402,15 +401,8 @@ async function updateMyAvailability(userId, body) {
   const profile = await DoctorProfile.findOne({ user_id: userId });
   if (!profile) throw new AppError("Doctor profile not found", 404);
 
-  const { slot_duration_minutes, exceptions } = body;
+  const { exceptions } = body;
   const update = {};
-
-  if (slot_duration_minutes !== undefined && slot_duration_minutes !== null) {
-    const duration = Number(slot_duration_minutes);
-    if (!Number.isFinite(duration) || duration <= 0)
-      throw new AppError("slot_duration_minutes must be a positive number", 400);
-    update.slot_duration_minutes = duration;
-  }
 
   if (Array.isArray(exceptions)) {
     const normalizedExceptions = [];

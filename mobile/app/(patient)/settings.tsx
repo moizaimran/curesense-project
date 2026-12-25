@@ -5,23 +5,29 @@ import * as Storage from "@/utils/storage";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
+import { useAutoError, useAutoMsg } from "@/utils/useAutoMessage";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 
 import { Button, Notice, ScreenHeader, TextField } from "@/components/ui";
-import { color, layout, radius, space, type as t } from "@/constants/theme";
+import { MultiSelect } from "@/components/MultiSelect";
+import { color, font, layout, radius, space, type as t } from "@/constants/theme";
 import ProfilePhotoPicker from "@/components/settings/ProfilePhotoPicker";
 import { API_URL } from "@/constants/api";
 import { passwordProblem, phoneProblem } from "@/utils/settingsRules";
+import { COMMON_CONDITIONS, COMMON_ALLERGIES } from "@/constants/medicalOptions";
 
 type Prefs = { appointment_updates: boolean; payment_updates: boolean; messages: boolean };
 
@@ -56,14 +62,22 @@ export default function SettingsScreen() {
   const [photoUrl, setPhotoUrl] = useState("");
   const [phone, setPhone] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
-  const [profileMsg, setProfileMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [profileMsg, setProfileMsg] = useAutoMsg();
 
   // Password
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
   const [savingPw, setSavingPw] = useState(false);
-  const [pwMsg, setPwMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pwMsg, setPwMsg] = useAutoMsg();
+
+  // Medical info
+  const [conditions, setConditions] = useState<string[]>([]);
+  const [allergies, setAllergies] = useState<string[]>([]);
+  const [medications, setMedications] = useState<string[]>([]);
+  const [medInput, setMedInput] = useState("");
+  const [savingMed, setSavingMed] = useState(false);
+  const [medMsg, setMedMsg] = useAutoMsg();
 
   // Notifications
   const [prefs, setPrefs] = useState<Prefs | null>(null);
@@ -86,6 +100,9 @@ export default function SettingsScreen() {
         setEmail(me.email ?? "");
         setHasPassword(me.has_password !== false);
         setPhone(patient?.contact?.phone ?? "");
+        setConditions(patient?.medical_conditions ?? []);
+        setAllergies(patient?.allergies ?? []);
+        setMedications(patient?.current_medications ?? []);
         setPrefs(notif.email);
       } catch (e: any) {
         setLoadError(e.message ?? "Could not load settings");
@@ -140,6 +157,38 @@ export default function SettingsScreen() {
     }
   }
 
+  function addMedication() {
+    const trimmed = medInput.trim();
+    if (!trimmed || medications.includes(trimmed)) { setMedInput(""); return; }
+    setMedications((prev) => [...prev, trimmed]);
+    setMedInput("");
+  }
+
+  async function saveMedical() {
+    setMedMsg(null);
+    if (!patientId) return;
+    const finalMeds = medInput.trim() && !medications.includes(medInput.trim())
+      ? [...medications, medInput.trim()]
+      : medications;
+    setSavingMed(true);
+    try {
+      await authed(`/api/patients/${patientId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          medical_conditions: conditions,
+          allergies,
+          current_medications: finalMeds,
+        }),
+      });
+      if (finalMeds.length !== medications.length) { setMedications(finalMeds); setMedInput(""); }
+      setMedMsg({ ok: true, text: "Medical information saved." });
+    } catch (e: any) {
+      setMedMsg({ ok: false, text: e.message ?? "Could not save medical info" });
+    } finally {
+      setSavingMed(false);
+    }
+  }
+
   async function togglePref(key: keyof Prefs, value: boolean) {
     if (!prefs) return;
     const before = prefs;
@@ -179,6 +228,55 @@ export default function SettingsScreen() {
                 <TextField label="Email" value={email} editable={false} hint="Your email can't be changed here." />
                 {profileMsg && <Notice tone={profileMsg.ok ? "success" : "danger"}>{profileMsg.text}</Notice>}
                 <Button label="Save profile" onPress={saveProfile} loading={savingProfile} />
+              </Section>
+
+              <Section title="Medical information">
+                <MultiSelect
+                  label="Medical conditions"
+                  options={COMMON_CONDITIONS}
+                  selected={conditions}
+                  onChange={setConditions}
+                  placeholder="Choose conditions"
+                />
+                <MultiSelect
+                  label="Allergies"
+                  options={COMMON_ALLERGIES}
+                  selected={allergies}
+                  onChange={setAllergies}
+                  placeholder="Choose allergies"
+                />
+                <View style={{ gap: space.sm }}>
+                  <Text style={[t.bodyStrong, { color: color.navy }]}>Current medications</Text>
+                  <View style={s.medRow}>
+                    <TextInput
+                      style={s.medInput}
+                      value={medInput}
+                      onChangeText={setMedInput}
+                      placeholder="e.g. Metformin 500mg"
+                      placeholderTextColor={color.muted}
+                      onSubmitEditing={addMedication}
+                      returnKeyType="done"
+                      blurOnSubmit={false}
+                    />
+                    <Pressable style={s.medAdd} onPress={addMedication} accessibilityLabel="Add medication">
+                      <Ionicons name="add" size={22} color={color.onPrimary} />
+                    </Pressable>
+                  </View>
+                  {medications.length > 0 && (
+                    <View style={s.chips}>
+                      {medications.map((m) => (
+                        <View key={m} style={s.chip}>
+                          <Text style={s.chipText}>{m}</Text>
+                          <Pressable onPress={() => setMedications((prev) => prev.filter((x) => x !== m))} hitSlop={6}>
+                            <Ionicons name="close-circle" size={16} color={color.primary} />
+                          </Pressable>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+                {medMsg && <Notice tone={medMsg.ok ? "success" : "danger"}>{medMsg.text}</Notice>}
+                <Button label="Save medical info" onPress={saveMedical} loading={savingMed} />
               </Section>
 
               <Section title="Password">
@@ -249,4 +347,39 @@ const s = StyleSheet.create({
   },
   prefRow: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 56 },
   prefDivider: { borderTopWidth: 1, borderTopColor: color.line, paddingTop: space.md },
+
+  medRow: { flexDirection: "row", gap: space.sm },
+  medInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: color.line,
+    borderRadius: radius.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    fontFamily: font.regular,
+    fontSize: 15,
+    color: color.ink,
+    backgroundColor: color.bg,
+  },
+  medAdd: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
+    backgroundColor: color.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: space.md,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    backgroundColor: color.primarySoft,
+    borderWidth: 1,
+    borderColor: color.primary,
+  },
+  chipText: { fontFamily: font.medium, fontSize: 13, color: color.primary },
 });

@@ -1,18 +1,18 @@
 import { Ionicons } from "@expo/vector-icons";
-// GoogleSignin disabled in Expo Go — requires native build (npx expo run:ios)
-// import { GoogleSignin, statusCodes } from "@react-native-google-signin/google-signin";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useState, useEffect } from "react";
+import { useAutoError } from "@/utils/useAutoMessage";
 import * as Storage from "@/utils/storage";
 
+// Google Sign-in disabled in Expo Go (requires native build)
 // GoogleSignin.configure({ ... });
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, Notice, TextField } from "@/components/ui";
 import { color, font, layout, radius, space, type } from "@/constants/theme";
-import { signInWithGoogleToken, signInWithPassword } from "@/utils/auth";
+import { signInWithPassword } from "@/utils/auth";
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -20,7 +20,7 @@ export default function HomeScreen() {
 
   const [email, setEmail]         = useState("");
   const [password, setPassword]   = useState("");
-  const [error, setError]         = useState("");
+  const [error, setError]         = useAutoError();
   const [loading, setLoading]     = useState(false);
   const [gLoading, setGLoading]   = useState(false);
 
@@ -33,8 +33,8 @@ export default function HomeScreen() {
     });
   }, []);
 
-  function handleGoogleSignIn() {
-    setError("Google Sign-In unavailable in Expo Go. Use email/password or run a dev build.");
+  async function handleGoogleSignIn() {
+    setError("Google sign-in requires a native build. Use email/password to sign in.");
   }
 
   async function handleGoogleToken(idToken: string) {

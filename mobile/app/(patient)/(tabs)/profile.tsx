@@ -126,7 +126,12 @@ export default function ProfileScreen() {
           icon="cloud-offline-outline"
           title="Your profile didn't load"
           message="Check your connection, then try again."
-          action={<Button label="Try again" icon="refresh" onPress={() => { setError(""); setLoading(true); fetchData(); }} style={{ marginTop: space.md }} />}
+          action={
+            <View style={{ gap: space.sm, marginTop: space.md }}>
+              <Button label="Try again" icon="refresh" onPress={() => { setError(""); setLoading(true); fetchData(); }} />
+              <Button label="Sign out" variant="danger" icon="log-out-outline" onPress={handleLogout} />
+            </View>
+          }
         />
       </View>
     );
