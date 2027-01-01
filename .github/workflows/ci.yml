@@ -79,7 +79,7 @@ jobs:
       - name: Upload HTML coverage report
         id: upload_cov
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-coverage-${{ github.run_number }}
           path: backend/coverage
@@ -120,7 +120,7 @@ jobs:
       - name: Upload HTML coverage report
         id: upload_cov
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-coverage-${{ github.run_number }}
           path: web/coverage
@@ -155,7 +155,7 @@ jobs:
       - run: npx playwright test
       - name: Upload the Playwright report when something fails
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: web/playwright-report
@@ -195,7 +195,7 @@ jobs:
         working-directory: web
       - name: Upload the Playwright report when something fails
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: system-playwright-report
           path: web/playwright-report
@@ -222,7 +222,7 @@ jobs:
       - name: Upload HTML coverage report
         id: upload_cov
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ai-coverage-${{ github.run_number }}
           path: ai-service/coverage
@@ -253,7 +253,7 @@ jobs:
       - name: Upload HTML coverage report
         id: upload_cov
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mobile-coverage-${{ github.run_number }}
           path: mobile/coverage
