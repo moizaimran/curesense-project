@@ -91,7 +91,7 @@ jobs:
           echo "[View full HTML report](${{ steps.upload_cov.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish test results
         if: always()
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@v3
         with:
           name: Backend — test results
           path: backend/junit.xml
@@ -265,7 +265,7 @@ jobs:
           echo "[View full HTML report](${{ steps.upload_cov.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish test results
         if: always()
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@v3
         with:
           name: Mobile — test results
           path: mobile/junit.xml
